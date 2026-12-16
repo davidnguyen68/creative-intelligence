@@ -261,15 +261,9 @@ async function main() {
     const o = parse({ version: { type: 'string', default: version }, parent: { type: 'string' } });
     const summary = positionals()[0];
     if (!/^\d+\.\d+\.\d+$/.test(o.version) || !summary) throw Error('A release summary and a version such as 1.1.0 are required');
-    // The versions page is found under the given parent (the app's hub page) by title, or created there once.
-    let versionsId = s.workflow_versions_page_id;
-    if (!versionsId) {
-      const parentId = o.parent;
-      if (!parentId) throw Error('Set workflow_versions_page_id in the settings, or give --parent, the page the Workflow versions page lives under');
-      const kids = await blocksOf(parentId);
-      versionsId = kids.find(b => b.type === 'child_page' && b.child_page.title === 'Workflow versions')?.id
-        ?? (await notion('pages', 'POST', { parent: { page_id: parentId }, properties: { title: { type: 'title', title: text('Workflow versions') } } })).id;
-    }
+    // Versions are written only under the team's existing Workflow versions page, never under a page this command picks.
+    const versionsId = o.parent || s.workflow_versions_page_id;
+    if (!versionsId) throw Error('Set workflow_versions_page_id in the settings, or give --parent, the Workflow versions page itself');
     const title = `Workflow ${o.version}`;
     const existing = (await blocksOf(versionsId)).find(b => b.type === 'child_page' && b.child_page.title === title);
     if (existing) { console.log(JSON.stringify({ id: existing.id, version: o.version, existed: true }, null, 2)); return; }

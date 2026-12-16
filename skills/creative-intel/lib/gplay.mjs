@@ -35,7 +35,7 @@ export function qualifies(app, now = new Date(), min = MIN_INSTALLS) {
 }
 
 // 10-15 is the target; fewer are allowed because only the apps that truly share the mechanic at the install floor
-// belong on it (the UA Manager chose a 3-app shortlist over padding it).
+// belong on it (a short, true shortlist beats one padded with another mechanic).
 export function checkPicks(picks, candidates, now = new Date(), min = MIN_INSTALLS) {
   if (!Array.isArray(picks) || picks.length < 1 || picks.length > 15) throw Error('Choose 1-15 apps.');
   const seen = new Set();

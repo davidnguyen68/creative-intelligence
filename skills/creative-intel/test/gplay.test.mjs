@@ -1,4 +1,4 @@
-// Intent: phase 1 keeps only apps with 1M+ installs updated within 90 days and a shortlist of at most 15 with a reason; the captain accepted a 3-app shortlist when only 3 games share the mechanic (CRI-4 floor card).
+// Intent: phase 1 keeps only apps with 1M+ installs updated within 90 days and a shortlist of 1 to 15 with a reason; the captain accepted a short shortlist when few games share the mechanic (CRI-4 floor card). The floor is a parameter, tested below.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -46,7 +46,7 @@ test('detail reads are shared between search hits and Similar-only apps, so neit
   assert.equal(chooseDetailReads([...hits.slice(0, 2), ...similar], 8).filter(a => a.id.startsWith('sim')).length, 6);
 });
 
-// Intent: the UA Manager lowered the install floor for HaruDoku to 200K+ (CRI-4 shortlist card, message 627).
+// Intent: the captain asked for a 200K+ install floor for HaruDoku instead of 1M (CRI-4 shortlist card, message 627).
 test('a lower install floor keeps the 500K+ app, and picks are checked against that floor', () => {
   const now = new Date('2026-12-16T00:00:00Z');
   const app = { id: 'com.honeybadger.queens', title: 'Queenzle', studio: 'Honey Badger', url: 'u', installs: '500K+', updated: '2026-12-14' };

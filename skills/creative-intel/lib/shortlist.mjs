@@ -8,7 +8,7 @@ export function cardSettings(words, picks) {
 
 // Reads the card after the UA Manager edited it. Removing a line drops the app; editing the words or the reason
 // is honoured. The same rules as the search apply again: 4-6 words, no duplicates, every app a known
-// candidate that still has 1M+ installs and a recent update, and a reason on every line.
+// candidate that still meets the install floor `find` was run with and a recent update, and a reason on every line.
 export function parseSettings(settings, candidates, now = new Date(), min = MIN_INSTALLS) {
   const lines = settings.split('\n').map(s => s.trim()).filter(Boolean);
   const words = lines.find(l => /^Search words:/i.test(l))?.replace(/^Search words:\s*/i, '').split(',').map(s => s.trim()).filter(Boolean) ?? [];

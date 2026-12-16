@@ -11,6 +11,7 @@ import palmsee from './fixtures/palmsee-play.json' with { type: 'json' };
 
 const settings = { approved: true, app: 'Palm reader', words: ['Palm reader'], limit: 1, sources: ['meta', 'google', 'tiktok-library'] };
 const bin = resolve(import.meta.dirname, '../bin/local-research');
+const importGuard = `data:text/javascript,${encodeURIComponent(`import { registerHooks } from 'node:module'; registerHooks({ resolve(specifier, context, next) { const result = next(specifier, context); if (/\\/(notion|key)\\.mjs$/.test(result.url)) throw Error('Team credential module imported'); return result; } });`)}`;
 
 test('CRI-50 requires an approved app, search words and explicit positive limit', () => {
   assert.deepEqual(validateSettings(settings), settings);
@@ -39,7 +40,7 @@ test('CRI-50 collection preserves run settings and writes an honest source gap',
     writeFileSync(join(runDir, 'candidates.json'), JSON.stringify([palmsee]));
     const picks = join(dir, 'picks.json');
     writeFileSync(picks, JSON.stringify([{ id: palmsee.id, why: 'Play describes palm readings from a photo.' }]));
-    const result = spawnSync(process.execPath, [bin, 'collect', runDir, picks], { cwd: dir, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['--import', importGuard, bin, 'collect', runDir, picks], { cwd: dir, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     const run = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8'));
     assert.equal(run.app, 'Palm reader');
@@ -47,6 +48,19 @@ test('CRI-50 collection preserves run settings and writes an honest source gap',
     assert.equal(run.picks[0].id, 'com.palmsee.app');
     assert.match(readFileSync(join(runDir, 'SUMMARY.md'), 'utf8'), /TikTok Ad Library.*Not implemented/);
     assert.deepEqual(JSON.parse(readFileSync(join(runDir, 'ads.json'), 'utf8')), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Local research does not load the team Notion or Keychain modules', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'local-research-')));
+  try {
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: dir }).status, 0);
+    const input = join(dir, 'settings.json');
+    writeFileSync(input, JSON.stringify({ ...settings, approved: false }));
+    const result = spawnSync(process.execPath, ['--import', importGuard, bin, 'find', input], { cwd: dir, encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Provide the app and search words approved/);
+    assert.doesNotMatch(result.stderr, /Team credential module imported/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

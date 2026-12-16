@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+const result = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], { encoding: 'utf8' });
+if (result.status !== 0) { process.stderr.write(result.stderr); process.exit(1); }
+const forbidden = /\.(?:mp4|mov|m4v|webm|avi|mkv|mpeg|mpg|mp3|m4a|wav|aac|flac|ogg|opus|aiff?|png|jpe?g|webp|gif|bmp|tiff?|heic|avif)$/i;
+const paths = result.stdout.split('\0').filter(Boolean).filter(path => {
+  if (forbidden.test(path)) return true;
+  const blob = spawnSync('git', ['show', `:${path}`]);
+  if (blob.status !== 0) { console.error(`Could not inspect ${path}`); process.exit(1); }
+  const type = spawnSync('file', ['--brief', '--mime-type', '-'], { input: blob.stdout, encoding: 'utf8' });
+  if (type.status !== 0) { console.error(`Could not identify ${path}`); process.exit(1); }
+  return /^(video|audio|image)\//.test(type.stdout.trim());
+});
+if (paths.length) { console.error(`Media and frame files cannot be committed:\n${paths.join('\n')}`); process.exit(1); }

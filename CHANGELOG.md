@@ -1,0 +1,8 @@
+# Changelog
+
+## 1.0.0
+
+- Introduce the portable creative-intel skill and the ad-teardown placeholder.
+- Record next-step proposals and status decisions in a team Notion database.
+- Add machine-local configuration, environment-token access, diagnostics, run logs and a media commit guard.
+- Leave collection, video analysis, production and live campaign review for later releases.

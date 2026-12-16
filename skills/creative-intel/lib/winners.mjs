@@ -56,12 +56,16 @@ const money = (value, line, column) => {
 };
 
 // Columns (any order, any case): video (a YouTube link or ID, or the video's title in the list), network (google or meta),
-// spend, impressions, installs, and optionally d7_value (what new players spent in their first 7 days, same currency as spend).
+// spend, impressions, installs, and optionally the first 7 days' value in the same currency as spend: d7_value (what new
+// players spent) or d7_ad_revenue (the ad revenue they brought, which is the value of a game that earns from ads).
 export function parseResults(csv) {
   const [head, ...body] = parseCsv(csv);
   if (!head) throw Error('The results file is empty');
   const col = Object.fromEntries(head.map((h, i) => [h.trim().toLowerCase(), i]));
   for (const name of ['video', 'network', 'spend', 'impressions', 'installs']) if (col[name] === undefined) throw Error(`The results file needs a ${name} column`);
+  if (col.d7_value !== undefined && col.d7_ad_revenue !== undefined) throw Error('Give d7_value or d7_ad_revenue, not both: a game earns its 7-day value one way');
+  const valueColumn = col.d7_ad_revenue !== undefined ? 'd7_ad_revenue' : 'd7_value';
+  const d7Kind = valueColumn === 'd7_ad_revenue' ? 'ad revenue' : 'purchases';
   if (body.length > 100000) throw Error('The results file is over 100,000 rows');
   return body.map((cells, i) => {
     const line = i + 2; const get = name => cells[col[name]];
@@ -72,7 +76,7 @@ export function parseResults(csv) {
     const [spend, impressions, installs] = ['spend', 'impressions', 'installs'].map(name => money(get(name), line, name));
     if (spend === null || impressions === null || installs === null) throw Error(`Results line ${line}: spend, impressions and installs are all required`);
     const ids = youtubeIds(key);
-    return { id: ids[0] ?? null, raw: key, title: ids.length ? null : normTitle(key), network, spend, impressions, installs, d7Value: col.d7_value === undefined ? undefined : money(get('d7_value'), line, 'd7_value') };
+    return { id: ids[0] ?? null, raw: key, title: ids.length ? null : normTitle(key), network, spend, impressions, installs, d7Kind, d7Value: col[valueColumn] === undefined ? undefined : money(get(valueColumn), line, valueColumn) };
   });
 }
 
@@ -93,41 +97,55 @@ export function normalizeVideos(rows) {
 }
 
 // Ranks the videos that have both a link to read and enough results to judge. A video's numbers are the sum of its rows
-// for the chosen network(s); IPM is installs per 1,000 impressions and D7 ROAS is D7 value divided by spend.
+// for the chosen network(s); IPM is installs per 1,000 impressions and D7 ROAS is the 7-day value divided by spend. Google
+// and Meta serve different audiences, so their rates are never compared raw: each network's rate is divided by that
+// network's own pooled rate (all its rows), and a video's index is the mean of those ratios across the networks it ran on,
+// weighted by impressions (IPM) or spend (D7 ROAS). 1 is a typical video of that network.
 export function rankWinners({ videos, results, rankBy = DEFAULTS.rankBy, network = DEFAULTS.network, minSpend = DEFAULTS.minSpend, minInstalls = DEFAULTS.minInstalls, top = DEFAULTS.top }) {
   if (!RANK_BY.includes(rankBy)) throw Error(`Rank by ${RANK_BY.join(' or ')}`);
   if (network !== 'all' && !NETWORKS.includes(network)) throw Error('Network must be all, google or meta');
   if (!Number.isInteger(top) || top < 1 || top > MAX_WINNERS) throw Error(`Top must be a whole number from 1 to ${MAX_WINNERS}`);
   if (!Number.isFinite(minSpend) || minSpend < 0 || !Number.isFinite(minInstalls) || minInstalls < 0) throw Error('Minimum spend and installs must be at least 0');
-  if (rankBy === 'd7_roas' && results.some(r => r.d7Value === undefined)) throw Error('Rank by d7_roas needs a d7_value column');
+  if (rankBy === 'd7_roas' && results.some(r => r.d7Value === undefined)) throw Error('Rank by d7_roas needs a d7_value or d7_ad_revenue column');
   const byTitle = new Map();
   for (const v of videos) byTitle.set(normTitle(v.title), [...(byTitle.get(normTitle(v.title)) ?? []), v]);
-  const totals = new Map(); const unmatched = { rows: 0, spend: 0 }; let ambiguous = 0;
+  const totals = new Map(); const base = new Map(); const unmatched = { rows: 0, spend: 0 }; let ambiguous = 0;
+  const blank = () => ({ spend: 0, impressions: 0, installs: 0, d7Value: 0, d7Known: true });
+  const add = (t, r) => { t.spend += r.spend; t.impressions += r.impressions; t.installs += r.installs; if (r.d7Value == null) t.d7Known = false; else t.d7Value += r.d7Value; return t; };
   for (const r of results.filter(r => network === 'all' || r.network === network)) {
+    base.set(r.network, add(base.get(r.network) ?? blank(), r));
     let video = r.id ? videos.find(v => v.id === r.id) : null;
     if (!video && !r.id) video = videos.find(v => v.id === r.raw) ?? null;
     if (!video && !r.id) { const same = byTitle.get(r.title) ?? []; if (same.length > 1) { ambiguous++; continue; } video = same[0]; }
     if (!video) { unmatched.rows++; unmatched.spend += r.spend; continue; }
     const key = video.id ?? `title:${video.title}`;
-    const t = totals.get(key) ?? { video, spend: 0, impressions: 0, installs: 0, d7Value: 0, d7Known: true, networks: new Set() };
-    t.spend += r.spend; t.impressions += r.impressions; t.installs += r.installs; t.networks.add(r.network);
-    if (r.d7Value == null) t.d7Known = false; else t.d7Value += r.d7Value;
+    const t = totals.get(key) ?? { ...blank(), video, nets: new Map() };
+    add(t, r); t.nets.set(r.network, add(t.nets.get(r.network) ?? blank(), r));
     totals.set(key, t);
   }
+  const ipmOf = t => t.impressions > 0 ? t.installs / t.impressions * 1000 : null;
+  const roasOf = t => t.d7Known && t.spend > 0 ? t.d7Value / t.spend : null;
+  const index = (t, rate, weight) => {
+    let sum = 0; let weights = 0;
+    for (const [net, n] of t.nets) { const own = rate(n); const typical = rate(base.get(net)); if (own === null || !typical) continue; sum += weight(n) * own / typical; weights += weight(n); }
+    return weights > 0 ? sum / weights : null;
+  };
   const skipped = { noLink: 0, belowFloor: 0, noValue: 0, unmatched: { rows: unmatched.rows, spend: round(unmatched.spend, 2) }, ambiguousTitles: ambiguous };
   const eligible = [];
   for (const t of totals.values()) {
     if (!t.video.id) { skipped.noLink++; continue; }
     if (t.spend < minSpend || t.installs < minInstalls || t.impressions <= 0) { skipped.belowFloor++; continue; }
     if (rankBy === 'd7_roas' && !t.d7Known) { skipped.noValue++; continue; }
-    eligible.push({ id: t.video.id, title: t.video.title, concept: t.video.concept, rating: t.video.rating, list: t.video.list, networks: [...t.networks].sort(), spend: round(t.spend, 2), impressions: t.impressions, installs: t.installs, ipm: round(t.installs / t.impressions * 1000, 2), d7Roas: t.d7Known && t.spend > 0 ? round(t.d7Value / t.spend, 3) : null });
+    const idx = rankBy === 'ipm' ? index(t, ipmOf, n => n.impressions) : index(t, roasOf, n => n.spend);
+    if (idx === null) { skipped.noValue++; continue; }
+    eligible.push({ id: t.video.id, title: t.video.title, concept: t.video.concept, rating: t.video.rating, list: t.video.list, networks: [...t.nets.keys()].sort(), spend: round(t.spend, 2), impressions: t.impressions, installs: t.installs, ipm: round(ipmOf(t), 2), d7Roas: roasOf(t) === null ? null : round(roasOf(t), 3), d7Kind: results[0]?.d7Kind, index: round(idx, 2), indexRaw: idx });
   }
-  const score = w => rankBy === 'ipm' ? w.ipm : w.d7Roas;
-  eligible.sort((a, b) => score(b) - score(a) || b.installs - a.installs || a.id.localeCompare(b.id));
-  return { picks: eligible.slice(0, top).map((w, i) => ({ rank: i + 1, ...w })), skipped, eligible: eligible.length };
+  eligible.sort((a, b) => b.indexRaw - a.indexRaw || b.installs - a.installs || a.id.localeCompare(b.id));
+  return { picks: eligible.slice(0, top).map(({ indexRaw, ...w }, i) => ({ rank: i + 1, ...w })), skipped, eligible: eligible.length };
 }
 
-export const resultsLine = w => `${w.ipm} installs per 1,000 views, ${w.installs} installs, $${w.spend} spend${w.d7Roas === null ? '' : `, 7-day payback ${w.d7Roas}`} (${w.networks.join(' and ')})`;
+const paybackName = kind => `7-day ${kind === 'ad revenue' ? 'ad revenue ' : ''}payback`;
+export const resultsLine = w => `${w.ipm} installs per 1,000 impressions (${w.index} times a typical video of ${w.networks.length > 1 ? 'each of those networks' : 'that network'}), ${w.installs} installs, $${w.spend} spend${w.d7Roas === null ? '' : `, ${paybackName(w.d7Kind)} ${w.d7Roas}`} (${w.networks.join(' and ')})`;
 
 // The card the UA Manager approves. One line per video: "Winner: <YouTube ID> | note"; only the ID is read back.
 export function winnersSettings({ picks, rankBy, network, minSpend, minInstalls, resultsDigest }) {
@@ -168,8 +186,8 @@ const para = content => ({ object: 'block', type: 'paragraph', paragraph: { rich
 const heading = (level, content) => ({ object: 'block', type: `heading_${level}`, [`heading_${level}`]: { rich_text: rich(content) } });
 const bullet = content => ({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rich(content) } });
 
-const basis = ({ rankBy, network, minSpend, minInstalls, analysed, approved }) =>
-  `Our own videos ranked by ${rankBy === 'ipm' ? 'installs per 1,000 views' : '7-day payback'} in ${network === 'all' ? 'Google and Meta' : network} results, at least ${minInstalls} installs and ${minSpend} spend each; ${analysed} of ${approved} approved winners are broken down here. Results are what happened on past campaigns, not a prediction.`;
+const basis = ({ rankBy, network, minSpend, minInstalls, analysed, approved, d7Kind }) =>
+  `Our own videos ranked, network by network against that network's own average, by ${rankBy === 'ipm' ? 'installs per 1,000 impressions' : paybackName(d7Kind)} in ${network === 'all' ? 'Google and Meta' : network} results, at least ${minInstalls} installs and ${minSpend} spend each; ${analysed} of ${approved} approved winners are broken down here. Results are what happened on past campaigns, not a prediction.`;
 
 export const competitorHeading = () => heading(2, 'Competitor patterns');
 

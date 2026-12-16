@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { api, text, plain, queryAll, attachFromUrl, uploadFile, fileProperty, hostedMedia } from './notion.mjs';
-import { topForAnalysis } from './ads.mjs';
+import { topForAnalysis, videoSource } from './ads.mjs';
 import { SOURCE_NAMES } from './ads.mjs';
 import { assertMediaUrl, assertAdKey, sourceOfKey, mediaHostsFor, download } from './media.mjs';
 
@@ -51,12 +51,17 @@ function refreshed(ad, observed) {
   };
 }
 
-// Run once, after the board holds the refreshed pilot set: the ten longest-running ads are ticked for analysis.
+// Run once, after the board holds the refreshed pilot set: the ten longest-running ads that reav can read are ticked for analysis,
+// at most three per studio.
 // The caller records that it ran, so later runs never undo the team's choices, including ticking none.
 export async function initSelection(dataSourceId) {
-  const rows = (await queryAll(dataSourceId)).map(p => ({
-    pageId: p.id, libraryId: plain(p.properties['Library ID']), daysRunning: p.properties['Days running']?.number ?? null, copies: p.properties.Copies?.number ?? 1
-  }));
+  const rows = (await queryAll(dataSourceId)).map(p => {
+    const libraryId = plain(p.properties['Library ID']);
+    return {
+      pageId: p.id, libraryId, studio: plain(p.properties.Studio), daysRunning: p.properties['Days running']?.number ?? null, copies: p.properties.Copies?.number ?? 1,
+      analysable: Boolean(videoSource({ libraryId, mp4: hostedMedia(p.properties.Video, 'mp4'), videoLink: p.properties['Video link']?.url }))
+    };
+  });
   const top = topForAnalysis(rows, 10);
   for (const r of rows.filter(r => top.has(r.libraryId))) await api(`pages/${r.pageId}`, 'PATCH', { properties: { 'Send to analysis': { checkbox: true } } });
   return top.size;

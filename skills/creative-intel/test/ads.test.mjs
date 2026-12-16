@@ -2,7 +2,7 @@
 // and reads platforms and start dates the way the Library shows them (CRI-2 brief).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchApp, rankAds, topForAnalysis, parseStarted, daysRunning, platformName, parseEuReach, detectWall } from '../lib/ads.mjs';
+import { matchApp, rankAds, topForAnalysis, videoSource, parseStarted, daysRunning, platformName, parseEuReach, detectWall } from '../lib/ads.mjs';
 
 const apps = [{ id: 'com.oakever.meowdoku', title: 'Meowdoku', appleId: '6738000001' }];
 
@@ -58,4 +58,29 @@ test('the app name is searched without the Play subtitle', () => {
   assert.equal(shortName('Queens Master: Sudoku Puzzle'), 'Queens Master');
   assert.equal(shortName('Queenzle - Queen Puzzle Game'), 'Queenzle');
   assert.equal(shortName('Cat Sudoku Brain Puzzle'), 'Cat Sudoku Brain Puzzle');
+});
+
+// Intent (CRI-22 part fix-ad-selection-teardown, item 2): the top-10 default ticks only ads reav can read, and no one studio takes all ten.
+test('ads with no readable video are never ticked, and the next-longest ad takes the place', () => {
+  const ads = [{ libraryId: 'a', daysRunning: 90, analysable: false }, { libraryId: 'b', daysRunning: 80, analysable: true }, { libraryId: 'c', daysRunning: 70, analysable: true }];
+  assert.deepEqual([...topForAnalysis(ads, 2)], ['b', 'c']);
+});
+
+test('one studio gets at most three of the ten ticks, however long its ads run', () => {
+  const ads = [
+    ...Array.from({ length: 8 }, (_, i) => ({ libraryId: `big${i}`, studio: 'Playrix', daysRunning: 200 - i })),
+    ...Array.from({ length: 4 }, (_, i) => ({ libraryId: `small${i}`, studio: `Studio ${i}`, daysRunning: 50 - i }))
+  ];
+  assert.deepEqual([...topForAnalysis(ads, 10)], ['big0', 'big1', 'big2', 'small0', 'small1', 'small2', 'small3']);
+  assert.deepEqual([...topForAnalysis(ads, 10, 1)].filter(id => id.startsWith('big')), ['big0']);
+  assert.equal(topForAnalysis(ads.map(a => ({ ...a, studio: 'playrix ' })), 10).size, 3, 'case and spacing do not make a second studio');
+});
+
+test('a video is readable from Notion\'s MP4, or from a Google ad\'s YouTube link, and from nothing else', () => {
+  const mp4 = 'https://file.notion.so/a.mp4';
+  assert.deepEqual(videoSource({ libraryId: 'tiktok-7157957505971716098', mp4 }), { kind: 'mp4', url: mp4 });
+  assert.deepEqual(videoSource({ libraryId: 'google-CR07574878651376730113', videoLink: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' }), { kind: 'youtube', url: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
+  assert.equal(videoSource({ libraryId: 'google-CR07574878651376730113', videoLink: null }), null, 'an HTML5 Google ad has no link');
+  assert.equal(videoSource({ libraryId: 'google-CR07574878651376730113', videoLink: 'https://example.com/watch?v=Ab3_dEfGh1J' }), null);
+  assert.equal(videoSource({ libraryId: '1120217957592147', videoLink: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' }), null, 'only Google ads are read from YouTube');
 });

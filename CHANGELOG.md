@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.0 — 2026-12-16
+## 1.9.0 — 2026-12-16
 
 Only `creative-intel` is published as working as expected in this release. `ad-teardown` is still being fine-tuned with the team and is not yet published as working as expected; `creative-intel` is fine to use without relying on it.
 
@@ -8,10 +8,37 @@ Only `creative-intel` is published as working as expected in this release. `ad-t
 - The reav recipe is measured from whichever references the brief cites, our winners included, and its numbers are stored with the brief.
 - Save a fresh variant of a Live concept with `extends.variant`. It keeps the concept's naming codes; `hookN` and `vN` continue past every name already used for the same game, theme and recipe, across all briefs, so no name is reused and the BI join by name keeps working. Review's fresh-variant proposal says how.
 - Variants may also change the ending (`outro`) or the first frame (`intro`), one change each, named by the naming guide's outro and intro codes, with an optional `detail`. `ci` refuses a code the guide lacks; the Product Lead adds codes first.
-- Each teardown, competitor and own, records the guide's intro and outro codes (new Intro code and Outro code columns, added once by `ci teardown-propose`; a teardown saved before 1.7.0 has none and is left out of the counts). The Patterns page counts them so BI can group by hook type and ending.
+- Each teardown, competitor and own, records the guide's intro and outro codes (new Intro code and Outro code columns, added once by `ci teardown-propose`; a teardown saved before 1.9.0 has none and is left out of the counts). The Patterns page counts them so BI can group by hook type and ending.
 - Patterns take an optional contrast set: 1 to 5 saved ads that ran under 7 days (days running are now kept with each saved teardown), measured apart from the long-runners, with a reading of what long-runners do that early stops do not.
 - Add `ci final-check <app> <brief> <variant> <cut.mp4>`: reav measures the delivered cut, `compare.py` sets it beside a measured reference, `verify.py` runs when the reference has a recipe, and the cut's length and average shot are tested against the recipe. The result is kept in `projects/<app>/final-checks.json`; `ci briefs-propose --gate final` refuses until every variant has a current check and lists each result on the card.
-- Briefs saved before 1.7.0 are unchanged. Save a Draft again to get the measured recipe numbers that `ci final-check` uses (without them it tests length only).
+- Briefs saved before 1.9.0 are unchanged. Save a Draft again to get the measured recipe numbers that `ci final-check` uses (without them it tests length only).
+
+## 1.8.0 — 2026-12-16
+
+Makes the weekly winner rule sound, following the review of 1.6.0. Only the creative-intel skill (find, collect, our winners, briefs, weekly review) is the supported part of this pack; the ad-teardown skill still needs fine-tuning and is not ready for use.
+
+- Score from the export. `ci review-score <app> <export.csv> --week-start <date> [--proven a,b]` reads the Meta and BI export for the week as it is (Meta's own headers such as Ad name, Amount spent, 3-second video plays; percentages and thousands separators; a `proven` column or `--proven` list), so no number is retyped. A readings JSON file is still accepted.
+- Benchmark. The proven ads are pooled: ROAS is total ad revenue over total spend, D1 and D3 are weighted by installs. A plain mean let one small ad with a spike set a 90% ROAS bar where the pooled bar was 30.5%.
+- Installs over the whole test. A variant is judged once its installs across all its weeks reach 40, and one that spent more than 40 times the proven cost per install without reaching 40 installs is a Loser on cost and is proposed for switch-off.
+- Early Weak flag. Under 40 installs, a hook rate or CTR below 80% of the proven ads' (from 2,000 impressions in the week) marks the variant weak early on the scorecard and in its Why. It stays Learning and proposes nothing.
+- D1 uncertainty. The scorecard shows D1 with its 95% interval per variant, about ±15 points at 40 installs, and says the 5-point D1 test is a rough check until installs grow.
+- Scale only after an adjacent winning week. A win, a skipped week and a win is a Winner, not Scale.
+- One row per variant, and no stale decision. Scoring a new week clears the row's Decision, and a decision for an older week is refused once the row shows a newer one.
+- Re-scoring a week rewrites that week's wins in `patterns.md` (it used to keep the first version); a week with no wins now leaves none.
+- Own winners. Google and Meta are no longer compared raw: each network's rate is divided by that network's own pooled rate, and a video's index averages those ratios over the networks it ran on. The rate is labelled installs per 1,000 impressions, and a results CSV may carry `d7_ad_revenue` instead of `d7_value` for a game that earns from ads, named 7-day ad revenue payback.
+- README and the skill pack state that only creative-intel is supported for now.
+
+## 1.7.0 — 2026-12-16
+
+Only `creative-intel` (skill 1) is published and works as expected. `ad-teardown` is experimental: its code is fixed here, but it stays unpublished and unadvertised while it is fine-tuned with the team. Install only `creative-intel` for now.
+
+- Fix the teardown step for TikTok and Google ads. `ci teardown-propose`, `ci fetch` and `ci teardown-save` accept `tiktok-<id>` and `google-<creative id>` keys as well as Meta Library IDs, and saved teardowns of those ads are found by the patterns and briefs steps. A ticked TikTok ad no longer stops the step.
+- The top-10 default ticks only ads that can be analysed: an MP4 in Notion, or on a Google Transparency ad its public YouTube link, which reav downloads as it does for our own winners. An ad with no readable video is never ticked, and the next-longest ad takes its place. One studio gets at most 3 of the 10 ticks.
+- Add `ci fetch-all <app> <step-id> [--parallel n]`: one call fetches and measures every ad on the approved step, 2 at a time by default (at most 4 and half the computer's cores; setting `reav_parallel`). One ad failing does not stop the rest.
+- Skip duplicate creatives: `fetch-all` names ads whose reav length and cuts match an earlier ad, and `ci teardown-save <app> <step-id> <ad-key> --same-as <twin>` reuses the twin's teardown with the duplicate's own measured pace, only when the measurements agree. Duplicates are left out of the patterns' measured counts.
+- Teardown depth is quick by default (reav's summary and shot sheets, no closer looks); only the top 3 ads by signal are read at standard depth (`--depth standard`, `--standard <n>`). The `ad-teardown` skill says to write the eight fields and not to run reav's claims, audit or board steps.
+- Document that Text and voice is "not transcribed" on Notion MP4s unless a local speech recogniser was installed with consent.
+- The README and skill files say that only `creative-intel` works as expected and is published.
 
 ## 1.6.0 — 2026-12-16
 

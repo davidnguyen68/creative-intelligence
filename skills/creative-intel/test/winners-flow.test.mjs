@@ -58,7 +58,7 @@ test('the proposal ranks the videos read from the Notion lists and goes to the U
     assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.winners);
     assert.equal(card.raw.Approver.people[0].id, 'u-ua');
     assert.deepEqual(settingsOf(card).split('\n').filter(l => l.startsWith('Winner:')).map(l => l.split(' | ')[0]), [`Winner: ${A}`, `Winner: ${B}`, `Winner: ${C}`]);
-    assert.match(settingsOf(card), /Winner: AAAAAAAAAA1 \| #1 Haru Losing Freeze, 2 installs per 1,000 views, 820 installs, \$518 spend/);
+    assert.match(settingsOf(card), /Winner: AAAAAAAAAA1 \| #1 Haru Losing Freeze, 2 installs per 1,000 impressions \(1.\d\d times a typical video of that network\), 820 installs, \$518 spend/);
     const saved = JSON.parse(await readFile(join(m.workspace, 'projects', 'harudoku', 'winners.json'), 'utf8'));
     assert.equal(saved.stepId, card.id); assert.equal(saved.skipped.noLink, 1);
     assert.ok(m.fake.state.requests.every(r => r.method === 'GET' || r.method === 'POST' && (r.path === 'pages' || r.path.endsWith('/query'))), 'the lists were only read');
@@ -125,7 +125,7 @@ test('the Our winners section goes first on the Patterns page, survives a compet
     const text = block => (block[block.type].rich_text ?? []).map(t => t.text.content).join('');
     const blocks = () => m.fake.state.blocks.get(page.id);
     assert.equal(text(blocks()[0]), 'Our winners');
-    assert.ok(blocks().some(b => b.type === 'bulleted_list_item' && text(b) === 'Results: 2 installs per 1,000 views, 820 installs, $518 spend (google)'));
+    assert.ok(blocks().some(b => b.type === 'bulleted_list_item' && /^Results: 2 installs per 1,000 impressions \(1\.\d\d times a typical video of that network\), 820 installs, \$518 spend \(google\)$/.test(text(b))));
     assert.ok(text(blocks().find(b => b.type === 'paragraph' && /^Our own videos ranked/.test(text(b)))).includes('2 of 3 approved winners'));
     const card = cards(m.fake).at(-1);
     assert.equal(card.raw.Approver.people[0].id, 'u-vl'); assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.winnersSection);

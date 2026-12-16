@@ -1,6 +1,6 @@
 # Creative intelligence
 
-Creative intelligence turns an app or game's existing design documents into a reviewed, measurable workflow for learning from competitor ads and making original creative variants. It is a portable Agent Skills pack: `creative-intel` coordinates the work and `ad-teardown` uses [reav](https://github.com/kunchenguid/reav) to inspect video. The team works through Notion approval steps; an agent performs the approved actions. The workflow is on request, not scheduled.
+Creative intelligence turns an app or game's existing design documents into a reviewed, measurable workflow for learning from competitor ads and making original creative variants. It is a portable Agent Skills pack: `creative-intel` coordinates the work and `ad-teardown` uses [reav](https://github.com/kunchenguid/reav) to inspect video. **Only `creative-intel` (skill 1) is published and works as expected; `ad-teardown` is experimental and still being fine-tuned with the team, so it is not offered as ready.** The team works through Notion approval steps; an agent performs the approved actions. The workflow is on request, not scheduled.
 
 > **Status of the skills.** Only `creative-intel` (find, collect, briefs, review and the learning loop) is published and works as expected. `ad-teardown` (reav video analysis) is still being fine-tuned with the team; it is in this repository but not yet published as working as expected, and `creative-intel` is fine to use without relying on it.
 
@@ -76,10 +76,10 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 **Owner:** agent; video work runs only on the designated video-home computer. **Approver:** Video Lead for patterns (UA Manager approves the collection/winner input step).
 
-1. The UA Manager selects collected ads to analyse in an approved Next step. The workflow uses the MP4 held in Notion, not an expiring ad-library URL.
+1. The UA Manager selects collected ads to analyse in an approved Next step. The default tick is the 10 longest-running ads that can be read, at most 3 per studio. The workflow uses the MP4 held in Notion, not an expiring ad-library URL; a Google ad with a YouTube link is read from that public link.
 2. On the video-home machine, `ad-teardown` passes the selected video to reav. reav downloads/measures it locally; local copies, frames and evidence stay outside the repository.
 3. The agent records eight fields: hook, visual style, components with timecodes, pace, text and voice, sound, call to action, and why it likely works. It saves text to the Notion row and `projects/<app>/teardowns/`.
-4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 views; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
+4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 impressions, each network against its own average; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
 5. Approved own winners with public YouTube links receive the same reav teardown. Text is saved under `projects/<app>/own-winners/`.
 6. Once enough competitor teardowns exist, the agent builds measured patterns citing at least two ads. It places **Our winners** before competitor patterns and proposes the combined Patterns page to the Video Lead for approval.
 
@@ -139,10 +139,10 @@ An approval is not permission to access unrelated systems, change credentials or
 Use Node.js 22 or newer and a supported Agent Skills client. Install the repository's skills for the agent you use:
 
 ```sh
-npx skills add <owner>/<repo> -g
+npx skills add <owner>/<repo> --skill creative-intel -g
 ```
 
-The pack contains `creative-intel` and `ad-teardown`. Ask the agent to set up and run creative intelligence; the agent reads the skill instructions and performs the workflow operations. Do not paste a Notion token into chat or commit it.
+The repository also holds `ad-teardown`, which is experimental and not published as ready; install only `creative-intel` for now. The creative listing (finding comparable apps, collecting ads, briefs, weekly review) works without it. Ask the agent to set up and run creative intelligence; the agent reads the skill instructions and performs the workflow operations. Do not paste a Notion token into chat or commit it.
 
 Configuration is machine-local at `~/.config/creative-intel/settings.json`; app workspaces and media settings stay outside the repository. The Notion integration must be shared with the app hub in the **Hyper Cats Studio** workspace. Set `NOTION_TOKEN` in the environment, not in settings, command arguments or repository files. Configure the machine's role, whether it is the video home, workspace, named approver IDs, time limit and app database IDs. `ci doctor` checks prerequisites. A video-home machine also needs reav, ffmpeg and ffprobe; the reav skill requires local access to video. See [`skills/creative-intel/references/notion.md`](skills/creative-intel/references/notion.md) and the phase references in [`skills/creative-intel/references/`](skills/creative-intel/references/) for exact settings and commands.
 
@@ -170,6 +170,8 @@ The skill pack is versioned as a whole with semantic versions and `CHANGELOG.md`
 | 1.4.0 | Approved creative briefs, controls and one-change variants, stable cross-system names and hand-offs. |
 | 1.5.0 | Our own winners, ranked from supplied results and placed before competitor patterns. |
 | 1.6.0 | Weekly scoring, install threshold, winner/scale rules and Product Lead recommendations. |
-| 1.7.0 | Closes the loop from results to new variants: briefs on our winners or weekly wins, fresh variants of live concepts, ending and first-frame variants, intro and outro codes, a contrast set, and a final-cut check with reav. |
+| 1.7.0 | Teardown accepts TikTok and Google ads, ticks only ads that can be read (at most 3 per studio), fetches the whole step in one parallel command, skips duplicate creatives and defaults to quick depth. `ad-teardown` stays experimental. |
+| 1.8.0 | Sound winner rule: scoring from the Meta and BI export, spend-weighted benchmark, installs over the whole test, early Weak flag, D1 uncertainty, adjacent-week Scale, network-normalised own-winner ranking. |
+| 1.9.0 | Closes the loop from results to new variants: briefs on our winners or weekly wins, fresh variants of live concepts, ending and first-frame variants, intro and outro codes, a contrast set, and a final-cut check with reav. |
 
 **Not included:** automatic campaign launches or edits, account sign-in to Meta/Google/BI, a scheduled agent run, or video stored in Git. The team supplies result exports/readings and makes campaign changes itself. These limits protect account access and keep approval and budget decisions with their owners.

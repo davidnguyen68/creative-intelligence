@@ -56,7 +56,7 @@ test('the proposal lists only ticked ads with an MP4 and no teardown, longest-ru
     assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.teardown);
     assert.equal(card.raw.Approver.people[0].id, 'u-ua');
     const settings = card.raw.Settings.rich_text.map(t => t.text.content).join('');
-    assert.deepEqual(settings.split('\n').map(l => l.split(' | ')[0]), ['Depth: standard', `Ad: ${IDS[0]}`, `Ad: ${IDS[1]}`, `Ad: ${IDS[2]}`]);
+    assert.deepEqual(settings.split('\n').map(l => l.split(' | ')[0]), ['Depth: quick', `Standard: ${IDS[0]}, ${IDS[1]}, ${IDS[2]}`, `Ad: ${IDS[0]}`, `Ad: ${IDS[1]}`, `Ad: ${IDS[2]}`]);
     assert.ok(m.fake.state.requests.some(r => r.method === 'PATCH' && r.path === 'data_sources/ds1'), 'the eight teardown columns were added to the board');
   } finally { await m.fake.close(); }
 });

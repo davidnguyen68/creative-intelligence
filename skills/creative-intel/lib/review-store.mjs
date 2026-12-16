@@ -1,9 +1,9 @@
 // The Our variants database on an app's hub, the scorecards in projects/<app>/results/ and the wins appended to the
 // Patterns page. Notion text and local text only.
-import { readFile, writeFile, mkdir, readdir, appendFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { api, queryAll, plain } from './notion.mjs';
-import { variantsSchema, wonBlocks, wonHeading, wonMarkdown } from './review.mjs';
+import { replaceWonSection, variantsSchema, wonBlocks, wonMarkdown } from './review.mjs';
 
 const children = async id => {
   const out = []; let cursor;
@@ -22,7 +22,7 @@ export async function ensureVariantsDatabase({ hubId, briefsDataSourceId }) {
 }
 
 export async function variantRows(dataSourceId) {
-  return (await queryAll(dataSourceId)).map(page => ({ id: page.id, name: plain(page.properties.Name), url: page.url, status: page.properties.Status?.select?.name ?? null, roas: page.properties['Ad revenue ROAS']?.number ?? null }));
+  return (await queryAll(dataSourceId)).map(page => ({ id: page.id, name: plain(page.properties.Name), url: page.url, status: page.properties.Status?.select?.name ?? null, roas: page.properties['Ad revenue ROAS']?.number ?? null, weekOf: page.properties['Week of']?.date?.start ?? null }));
 }
 
 export async function writeVariantRow({ dataSourceId, existingId, properties }) {
@@ -43,11 +43,15 @@ export async function readScorecard(projectDir, weekStart, demo = false) {
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
 
-// Each variant's latest scored week before `weekStart`, so the week on week comparison needs no extra file.
+// What earlier weeks left for each variant: its latest scored week before `weekStart` (verdict and metrics for the week on
+// week comparison) and the installs and spend of all its earlier weeks together (its whole test so far).
 export async function previousScores(projectDir, weekStart, demo = false) {
   const names = (await readdir(resultsDir(projectDir)).catch(() => [])).map(n => weekOf(n, demo)).filter(w => w && w < weekStart).sort();
   const out = new Map();
-  for (const w of names) for (const s of (await readScorecard(projectDir, w, demo)).scores) out.set(s.variant_name, { week: w, verdict: s.verdict, metrics: s.metrics });
+  for (const w of names) for (const s of (await readScorecard(projectDir, w, demo)).scores) {
+    const was = out.get(s.variant_name);
+    out.set(s.variant_name, { week: w, verdict: s.verdict, metrics: s.metrics, test_installs: (was?.test_installs ?? 0) + s.metrics.installs, test_spend: (was?.test_spend ?? 0) + s.metrics.spend });
+  }
   return out;
 }
 
@@ -60,7 +64,7 @@ export async function writeScorecard(projectDir, card, markdown, { demo }) {
 }
 
 // What won, by week. The Patterns page is rebuilt from this file (with the rest of the page) so a rerun of `ci patterns`
-// or of the winners step keeps every week; a rerun of the same week replaces that week.
+// or of the winners step keeps every week; a rerun of the same week replaces that week here and in patterns.md.
 export async function saveWins({ projectDir, weekStart, wins }) {
   const file = join(resultsDir(projectDir), 'won.json'); await mkdir(resultsDir(projectDir), { recursive: true });
   const kept = await readFile(file, 'utf8').then(JSON.parse, error => { if (error.code === 'ENOENT') return {}; throw error; });
@@ -68,7 +72,8 @@ export async function saveWins({ projectDir, weekStart, wins }) {
   await writeFile(file, JSON.stringify(kept, null, 2) + '\n');
   const md = join(projectDir, 'patterns.md');
   const text = await readFile(md, 'utf8').catch(() => '');
-  if (wins.length && !text.includes(`### ${wonHeading(weekStart)}`)) await appendFile(md, wonMarkdown(weekStart, wins));
+  const next = replaceWonSection(text, weekStart, wins.length ? wonMarkdown(weekStart, wins) : '');
+  if (next !== text) await writeFile(md, next);
 }
 
 // Blocks and markdown for every week kept: the end of the Patterns page, and what `ci patterns` writes to patterns.md.

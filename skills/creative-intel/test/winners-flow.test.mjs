@@ -21,7 +21,7 @@ const reading = () => ({
   hook: { shown: 'Crown logo reveal beside a phone.', on_screen_text: 'Sudoku King', why_it_stops_the_scroll: 'A glowing logo burst in the first seconds.' },
   visual_style: 'Flat 2D promo, phone mockup, blurred colour backdrops.',
   components: [{ name: 'hook', start: 0, end: 2.3, what: 'Logo reveal.' }, { name: 'gameplay', start: 2.3, end: 10.6, what: 'Grid fills.' }, { name: 'win', start: 11, end: 13, what: 'Congratulations screen.' }, { name: 'end_card', start: 13, end: 15, what: 'Logo.' }],
-  absent: ['twist_or_fail', 'call_to_action'], text_and_voice: 'On-screen name only; speech not transcribed.', sound: 'Music near 160 BPM.', call_to_action: 'None shown.', why_it_likely_works: 'Cuts on the beat and a solved grid.'
+  absent: ['twist_or_fail', 'call_to_action'], text_and_voice: 'On-screen name only; speech not transcribed.', sound: 'Music near 160 BPM.', call_to_action: 'None shown.', why_it_likely_works: 'Cuts on the beat and a solved grid.', intro_code: 'mini', outro_code: 'gall'
 });
 const listRow = (ds, title, href) => ({ id: `row-${title}`, parent: { type: 'data_source_id', data_source_id: ds }, raw: {}, properties: { Variation: { title: [{ plain_text: title }] }, Youtube: { rich_text: href ? [{ plain_text: 'Link', href }] : [] }, Concept: { multi_select: [{ name: 'Losing' }] } } });
 const CSV = ['Video,Network,Spend,Impressions,Installs', `https://youtu.be/${A},google,518,410000,820`, `https://youtu.be/${B},google,4300,3000000,4500`, `https://youtu.be/${C},google,7200,4800000,6000`, 'Haru Meme Losing 16:9,meta,500,100000,400'].join('\n');

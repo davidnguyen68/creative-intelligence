@@ -105,7 +105,7 @@ export const proposalFor = score => score.verdict === 'Scale' ? 'scale' : score.
 const ACTION_TEXT = {
   scale: 'scale: keep it in Meta\'s creative test inside the main campaign and copy it to the other countries\' main campaigns',
   'switch-off': 'switch off: turn the ad off',
-  'fresh-variant': 'fresh variant: it won but is falling, so draft a new variant of this concept, to run inside Meta\'s creative test',
+  'fresh-variant': 'fresh variant: it won but is falling, so draft a new variant of this concept with ci briefs-save, giving extends.variant as this ad\'s name (basis: its What won entry). The variant keeps the concept\'s naming codes, takes the next hookN and vN, changes one thing (hook, length, ratio, first frame or ending) and runs inside Meta\'s creative test',
   keep: 'keep running'
 };
 export const actionText = action => ACTION_TEXT[action];

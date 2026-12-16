@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { aggregate, notionProperties, paceLine, parseTeardownSettings, readMeasured, renderMarkdown, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
+import { aggregate, notionProperties, paceLine, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 
 const ci = fileURLToPath(new URL('../bin/ci', import.meta.url));
 
@@ -34,7 +34,8 @@ const good = () => ({
   text_and_voice: 'On-screen name and in-app text only, no voice-over heard in the sheets. Speech was not transcribed: no recogniser on this computer.',
   sound: 'Music at about 160 BPM; 4 of 5 hard cuts land within 125 ms of a beat (reav).',
   call_to_action: 'None: no install prompt or store badge is shown; the end card is the logo alone.',
-  why_it_likely_works: 'Steady cuts on the beat and a clear before-and-after of a solved grid make the game easy to read; no public result is known.'
+  why_it_likely_works: 'Steady cuts on the beat and a clear before-and-after of a solved grid make the game easy to read; no public result is known.',
+  intro_code: 'mini', outro_code: 'gall'
 });
 
 // The same ad read as if it also had a twist and a call to action, for the tests that need all six components on the timeline.
@@ -91,7 +92,7 @@ test('a component the ad lacks is declared absent and shown as not in this ad', 
 
 test('the Notion row gets the eight fields, marks the ad On video home, and labels the reading as inferred', async () => {
   const props = notionProperties(validateTeardown(good(), await readMeasured(await evidence())));
-  assert.deepEqual(Object.keys(props).sort(), ['Call to action', 'Components', 'Hook', 'On video home', 'Pace', 'Sound', 'Text and voice', 'Visual style', 'Why it likely works']);
+  assert.deepEqual(Object.keys(props).sort(), ['Call to action', 'Components', 'Hook', 'Intro code', 'On video home', 'Outro code', 'Pace', 'Sound', 'Text and voice', 'Visual style', 'Why it likely works']);
   assert.equal(props['On video home'].checkbox, true);
   assert.match(props.Hook.rich_text[0].text.content, /^Shown: Crown logo.*On-screen text: Sudoku King Why it stops the scroll: A glowing crown/);
   assert.match(props['Why it likely works'].rich_text[0].text.content, /^Inferred: /);
@@ -141,4 +142,61 @@ test('ci teardown-render works alone on any video: no settings, no Notion, just 
   const refused = spawnSync('node', [ci, 'teardown-render', join(dir, 'td.json'), '--evidence', await mkdtemp(join(tmpdir(), 'ci-none-'))], { encoding: 'utf8', env });
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /no reav measurements/);
+});
+
+// Intent (CRI-22 part close-the-learning-loop, item 5): each teardown records the naming guide's intro and outro codes, and
+// the Patterns page counts them, so BI can group results by hook type and ending.
+test('a teardown records an intro and an outro code from the naming guide, and one outside the guide is refused', async () => {
+  const measured = await readMeasured(await evidence());
+  const td = validateTeardown(good(), measured);
+  assert.deepEqual([td.intro_code, td.outro_code], ['mini', 'gall']);
+  assert.match(renderMarkdown(td, { title: 'x' }), /## Naming guide codes\n\n- Intro: mini\n- Outro: gall/);
+  const props = notionProperties(td);
+  assert.equal(props['Intro code'].select.name, 'mini'); assert.equal(props['Outro code'].select.name, 'gall');
+  const { intro_code, ...noIntro } = good();
+  assert.throws(() => validateTeardown(noIntro, measured), /intro_code must be .*ask the Product Lead to add one first/);
+  assert.throws(() => validateTeardown({ ...good(), outro_code: 'wincta ' + 'x' }, measured), /outro_code must be/);
+});
+
+test('the Patterns page counts the codes of the ads that have them and leaves older teardowns out of the count', async () => {
+  const measured = await readMeasured(await evidence());
+  const coded = validateTeardown(good(), measured);
+  const other = validateTeardown({ ...good(), intro_code: 'ugc', outro_code: 'wincta' }, measured);
+  const { intro_code, outro_code, ...legacy } = coded;
+  const stats = aggregate([coded, coded, other, legacy]);
+  assert.deepEqual(stats.introCounts, { ugc: 1, mini: 2 });
+  assert.deepEqual(stats.outroCounts, { wincta: 1, gall: 2 });
+  assert.equal(stats.codedAds, 3);
+  const patterns = { summary: 's', patterns: [{ title: 't', what: 'w', ads: ['1', '2'], so_what: 'x' }] };
+  assert.match(renderPatterns('app', stats, patterns, new Map()), /Intro codes \(naming guide\), 3 of 4 ads coded: ugc 1, mini 2/);
+  assert.ok(patternsBlocks(stats, patterns, new Map()).some(b => /Outro codes \(naming guide\), 3 of 4 ads coded: wincta 1, gall 2/.test(b.bulleted_list_item?.rich_text[0].text.content ?? '')));
+});
+
+// Intent (item 6): a pattern gains an optional contrast set of a few ads that ran under 7 days, so it says what long-runners do
+// that early stops do not.
+test('a contrast set is 1 to 5 saved ads that ran under 7 days, kept out of the patterns and measured on their own', async () => {
+  const ids = ['1120217957592147', '1129435459794319', '1129435459794320', '1129435459794321'];
+  const days = new Map([[ids[0], 85], [ids[1], 110], [ids[2], 94], [ids[3], 3]]);
+  const body = (contrast, ads = ids.slice(0, 2)) => ({ summary: 'Fast puzzle ads open on a challenge.', contrast, patterns: [{ title: 'Challenge in the first second', what: 'A character acts on the grid.', ads, so_what: 'Open on the grid being disturbed.' }] });
+  const ok = validatePatterns(body({ ads: [ids[3]], what: 'The early stops open on the logo and reach gameplay later.' }), ids, days);
+  assert.deepEqual(ok.contrast, { what: 'The early stops open on the logo and reach gameplay later.', ads: [ids[3]] });
+  assert.equal(validatePatterns({ ...body(undefined), contrast: undefined }, ids, days).contrast, undefined);
+  assert.throws(() => validatePatterns(body({ ads: [ids[0]], what: 'x' }), ids, days), /ran 85 days; a contrast ad ran under 7 days/);
+  assert.throws(() => validatePatterns(body({ ads: ['999999999999'], what: 'x' }), ids, days), /no saved teardown/);
+  assert.throws(() => validatePatterns(body({ ads: [ids[3]], what: 'x' }), ids, new Map()), /no recorded days running/);
+  assert.throws(() => validatePatterns(body({ ads: [], what: 'x' }), ids, days), /1 to 5 ads/);
+  assert.throws(() => validatePatterns(body({ ads: [ids[3]] }), ids, days), /Missing what/);
+  assert.throws(() => validatePatterns(body({ ads: [ids[3]], what: 'x' }, [ids[0], ids[3]]), ids, days), /is in the contrast set/);
+});
+
+test('the Patterns page names the contrast set, its measured numbers and the reading, apart from the long-runners', async () => {
+  const measured = await readMeasured(await evidence());
+  const early = aggregate([validateTeardown(six(), measured)]);
+  const patterns = { summary: 's', contrast: { what: 'Early stops reach gameplay later.', ads: ['1129435459794321'] }, patterns: [{ title: 't', what: 'w', ads: ['1', '2'], so_what: 'x' }] };
+  const md = renderPatterns('app', aggregate([validateTeardown(good(), measured)]), patterns, new Map(), early);
+  assert.match(md, /## What the early stops did not do \(contrast set\)/);
+  assert.match(md, /Ads that ran under 7 days \(1\): 1129435459794321/);
+  assert.match(md, /Measured on them: median length 0:15\.0; median 8 shots; median average shot 1\.881 s; call to action at a median 0:13\.0/);
+  assert.match(md, /Reading \(inferred\): Early stops reach gameplay later\./);
+  assert.ok(patternsBlocks(aggregate([validateTeardown(good(), measured)]), patterns, new Map(), early).some(b => /Reading \(inferred\)/.test(b.paragraph?.rich_text[0].text.content ?? '')));
 });

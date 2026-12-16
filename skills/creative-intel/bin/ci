@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { setupHub } from '../lib/setup.mjs';
 import { readPicksInput, screenshotUrls } from '../lib/screens.mjs';
@@ -20,7 +21,8 @@ import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
 import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
-import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
+import { compareAndVerify, evidenceDir, fetchAndMeasure, measureCut } from '../lib/reav.mjs';
+import { checkLine, judgeCut, overallOf, readChecks, recordCheck } from '../lib/finalcheck.mjs';
 import { YOUTUBE_HOSTS } from '../lib/media.mjs';
 import { DEFAULTS, competitorHeading, digest, normalizeVideos, parseResults, parseWinnersSettings, rankWinners, renderWinners, resultsLine, validateHooks, winnersBlocks, winnersSettings, youtubeUrl } from '../lib/winners.mjs';
 import { readCreativeLists } from '../lib/winners-store.mjs';
@@ -30,7 +32,7 @@ import { DECISIONS, actionText, parseReviewSettings, proposals, renderScorecard,
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
 import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.6.0';
+const version = '1.7.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -119,12 +121,22 @@ async function patternsPageBlocks(s, app, fresh = null) {
   const blocks = []; const own = await readJson(s, app, 'own-winners.json'); const input = fresh ?? await readJson(s, app, 'patterns.json');
   if (own) blocks.push(...winnersBlocks(own));
   if (input?.patterns) {
-    const saved = await savedTeardownList(s, app); const stats = aggregate(saved.map(t => t.teardown)); const label = new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]));
+    const { stats, contrastStats, label } = patternStats(await savedTeardownList(s, app), input);
     if (own) blocks.push(competitorHeading());
-    blocks.push(...patternsBlocks(stats, input, label));
+    blocks.push(...patternsBlocks(stats, input, label, contrastStats));
   }
   blocks.push(...(await keptWins(projectDir(s, app))).blocks);
   return blocks;
+}
+// The pattern counts come from the long-runners; the contrast set (ads that ran under 7 days) is measured on its own.
+function patternStats(saved, input) {
+  const early = new Set(input?.contrast?.ads ?? []);
+  return {
+    long: saved.filter(t => !early.has(t.libraryId)),
+    stats: aggregate(saved.filter(t => !early.has(t.libraryId)).map(t => t.teardown)),
+    contrastStats: early.size ? aggregate(saved.filter(t => early.has(t.libraryId)).map(t => t.teardown)) : null,
+    label: new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]))
+  };
 }
 async function savedTeardownList(s, app) {
   const dir = join(projectDir(s, app), 'teardowns'); const saved = [];
@@ -374,7 +386,7 @@ async function main() {
     const dir = join(projectDir(s, app), 'teardowns'); await mkdir(dir, { recursive: true });
     const facts = [`Studio: ${row.studio}`, `Ad Library signals: ${ranFor(row.daysRunning, row.copies)}`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : [])];
     await writeFile(join(dir, `${libraryId}.md`), renderMarkdown(td, { title: libraryId, facts }));
-    await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, teardown: td }, null, 2) + '\n');
+    await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, days_running: row.daysRunning, teardown: td }, null, 2) + '\n');
     await writeTeardown(row.pageId, td);
     await logRun(s, app, 'teardown', libraryId);
     console.log(`Teardown for ${libraryId} saved to its Notion row and projects/${app}/teardowns/${libraryId}.md`);
@@ -382,11 +394,12 @@ async function main() {
     const [app, file] = positionals(); const st = await hub(s, app);
     const saved = await savedTeardownList(s, app);
     if (saved.length < 3) throw Error(`Patterns need at least 3 saved teardowns; ${app} has ${saved.length}`);
-    const patterns = validatePatterns(await readSmallJson(file), saved.map(t => t.libraryId));
-    const stats = aggregate(saved.map(t => t.teardown)); const label = new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]));
-    await writeFile(join(projectDir(s, app), 'patterns.md'), renderPatterns(app, stats, patterns, label) + (await keptWins(projectDir(s, app))).markdown);
+    const patterns = validatePatterns(await readSmallJson(file), saved.map(t => t.libraryId), new Map(saved.map(t => [t.libraryId, t.days_running ?? null])));
+    const { long, stats, contrastStats, label } = patternStats(saved, patterns);
+    if (long.length < 3) throw Error(`Patterns need at least 3 long-running teardowns besides the contrast set; ${app} has ${long.length}`);
+    await writeFile(join(projectDir(s, app), 'patterns.md'), renderPatterns(app, stats, patterns, label, contrastStats) + (await keptWins(projectDir(s, app))).markdown);
     const page = await upsertPatternsPage(st.hub_page_id, app, await patternsPageBlocks(s, app, patterns));
-    await writeJson(s, app, 'patterns.json', { app, page: page.url, pageId: page.id, teardowns: saved.length, summary: patterns.summary, patterns: patterns.patterns, builtAt: new Date().toISOString() });
+    await writeJson(s, app, 'patterns.json', { app, page: page.url, pageId: page.id, teardowns: saved.length, summary: patterns.summary, patterns: patterns.patterns, ...(patterns.contrast ? { contrast: patterns.contrast } : {}), builtAt: new Date().toISOString() });
     await logRun(s, app, 'patterns', `${patterns.patterns.length} patterns from ${saved.length} teardowns`);
     console.log(JSON.stringify({ page: page.url, created: page.created, teardowns: saved.length }, null, 2));
   } else if (command === 'patterns-propose') {
@@ -461,10 +474,14 @@ async function main() {
     const game = input.game_code ?? naming?.game_code;
     if (!GAME_CODE.test(game ?? '')) throw Error('game_code must be the app\'s code from the creative naming guide: two letters and a for Android or i for iOS, such as hsa');
     if (naming && naming.game_code !== game) throw Error(`${app} already uses the game code ${naming.game_code}; changing it would break the join with Meta and BI`);
-    const records = await readBriefs(projectDir(s, app));
-    const brief = validateBrief(input, { game, patterns: made.patterns, teardowns: await savedTeardowns(s, app), taken: new Set(records.filter(r => r.slug !== slugOf(input.title)).flatMap(r => r.brief.variants.map(v => v.name))) });
+    const allRecords = await readBriefs(projectDir(s, app));
+    const records = allRecords.filter(r => r.slug !== slugOf(input.title));
+    const own = await readJson(s, app, 'own-winners.json');
+    const ownWinners = new Map((own?.winners ?? []).map(w => [w.id, w.teardown]));
+    const wins = await readJson(s, app, 'results/won.json') ?? {};
+    const brief = validateBrief(input, { game, patterns: made.patterns, teardowns: await savedTeardowns(s, app), ownWinners, ownHooks: own?.hooks?.hooks ?? [], wins, records });
     const slug = slugOf(brief.title);
-    const existing = records.find(r => r.slug === slug);
+    const existing = allRecords.find(r => r.slug === slug);
     if (existing && existing.brief.status !== 'Draft') throw Error(`The brief "${brief.title}" is already ${existing.brief.status}; a new concept needs its own title`);
     const board = new Map((await adRows(st.ads.dataSourceId)).map(r => [r.libraryId, r.pageId]));
     const missing = brief.reference_ads.filter(id => !board.has(id));
@@ -481,6 +498,27 @@ async function main() {
     if (!st.briefs) throw Error(`${app} has no Ad briefs yet; run ci briefs-save`);
     const records = await readBriefs(projectDir(s, app));
     console.log(JSON.stringify((await briefRows(st.briefs.dataSourceId)).map(r => ({ id: r.id, title: r.title, status: r.status, next_gate: nextGate(r.status), variants: records.find(x => x.row_id === r.id)?.brief.variants.map(v => v.name) ?? [], url: r.url })), null, 2));
+  } else if (command === 'final-check') {
+    // The delivered cut is measured by reav on the video home computer, compared with a reference the brief cites and
+    // tested against the brief's recipe numbers. The result is recorded; the Product Lead reads it on the Final cut gate.
+    const [app, briefRef, variantName, cutFile] = positionals(); needVideoHome(s);
+    if (!briefRef || !variantName || !cutFile) throw Error('Pass the app, the brief (title or row id), the variant name and the delivered cut file');
+    const dir = projectDir(s, app);
+    const rec = (await readBriefs(dir)).find(r => r.slug === slugOf(briefRef) || r.row_id === briefRef);
+    if (!rec) throw Error(`No brief "${briefRef}" in projects/${app}/briefs/`);
+    const variant = rec.brief.variants.find(v => v.name === variantName); if (!variant) throw Error(`${variantName} is not a variant of "${rec.brief.title}"`);
+    if (rec.brief.status !== 'In production') throw Error(`"${rec.brief.title}" is ${rec.brief.status}; a cut is checked while the brief is In production`);
+    const refs = rec.brief.references ?? rec.brief.reference_ads.map(id => ({ source: 'competitor', id }));
+    const reference = refs.map(r => evidenceDir(s, app, r.source === 'own' ? `own-${r.id}` : r.id)).find(d => existsSync(join(d, 'measures', 'shots.json')));
+    if (!reference) throw Error('None of the brief\'s reference ads has been measured on this computer; run ci fetch (competitor ads) or ci winners-fetch (our winners) for one first');
+    const cut = await measureCut({ settings: s, app, name: variantName, file: resolve(cutFile) });
+    const measured = await readMeasured(cut.dir);
+    const reav = compareAndVerify({ scripts: cut.scripts, uv: cut.uv, reference, cut: cut.dir });
+    const rows = judgeCut({ variant, numbers: rec.brief.recipe_numbers, measured });
+    const result = { variant: variantName, brief: rec.brief.title, brief_version: rec.version, checked_at: new Date().toISOString(), cut_sha256: cut.sha256, measured, rows, ...reav, overall: overallOf(rows, reav.verify), covers: 'Only length, average shot length and reav\'s declared rules; never likeness, story, look or sound.' };
+    await recordCheck(dir, variantName, result);
+    await logRun(s, app, 'final-check', `${variantName}: ${result.overall}`);
+    console.log(JSON.stringify({ variant: variantName, overall: result.overall, rows, verify: reav.verify.status, compare_report: reav.compare.report }, null, 2));
   } else if (command === 'briefs-propose') {
     const [app] = positionals(); const o = parse({ gate: { type: 'string', default: 'approved' }, brief: { type: 'string', multiple: true } });
     const gate = GATES[o.gate]; if (!gate) throw Error(`Gate must be one of ${Object.keys(GATES).join(', ')}`);
@@ -489,7 +527,16 @@ async function main() {
     const records = await readBriefs(projectDir(s, app));
     const rows = (await briefRows(st.briefs.dataSourceId)).filter(r => r.status === gate.from && (!o.brief?.length || o.brief.includes(r.id) || o.brief.includes(slugOf(r.title))));
     if (!rows.length) throw Error(`No brief is ${gate.from}${o.brief?.length ? ' among those named' : ''}`);
-    const listed = rows.map(r => { const rec = records.find(x => x.row_id === r.id); if (!rec || rec.version !== r.version || briefDigest(rec.brief) !== r.version) throw Error(`"${r.title}" differs between its Notion row and projects/${app}/briefs/; save it again with ci briefs-save`); return { id: r.id, title: r.title, version: r.version, url: r.url, names: rec.brief.variants.map(v => v.name) }; });
+    const checks = o.gate === 'final' ? await readChecks(projectDir(s, app)) : null;
+    const listed = rows.map(r => {
+      const rec = records.find(x => x.row_id === r.id); if (!rec || rec.version !== r.version || briefDigest(rec.brief) !== r.version) throw Error(`"${r.title}" differs between its Notion row and projects/${app}/briefs/; save it again with ci briefs-save`);
+      const names = rec.brief.variants.map(v => v.name);
+      // The Final cut gate shows reav's check of every delivered cut; a cut changed or checked against an older version of the brief counts as unchecked.
+      const current = name => (checks?.[name]?.brief_version === r.version ? checks[name] : null);
+      const missing = checks ? names.filter(n => !current(n)) : [];
+      if (missing.length) throw Error(`Run ci final-check ${app} "${r.title}" <variant> <cut.mp4> on every delivered cut before the Final cut gate; not checked: ${missing.join(', ')}`);
+      return { id: r.id, title: r.title, version: r.version, url: r.url, names, ...(checks ? { checks: names.map(n => checkLine(n, current(n))) } : {}) };
+    });
     const open = (await stepsOf(s, app)).filter(x => x.action === ACTIONS[`briefs_${o.gate}`] && ['Pending', 'Approved', 'Running'].includes(x.status));
     const busy = listed.find(b => open.some(x => x.settings.includes(b.id)));
     if (busy) throw Error(`"${busy.title}" already has an open ${o.gate} step; approve or edit that one`);

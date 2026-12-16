@@ -6,10 +6,16 @@ import { join } from 'node:path';
 export const COMPONENTS = ['hook', 'gameplay', 'twist_or_fail', 'win', 'call_to_action', 'end_card'];
 const LABELS = { hook: 'Hook', gameplay: 'Gameplay', twist_or_fail: 'Twist or fail', win: 'Win', call_to_action: 'Call to action', end_card: 'End card' };
 export const HOOK_WINDOW_SECONDS = 3;
+// The studio's creative naming guide (intro and outro module lookup tables). Briefs name variants with these codes and
+// teardowns record them, so BI can group results by hook type and ending. A code the guide lacks is added by the Product
+// Lead first, never invented here.
+export const INTROS = ['drama', 'ugc', 'asmr', 'mini', 'slide', 'meme', 'cont', 'cute', 'na'];
+export const OUTROS = ['wincta', 'losecta', 'urgcta', 'dramcta', 'bencta', 'gall'];
 const MAX_TEXT = 1500;
 
 // The Notion columns a teardown fills, added to boards created before this release.
-export const TEARDOWN_PROPERTIES = Object.fromEntries(['Hook', 'Visual style', 'Components', 'Pace', 'Text and voice', 'Sound', 'Call to action', 'Why it likely works'].map(name => [name, { rich_text: {} }]));
+const options = names => ({ select: { options: names.map(name => ({ name })) } });
+export const TEARDOWN_PROPERTIES = { ...Object.fromEntries(['Hook', 'Visual style', 'Components', 'Pace', 'Text and voice', 'Sound', 'Call to action', 'Why it likely works'].map(name => [name, { rich_text: {} }])), 'Intro code': options(INTROS), 'Outro code': options(OUTROS) };
 
 const clean = value => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 export const timecode = seconds => { const s = Math.round(seconds * 10) / 10; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
@@ -37,6 +43,12 @@ const need = (input, key) => {
   return value;
 };
 
+const code = (input, key, allowed, what) => {
+  const value = clean(input?.[key]);
+  if (!allowed.includes(value)) throw Error(`${key} must be ${what}: one of ${allowed.join(', ')}. If the guide has no code for it, ask the Product Lead to add one first`);
+  return value;
+};
+
 // Every one of the six components is either on the timeline or declared absent, so a missing twist is a decision, not an omission.
 export function validateTeardown(input, measured) {
   if (!input || typeof input !== 'object') throw Error('The teardown must be a JSON object');
@@ -48,6 +60,8 @@ export function validateTeardown(input, measured) {
     sound: need(input, 'sound'),
     call_to_action: need(input, 'call_to_action'),
     why_it_likely_works: need(input, 'why_it_likely_works'),
+    intro_code: code(input, 'intro_code', INTROS, 'the guide\'s intro code for how the ad opens (na when it has no intro)'),
+    outro_code: code(input, 'outro_code', OUTROS, 'the guide\'s outro code for how the ad ends'),
     ...(clean(input.pace_note) ? { pace_note: need(input, 'pace_note') } : {})
   };
   const absent = [...new Set(input.absent ?? [])];
@@ -91,6 +105,7 @@ export function renderMarkdown(td, { title, facts = [] }) {
     '## Text and voice', '', td.text_and_voice, '',
     '## Sound', '', td.sound, '',
     '## Call to action', '', td.call_to_action, '',
+    ...(td.intro_code ? ['## Naming guide codes', '', `- Intro: ${td.intro_code}`, `- Outro: ${td.outro_code}`, ''] : []),
     '## Why it likely works (inferred)', '', td.why_it_likely_works, ''
   ].join('\n');
 }
@@ -105,10 +120,15 @@ export const notionProperties = td => ({
   Sound: { rich_text: rich(td.sound) },
   'Call to action': { rich_text: rich(td.call_to_action) },
   'Why it likely works': { rich_text: rich(`Inferred: ${td.why_it_likely_works}`) },
+  ...(td.intro_code ? { 'Intro code': { select: { name: td.intro_code } }, 'Outro code': { select: { name: td.outro_code } } } : {}),
   'On video home': { checkbox: true }
 });
 
 const median = values => { const v = [...values].sort((a, b) => a - b); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+
+// Teardowns saved before the codes existed have none; they are left out of the counts, never guessed.
+const countCodes = (teardowns, key, allowed) => Object.fromEntries(allowed.map(c => [c, teardowns.filter(t => t[key] === c).length]).filter(([, n]) => n > 0));
+const codeLine = (label, counts, stats) => `${label} codes (naming guide), ${stats.codedAds} of ${stats.ads} ads coded: ${Object.entries(counts).map(([c, n]) => `${c} ${n}`).join(', ') || 'none yet'}`;
 
 // Counts the patterns page states as facts; the agent's own wording only ever sits beside them.
 export function aggregate(teardowns) {
@@ -121,27 +141,48 @@ export function aggregate(teardowns) {
     medianShotSeconds: Math.round(median(teardowns.map(t => t.pace.average_shot_seconds)) * 1000) / 1000,
     medianShots: median(teardowns.map(t => t.pace.shots)),
     componentCounts: Object.fromEntries(COMPONENTS.map(name => [name, withComponent(name)])),
-    medianCtaStartSeconds: cta.length ? round1(median(cta)) : null
+    medianCtaStartSeconds: cta.length ? round1(median(cta)) : null,
+    codedAds: teardowns.filter(t => t.intro_code).length,
+    introCounts: countCodes(teardowns, 'intro_code', INTROS),
+    outroCounts: countCodes(teardowns, 'outro_code', OUTROS)
   };
 }
 
-export function validatePatterns(input, teardownIds) {
+export const CONTRAST_DAYS = 7;
+
+// `daysById` maps a saved teardown's Library ID to the days its ad ran when it was saved (null when unknown).
+export function validatePatterns(input, teardownIds, daysById = new Map()) {
   const ids = new Set(teardownIds);
   const patterns = input?.patterns;
   if (!Array.isArray(patterns) || patterns.length < 1 || patterns.length > 8) throw Error('Give 1 to 8 patterns');
+  let contrast = null;
+  if (input.contrast !== undefined) {
+    const ads = [...new Set(input.contrast?.ads ?? [])];
+    if (ads.length < 1 || ads.length > 5) throw Error('A contrast set is 1 to 5 ads that ran under 7 days');
+    for (const id of ads) {
+      if (!ids.has(id)) throw Error(`The contrast ad ${id} has no saved teardown`);
+      const days = daysById.get(id);
+      if (days === null || days === undefined) throw Error(`The contrast ad ${id} has no recorded days running; save its teardown again so the days running are kept`);
+      if (days >= CONTRAST_DAYS) throw Error(`The contrast ad ${id} ran ${days} days; a contrast ad ran under ${CONTRAST_DAYS} days`);
+    }
+    contrast = { what: need(input.contrast, 'what'), ads };
+  }
   return {
     summary: need(input, 'summary'),
+    ...(contrast ? { contrast } : {}),
     patterns: patterns.map((p, i) => {
       const cited = [...new Set(p?.ads ?? [])];
       if (cited.length < 2) throw Error(`Pattern ${i + 1} must cite at least 2 ads; one ad is an example, not a pattern`);
       const unknown = cited.filter(id => !ids.has(id));
       if (unknown.length) throw Error(`Pattern ${i + 1} cites ads with no saved teardown: ${unknown.join(', ')}`);
+      const early = cited.filter(id => contrast?.ads.includes(id));
+      if (early.length) throw Error(`Pattern ${i + 1} cites ${early.join(', ')}, which is in the contrast set; a pattern comes from the long-runners`);
       return { title: need(p, 'title'), what: need(p, 'what'), ads: cited, so_what: need(p, 'so_what') };
     })
   };
 }
 
-export function renderPatterns(app, stats, patterns, ads) {
+export function renderPatterns(app, stats, patterns, ads, contrastStats = null) {
   const lines = [
     `# Patterns: ${app}`, '',
     patterns.summary, '',
@@ -149,25 +190,36 @@ export function renderPatterns(app, stats, patterns, ads) {
     `- Ads analysed: ${stats.ads}`,
     `- Median length ${timecode(stats.medianDurationSeconds)}; median ${stats.medianShots} shots; median average shot ${stats.medianShotSeconds} s`,
     ...COMPONENTS.map(name => `- ${LABELS[name]} present in ${stats.componentCounts[name]} of ${stats.ads} ads`),
-    ...(stats.medianCtaStartSeconds === null ? [] : [`- Call to action starts at a median ${timecode(stats.medianCtaStartSeconds)}`]), '',
+    ...(stats.medianCtaStartSeconds === null ? [] : [`- Call to action starts at a median ${timecode(stats.medianCtaStartSeconds)}`]),
+    ...(stats.codedAds ? [`- ${codeLine('Intro', stats.introCounts, stats)}`, `- ${codeLine('Outro', stats.outroCounts, stats)}`] : []), '',
     '## Patterns (inferred; each cites the ads it comes from)', ''
   ];
   patterns.patterns.forEach((p, i) => lines.push(`### ${i + 1}. ${p.title}`, '', p.what, '', `So what for our ads: ${p.so_what}`, '', `Seen in: ${p.ads.map(id => ads.get(id) ?? id).join(', ')}`, ''));
+  if (patterns.contrast) lines.push(...contrastLines(patterns.contrast, contrastStats, ads));
   return lines.join('\n');
 }
+
+// The contrast set: ads that ran under a week. The measured line is a fact; the agent's reading sits beside it.
+const contrastFacts = (c, stats, ads) => [
+  `Ads that ran under ${CONTRAST_DAYS} days (${c.ads.length}): ${c.ads.map(id => ads.get(id) ?? id).join(', ')}`,
+  ...(stats ? [`Measured on them: median length ${timecode(stats.medianDurationSeconds)}; median ${stats.medianShots} shots; median average shot ${stats.medianShotSeconds} s${stats.medianCtaStartSeconds === null ? '' : `; call to action at a median ${timecode(stats.medianCtaStartSeconds)}`}`] : [])
+];
+const contrastLines = (c, stats, ads) => ['## What the early stops did not do (contrast set)', '', ...contrastFacts(c, stats, ads).flatMap(l => [l, '']), `Reading (inferred): ${c.what}`, ''];
 
 const para = content => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rich(content) } });
 const heading = (level, content) => ({ object: 'block', type: `heading_${level}`, [`heading_${level}`]: { rich_text: rich(content) } });
 const bullet = content => ({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rich(content) } });
-export function patternsBlocks(stats, patterns, ads) {
+export function patternsBlocks(stats, patterns, ads, contrastStats = null) {
   return [
     para(patterns.summary), heading(2, 'Measured across the teardowns'),
     bullet(`Ads analysed: ${stats.ads}`),
     bullet(`Median length ${timecode(stats.medianDurationSeconds)}; median ${stats.medianShots} shots; median average shot ${stats.medianShotSeconds} s`),
     ...COMPONENTS.map(name => bullet(`${LABELS[name]} present in ${stats.componentCounts[name]} of ${stats.ads} ads`)),
     ...(stats.medianCtaStartSeconds === null ? [] : [bullet(`Call to action starts at a median ${timecode(stats.medianCtaStartSeconds)}`)]),
+    ...(stats.codedAds ? [bullet(codeLine('Intro', stats.introCounts, stats)), bullet(codeLine('Outro', stats.outroCounts, stats))] : []),
     heading(2, 'Patterns (inferred; each cites the ads it comes from)'),
-    ...patterns.patterns.flatMap((p, i) => [heading(3, `${i + 1}. ${p.title}`), para(p.what), para(`So what for our ads: ${p.so_what}`), para(`Seen in: ${p.ads.map(id => ads.get(id) ?? id).join(', ')}`)])
+    ...patterns.patterns.flatMap((p, i) => [heading(3, `${i + 1}. ${p.title}`), para(p.what), para(`So what for our ads: ${p.so_what}`), para(`Seen in: ${p.ads.map(id => ads.get(id) ?? id).join(', ')}`)]),
+    ...(patterns.contrast ? [heading(2, 'What the early stops did not do (contrast set)'), ...contrastFacts(patterns.contrast, contrastStats, ads).map(para), para(`Reading (inferred): ${patterns.contrast.what}`)] : [])
   ];
 }
 

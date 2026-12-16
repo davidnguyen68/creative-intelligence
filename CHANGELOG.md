@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 — 2026-12-16
+
+Only `creative-intel` is published as working as expected in this release. `ad-teardown` is still being fine-tuned with the team and is not yet published as working as expected; `creative-intel` is fine to use without relying on it.
+
+- Close the loop from results to new variants. `ci briefs-save` accepts a `basis`: a competitor pattern, an Our winners hook (citing saved own-winner YouTube ids) or a weekly What won entry (citing the winning variant's name). A top-level `pattern` and `reference_ads` still mean a competitor pattern.
+- The reav recipe is measured from whichever references the brief cites, our winners included, and its numbers are stored with the brief.
+- Save a fresh variant of a Live concept with `extends.variant`. It keeps the concept's naming codes; `hookN` and `vN` continue past every name already used for the same game, theme and recipe, across all briefs, so no name is reused and the BI join by name keeps working. Review's fresh-variant proposal says how.
+- Variants may also change the ending (`outro`) or the first frame (`intro`), one change each, named by the naming guide's outro and intro codes, with an optional `detail`. `ci` refuses a code the guide lacks; the Product Lead adds codes first.
+- Each teardown, competitor and own, records the guide's intro and outro codes (new Intro code and Outro code columns, added once by `ci teardown-propose`; a teardown saved before 1.7.0 has none and is left out of the counts). The Patterns page counts them so BI can group by hook type and ending.
+- Patterns take an optional contrast set: 1 to 5 saved ads that ran under 7 days (days running are now kept with each saved teardown), measured apart from the long-runners, with a reading of what long-runners do that early stops do not.
+- Add `ci final-check <app> <brief> <variant> <cut.mp4>`: reav measures the delivered cut, `compare.py` sets it beside a measured reference, `verify.py` runs when the reference has a recipe, and the cut's length and average shot are tested against the recipe. The result is kept in `projects/<app>/final-checks.json`; `ci briefs-propose --gate final` refuses until every variant has a current check and lists each result on the card.
+- Briefs saved before 1.7.0 are unchanged. Save a Draft again to get the measured recipe numbers that `ci final-check` uses (without them it tests length only).
+
 ## 1.6.0 — 2026-12-16
 
 - Add the review stage of phase 5. `ci review-score <app> <readings.json>` takes one week of the per-ad Meta and BI readings Hyper-UA already reads (Meta ad revenue ROAS, impressions, 3-second plays, clicks, spend and installs; BI D1 retention and D3 ad revenue per install) and marks each live variant Learning, Winner, Loser or Scale. It reads nothing from Meta or BI itself.

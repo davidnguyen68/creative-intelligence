@@ -2,6 +2,8 @@
 
 Creative intelligence turns an app or game's existing design documents into a reviewed, measurable workflow for learning from competitor ads and making original creative variants. It is a portable Agent Skills pack: `creative-intel` coordinates the work and `ad-teardown` uses [reav](https://github.com/kunchenguid/reav) to inspect video. The team works through Notion approval steps; an agent performs the approved actions. The workflow is on request, not scheduled.
 
+> **Status of the skills.** Only `creative-intel` (find, collect, briefs, review and the learning loop) is published and works as expected. `ad-teardown` (reav video analysis) is still being fine-tuned with the team; it is in this repository but not yet published as working as expected, and `creative-intel` is fine to use without relying on it.
+
 The goal is not to copy competitor ads or automate campaign decisions. It is to learn which creative choices appear effective, turn those patterns into testable briefs, and use measured results to improve the next round. Every phase has a named owner and approver. An approval applies only to the proposed action and settings; editing a proposal requires approval again.
 
 ## The overall flow
@@ -87,11 +89,13 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 **Owner:** agent drafts; Video Team makes the videos. **Approvers:** UA Manager and Product Lead for the brief, Video Lead for production hand-off, Product Lead for final cut, UA Manager for launch hand-off.
 
-1. After the Video Lead approves patterns, the agent drafts a concept grounded in a cited pattern and reference ads.
-2. Each brief contains a control and 3–5 variants. Each variant changes one thing (hook, length or ratio), names the required cuts (9:16, 4:5 and 1:1), identifies our own footage, and includes a reav recipe derived from measured references.
+1. After the Video Lead approves patterns, the agent drafts a concept grounded in a cited basis: a competitor pattern, one of our winners' hooks, or a weekly What won entry, with reference ads or videos whose teardowns measure the recipe.
+2. Each brief contains a control and 3–5 variants. Each variant changes one thing (hook, length, ratio, ending or first frame), names the required cuts (9:16, 4:5 and 1:1), identifies our own footage, and includes a reav recipe derived from measured references.
 3. A studio naming guide generates one stable variant name used in the brief, Meta and BI, so later results can be joined.
 4. The UA Manager and Product Lead approve the Draft-to-Approved hand-off. The Video Lead approves In production; the Product Lead approves the final cut; the UA Manager approves the Live hand-off.
 5. The Video Team creates original videos. Competitor footage is reference only and cannot be specified as production footage.
+6. Before the final-cut approval, `ci final-check` runs reav's compare (and verify, when the reference has a recipe) on each delivered cut and tests it against the recipe; the result goes on the Product Lead's card.
+7. A falling winner gets a fresh variant saved under the same naming codes with the next `hookN` and `vN`, so BI results still join by name.
 
 **Why:** a control plus one-change variants makes a test interpretable. A shared name connects the creative to its results. Explicit approvals ensure a brief, production and final cut are reviewed by the people accountable for each decision.
 
@@ -166,5 +170,6 @@ The skill pack is versioned as a whole with semantic versions and `CHANGELOG.md`
 | 1.4.0 | Approved creative briefs, controls and one-change variants, stable cross-system names and hand-offs. |
 | 1.5.0 | Our own winners, ranked from supplied results and placed before competitor patterns. |
 | 1.6.0 | Weekly scoring, install threshold, winner/scale rules and Product Lead recommendations. |
+| 1.7.0 | Closes the loop from results to new variants: briefs on our winners or weekly wins, fresh variants of live concepts, ending and first-frame variants, intro and outro codes, a contrast set, and a final-cut check with reav. |
 
 **Not included:** automatic campaign launches or edits, account sign-in to Meta/Google/BI, a scheduled agent run, or video stored in Git. The team supplies result exports/readings and makes campaign changes itself. These limits protect account access and keep approval and budget decisions with their owners.

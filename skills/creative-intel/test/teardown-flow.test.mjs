@@ -21,7 +21,7 @@ const reading = () => ({
   hook: { shown: 'Crown logo reveal beside a phone.', on_screen_text: 'Sudoku King', why_it_stops_the_scroll: 'A glowing logo burst in the first seconds.' },
   visual_style: 'Flat 2D promo, phone mockup, blurred colour backdrops.',
   components: [{ name: 'hook', start: 0, end: 2.3, what: 'Logo reveal.' }, { name: 'gameplay', start: 2.3, end: 10.6, what: 'Grid fills.' }, { name: 'win', start: 11, end: 13, what: 'Congratulations screen.' }, { name: 'end_card', start: 13, end: 15, what: 'Logo.' }],
-  absent: ['twist_or_fail', 'call_to_action'], text_and_voice: 'On-screen name only; speech not transcribed.', sound: 'Music near 160 BPM.', call_to_action: 'None shown.', why_it_likely_works: 'Cuts on the beat and a solved grid.'
+  absent: ['twist_or_fail', 'call_to_action'], text_and_voice: 'On-screen name only; speech not transcribed.', sound: 'Music near 160 BPM.', call_to_action: 'None shown.', why_it_likely_works: 'Cuts on the beat and a solved grid.', intro_code: 'mini', outro_code: 'gall'
 });
 
 async function machine({ videoHome = true } = {}) {
@@ -119,5 +119,34 @@ test('patterns need three saved teardowns, replace the Patterns page, and go to 
     assert.match(card.raw.Settings.rich_text[0].text.content, /Teardowns: 3/);
     const bad = join(m.dir, 'bad.json'); await writeFile(bad, JSON.stringify({ summary: 's', patterns: [{ title: 't', what: 'w', ads: [IDS[0], '999999999999'], so_what: 'x' }] }));
     assert.match((await m.cli('patterns', 'harudoku', bad)).err, /no saved teardown/);
+  } finally { await m.fake.close(); }
+});
+
+// Intent (CRI-22 part close-the-learning-loop, item 6): a pattern can carry a contrast set of ads that ran under 7 days; the
+// days running are kept when each teardown is saved, and the contrast ads are measured apart from the long-runners.
+test('patterns with a contrast set keep the early stops out of the counts and print them as their own section', async () => {
+  const m = await machine();
+  try {
+    const early = m.fake.state.pages.find(p => p.id === 'row3'); early.properties['Send to analysis'] = { checkbox: true }; early.properties['Days running'] = { number: 3 };
+    assert.ok((await m.cli('teardown-propose', 'harudoku')).ok);
+    const step = cardOf(m.fake).id; approve(m.fake, step);
+    for (const id of IDS) assert.ok((await m.cli('teardown-save', 'harudoku', step, id, m.file)).ok);
+    const saved = JSON.parse(await readFile(join(m.workspace, 'projects', 'harudoku', 'teardowns', `${IDS[3]}.json`), 'utf8'));
+    assert.equal(saved.days_running, 3);
+    const body = contrast => ({ summary: 'Logo-first promos with steady beat cuts.', contrast, patterns: [{ title: 'Logo reveal opens', what: 'The game name is first.', ads: [IDS[0], IDS[1]], so_what: 'Test a name-first opening.' }] });
+    const file = join(m.dir, 'patterns.json');
+    await writeFile(file, JSON.stringify(body({ ads: [IDS[0]], what: 'x' })));
+    assert.match((await m.cli('patterns', 'harudoku', file)).err, /ran 100 days; a contrast ad ran under 7 days/);
+    await writeFile(file, JSON.stringify(body({ ads: [IDS[3]], what: 'The early stops show the gameplay before the logo.' })));
+    const made = await m.cli('patterns', 'harudoku', file); assert.ok(made.ok, made.err);
+    const project = join(m.workspace, 'projects', 'harudoku');
+    const md = await readFile(join(project, 'patterns.md'), 'utf8');
+    assert.match(md, /Ads analysed: 3/);
+    assert.match(md, /Ads that ran under 7 days \(1\): 1129435459794321 \(Easybrain\)/);
+    assert.match(md, /Reading \(inferred\): The early stops show the gameplay before the logo\./);
+    assert.match(md, /Intro codes \(naming guide\), 3 of 3 ads coded: mini 3/);
+    assert.deepEqual(JSON.parse(await readFile(join(project, 'patterns.json'), 'utf8')).contrast.ads, [IDS[3]]);
+    await writeFile(file, JSON.stringify(body({ ads: [IDS[3], IDS[2]], what: 'x' })));
+    assert.match((await m.cli('patterns', 'harudoku', file)).err, /ran 98 days/);
   } finally { await m.fake.close(); }
 });

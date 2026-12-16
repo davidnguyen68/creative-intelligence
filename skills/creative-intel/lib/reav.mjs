@@ -1,6 +1,8 @@
 // Hands a video to reav (github.com/kunchenguid/reav) on the video home computer. reav downloads the link into its own
 // evidence folder and measures it there; this module only finds reav, runs its two scripts and keeps the folder private.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -43,4 +45,35 @@ export async function fetchAndMeasure({ settings, app, libraryId, url, hosts = N
     if (result.status !== 0) throw Error(`reav ${script} failed for ${libraryId}: ${String(result.stderr).split('\n').filter(Boolean).slice(-2).join(' ').replace(/https?:\/\/\S+/g, '[link]')}`);
   }
   return { dir, reused: false };
+}
+
+// A delivered cut is a local file, so it goes to reav's fetch as a path. The folder name carries the file's digest: a
+// re-delivered cut is measured in a new folder (reav never overwrites one) and the same file is not measured twice.
+export async function measureCut({ settings, app, name, file, run = spawnSync, roots }) {
+  const scripts = await findReav(settings.workspace, roots);
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  const digest = hash.digest('hex');
+  const dir = evidenceDir(settings, app, `cut-${name}-${digest.slice(0, 12)}`);
+  await mkdir(join(mediaRoot(settings), app), { recursive: true, mode: 0o700 });
+  const uv = await uvPath();
+  const fetched = await exists(join(dir, 'manifest.json'));
+  if (!(fetched && await exists(join(dir, 'measures', 'shots.json')))) {
+    for (const [script, args] of [...(fetched ? [] : [['fetch.py', [dir, '--', resolve(file)]]]), ['measure.py', [dir]]]) {
+      const result = run(uv, ['run', join(scripts, script), ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      if (result.status !== 0) throw Error(`reav ${script} failed for ${name}: ${String(result.stderr).split('\n').filter(Boolean).slice(-2).join(' ')}`);
+    }
+  }
+  return { dir, scripts, uv, sha256: digest };
+}
+
+// reav's compare and verify take the reference's evidence folder first and the measured cut second. verify needs the
+// reference's recipe.json and exits 1 on any failed rule, so a failed rule is a recorded result, not an error here.
+export function compareAndVerify({ scripts, uv, reference, cut, run = spawnSync }) {
+  const tail = text => String(text ?? '').trim().split('\n').slice(-12).join('\n').slice(-1500);
+  const compare = run(uv, ['run', join(scripts, 'compare.py'), reference, cut], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (compare.status !== 0) throw Error(`reav compare failed: ${tail(compare.stderr)}`);
+  if (!existsSync(join(reference, 'recipe.json'))) return { compare: { status: 'ran', report: join(cut, 'compare.md') }, verify: { status: 'not run', reason: 'the reference folder has no reav recipe.json' } };
+  const verify = run(uv, ['run', join(scripts, 'verify.py'), reference, cut, '--made'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return { compare: { status: 'ran', report: join(cut, 'compare.md') }, verify: { status: verify.status === 0 ? 'passed' : verify.status === 1 ? 'failed' : 'error', output: tail(verify.status === 0 || verify.status === 1 ? verify.stdout : verify.stderr) } };
 }

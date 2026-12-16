@@ -3,9 +3,9 @@ import { launch, sleep } from './browser.mjs';
 import { readDetail, chooseDetailReads } from './gplay.mjs';
 
 const PAUSE = 3000;
-const MAX_DETAIL_PAGES = 80; // keeps a run to a few minutes at the polite pace
+const MAX_DETAIL_PAGES = 80; // the default keeps a run to a few minutes at the polite pace; `ci find --reads` raises it
 
-export async function findCandidates({ words, seedCount = 15 }) {
+export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL_PAGES }) {
   const browser = await launch();
   const page = await (await browser.newContext({ locale: 'en-US' })).newPage();
   const candidates = new Map();
@@ -44,7 +44,7 @@ export async function findCandidates({ words, seedCount = 15 }) {
     }
     // The installs and update date sit on each app's own page. Pages are read within a budget split between
     // search hits and Similar-only apps; any candidate left unread is marked so nothing is silently skipped.
-    const chosen = new Set(chooseDetailReads([...candidates.values()], MAX_DETAIL_PAGES).map(a => a.id));
+    const chosen = new Set(chooseDetailReads([...candidates.values()], reads).map(a => a.id));
     for (const app of candidates.values()) {
       app.examined = chosen.has(app.id);
       if (!app.examined) continue;

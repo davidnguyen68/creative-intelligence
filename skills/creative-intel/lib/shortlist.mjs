@@ -34,14 +34,21 @@ const callout = content => ({ object: 'block', type: 'callout', callout: { rich_
 
 // The Next step's page body. The body is what the UA Manager reads and edits (delete a bullet or a numbered
 // item to drop it, retype a reason); settingsFromBlocks turns it back into the settings lines that are approved.
-export function shortlistBlocks(words, picks) {
-  return [
+export function shortlistBlocks(words, picks, rejected = []) {
+  const blocks = [
     callout('Approving this lets phase 2 read the public Ad Library for the studios of these apps. Nothing is collected until you approve. To change anything, edit this page before approving: delete a search word or an app to drop it, or retype a reason.'),
     block('heading_2', rt('Search words')),
     ...words.map(w => block('bulleted_list_item', rt(w))),
     block('heading_2', rt(`Shortlist (${picks.length} apps)`)),
-    ...picks.map(p => block('numbered_list_item', rt(p.title, { bold: true, link: p.url }), rt(` · ${p.studio} · ${p.installs} installs · updated ${p.updated ?? 'unknown'}\nWhy: `), rt(p.why)))
+    ...picks.flatMap(p => [
+      block('numbered_list_item', rt(p.title, { bold: true, link: p.url }), rt(` · ${p.studio} · ${p.installs} installs · updated ${p.updated ?? 'unknown'}\nWhy: `), rt(p.why)),
+      ...(p.checks ? [block('paragraph', rt(`Mechanic check: ${p.checks}`))] : []),
+      ...(p.screens ?? []).slice(0, 3).map(url => ({ object: 'block', type: 'image', image: { type: 'external', external: { url } } }))
+    ])
   ];
+  if (rejected.length) blocks.push(block('heading_2', rt(`Rejected after checking (${rejected.length})`)), ...rejected.map(r => block('bulleted_list_item', rt(r.title ?? r.id, { bold: true }), rt(`: ${r.why}`))));
+  if (blocks.length > 100) throw Error('The page would hold over 100 blocks; shorten the shortlist or its screenshots');
+  return blocks;
 }
 
 export function collectBlocks(settings) {

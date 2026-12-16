@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, mkdir, appendFile, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, appendFile, access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -162,21 +162,32 @@ async function main() {
     await writeJson(s, app, 'notion.json', created);
     console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));
   } else if (command === 'find') {
-    const [app] = positionals(); const o = parse({ words: { type: 'string' } });
+    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' } });
     slug(app);
     const words = (o.words || '').split(',').map(w => w.trim()).filter(Boolean);
     if (words.length < 4 || words.length > 6) throw Error('Pass 4-6 comma-separated search words, derived from the GDD, with --words');
     const now = new Date();
-    const candidates = (await findCandidates({ words })).map(c => ({ ...c, qualifies: qualifies(c, now) }));
+    const candidates = (await findCandidates({ words, reads: Math.min(Math.max(Number(o.reads) || 80, 1), 300) })).map(c => ({ ...c, qualifies: qualifies(c, now) }));
     await writeJson(s, app, 'candidates.json', { app, words, searchedAt: now.toISOString(), candidates });
     console.log(`${candidates.length} candidates, ${candidates.filter(c => c.examined === false).length} not examined (page budget); ${candidates.filter(c => c.qualifies).length} have 1M+ installs and an update within 90 days. Rank those against the GDD, then run ci shortlist.`);
+  } else if (command === 'screens') {
+    const [app, ...ids] = positionals();
+    if (!ids.length) throw Error('Pass the package names to photograph');
+    const urls = await screenshotUrls(ids, { log: console.log });
+    await writeJson(s, app, 'screens.json', urls);
+    const dir = join(resolve(s.workspace), 'projects', app, 'screens'); await mkdir(dir, { recursive: true });
+    for (const [id, list] of Object.entries(urls)) for (const [i, url] of list.entries()) await writeFile(join(dir, `${id}-${i + 1}.jpg`), Buffer.from(await (await fetch(url)).arrayBuffer()));
+    console.log(`Screenshots saved in ${dir}; look at them against the mechanic checklist before choosing.`);
   } else if (command === 'shortlist') {
     const [app, picksFile] = positionals(); const o = parse({ approver: { type: 'string', default: 'ua_manager' } });
     const found = await readJson(s, app, 'candidates.json');
     if (!found) throw Error(`Run ci find ${app} first`);
-    const picks = checkPicks(JSON.parse(await readFile(picksFile, 'utf8')), found.candidates);
+    const input = JSON.parse(await readFile(picksFile, 'utf8'));
+    const shots = await readJson(s, app, 'screens.json') ?? {};
+    const picks = checkPicks(Array.isArray(input) ? input : input.picks, found.candidates).map((p, i) => ({ ...p, checks: (Array.isArray(input) ? input : input.picks)[i].checks, screens: shots[p.id] ?? [] }));
+    const rejected = Array.isArray(input) ? [] : input.rejected ?? [];
     await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
-    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), blocks: shortlistBlocks(found.words, picks), approver: o.approver });
+    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), blocks: shortlistBlocks(found.words, picks, rejected), approver: o.approver });
     console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));
   } else if (command === 'approve-shortlist') {
     const [app, stepId] = positionals(); const found = await readJson(s, app, 'candidates.json'); const st = await hub(s, app);

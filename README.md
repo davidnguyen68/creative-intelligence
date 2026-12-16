@@ -1,6 +1,6 @@
 # Creative intelligence
 
-Creative intelligence turns an app or game's existing design documents into a reviewed, measurable workflow for learning from competitor ads and making original creative variants. It is a portable Agent Skills pack: `creative-intel` coordinates the work and `ad-teardown` uses [reav](https://github.com/kunchenguid/reav) to inspect video. **Only `creative-intel` (skill 1) is published and works as expected; `ad-teardown` is experimental and still being fine-tuned with the team, so it is not offered as ready.** The team works through Notion approval steps; an agent performs the approved actions. The workflow is on request, not scheduled.
+Creative intelligence turns an app or game's design documents into a reviewed workflow for learning from competitor ads and testing original creative variants. The `creative-intel` skill coordinates work through approval steps in Notion; it runs only when requested.
 
 > **Status of the skills.** Only `creative-intel` (find, collect, briefs, review and the learning loop) is published and works as expected. `ad-teardown` (reav video analysis) is still being fine-tuned with the team; it is in this repository but not yet published as working as expected, and `creative-intel` is fine to use without relying on it.
 
@@ -8,41 +8,15 @@ The goal is not to copy competitor ads or automate campaign decisions. It is to 
 
 ## The overall flow
 
-```mermaid
-flowchart LR
-    A[App GDD and specifications] --> B[1. Find comparable apps]
-    B --> C{UA Manager approves shortlist}
-    C -->|Approved| D[2. Collect public ads]
-    D --> E{UA Manager approves collection}
-    E -->|Approved| F[3. Analyse competitor ads and our winners]
-    F --> G{Video Lead approves patterns}
-    G -->|Approved| H[4. Draft briefs and variants]
-    H --> I{UA Manager and Product Lead approve brief}
-    I --> J[Video Team produces approved creative]
-    J --> K{Product Lead approves final cut}
-    K --> L[UA Manager launches and manages test in Meta]
-    L --> M[5. Score weekly results]
-    M --> N{Product Lead approves proposed action}
-    N -->|Next week| F
-    N -->|Scale, switch off or replace| L
-```
+The workflow moves from product context to approved creative tests, then uses measured results to guide the next round. Each hand-off waits for its named approver.
+
+![Five phases from app brief through approved testing and weekly learning, with approval gates between phases.](docs/diagrams/workflow.svg)
 
 Each app has a current-material folder, `projects/<app>/`; the workflow itself has release tags and a changelog. Notion is the shared workflow board. The repository stores text and logic, not video. Notion keeps competitor MP4 attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
 
-```mermaid
-flowchart TB
-    GDD[App GDD / specs] --> Agent[Agent skill pack]
-    Agent <--> Board[Hyper Cats Studio Notion workspace\nNext steps, ads, patterns, briefs, variants]
-    Public[Public app stores and ad libraries] --> Agent
-    Team[UA Manager results export\nGoogle and Meta] --> Agent
-    Agent --> Text[Repository\nprojects/<app>/ text and run outputs]
-    Board -->|MP4 attachment| Home[Video-home computer]
-    Home --> Reav[reav analysis and local frames]
-    Reav -->|text teardown| Agent
-    Agent -->|briefs and recommendations| Board
-    UA[UA Manager] -->|manual campaign changes| Meta[Meta campaigns]
-    Meta -->|weekly readings| Team
-```
+This view shows what the workflow reads, where shared records live, and which actions remain with people. Video is analysed on the designated computer; only text findings return to the workflow, and campaign changes stay manual.
+
+![Inputs, Notion records, local video analysis and manual campaign decisions, with repository text outputs.](docs/diagrams/system-boundaries.svg)
 
 The separation is intentional: public collection and Notion keep the team’s shared reference; video analysis stays on the video-home machine; a supplied results export avoids signing into an ad account; and campaign changes remain a human decision.
 
@@ -115,22 +89,9 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 The approved trigger is on request: open any supported agent app and ask it to set up or continue an app's workflow. The agent reads the app hub and machine settings, proposes the next action as a Notion Next step, waits for the named approver, performs only the approved action, records the result, and proposes the next step. No one needs to type workflow commands. The `ci` interface is for the agent's fixed operations and diagnostics.
 
-```mermaid
-sequenceDiagram
-    actor Person as Team member
-    participant Agent as Any supported agent
-    participant Notion as App's Notion hub
-    participant Tool as ci / reav
-    Person->>Agent: Set up or continue <app>
-    Agent->>Notion: Read hub and current step
-    Agent->>Notion: Propose action, settings and named approver
-    Notion-->>Person: Pending Next step
-    Person->>Notion: Approve or edit
-    Agent->>Notion: Verify exact approved, unedited step
-    Agent->>Tool: Run the allowed operation
-    Tool-->>Agent: Result and text outputs
-    Agent->>Notion: Record result and propose next step
-```
+A run follows five steps; the agent acts only after the named approver approves the exact proposal.
+
+![Five-step run: request, read current state, propose, wait for approval, execute and record the result.](docs/diagrams/run-sequence.svg)
 
 An approval is not permission to access unrelated systems, change credentials or exceed the listed action. If a step is edited after approval, it must be approved again. The pack never launches, edits or pauses a campaign and never moves a budget.
 
@@ -142,7 +103,7 @@ Use Node.js 22 or newer and a supported Agent Skills client. Install the reposit
 npx skills add <owner>/<repo> --skill creative-intel -g
 ```
 
-The repository also holds `ad-teardown`, which is experimental and not published as ready; install only `creative-intel` for now. The creative listing (finding comparable apps, collecting ads, briefs, weekly review) works without it. Ask the agent to set up and run creative intelligence; the agent reads the skill instructions and performs the workflow operations. Do not paste a Notion token into chat or commit it.
+The repository also holds `ad-teardown`, which is experimental and not published as ready; install only `creative-intel` for now. The creative listing (finding comparable apps, collecting ads, briefs, weekly review) works without it. Ask the agent to set up and run creative intelligence; it reads the skill instructions and performs approved workflow operations. Do not paste a Notion token into chat or commit it.
 
 Configuration is machine-local at `~/.config/creative-intel/settings.json`; app workspaces and media settings stay outside the repository. The Notion integration must be shared with the app hub in the **Hyper Cats Studio** workspace. Set `NOTION_TOKEN` in the environment, not in settings, command arguments or repository files. Configure the machine's role, whether it is the video home, workspace, named approver IDs, time limit and app database IDs. `ci doctor` checks prerequisites. A video-home machine also needs reav, ffmpeg and ffprobe; the reav skill requires local access to video. See [`skills/creative-intel/references/notion.md`](skills/creative-intel/references/notion.md) and the phase references in [`skills/creative-intel/references/`](skills/creative-intel/references/) for exact settings and commands.
 

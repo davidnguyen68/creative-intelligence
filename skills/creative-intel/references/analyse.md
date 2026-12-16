@@ -1,3 +1,5 @@
+> Shared team workflow only. For default local research, read `../SKILL.md`; local chat approval does not authorize shared writes.
+
 # Analyse
 
 Phase 3 runs on the video-home computer. Only `creative-intel` is ready to use; the separate `ad-teardown` skill remains unpublished and is being fine-tuned. Its older instruction to run `teardown-propose` does not apply to this workflow.

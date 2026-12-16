@@ -1,3 +1,5 @@
+> Shared team workflow only. For default local research, read `../SKILL.md`; local chat approval does not authorize shared writes.
+
 # Find (phase 1)
 
 Read the app's GDD or spec directly; there is no separate brief. Pick 4-6 Google Play search words that a player would type for this game. Run `bin/ci find <app> --words "w1,w2,..." [--reads N] [--known id1,id2] [--min-installs N]`: it searches Google Play and each seed app's Similar games in a fresh logged-out Chrome, then reads candidate pages for installs and last update within a budget of 80 page reads (raise it with `--reads`, up to 300), split between search hits and Similar-only apps. `--known` lists packages a person already knows share the game's mechanic: their Similar games are searched first, because themed games (a cat Sudoku with queens rules) rarely say so in their titles; a known package Google Play does not list is marked `notFound` and skipped. Candidates the budget did not reach are listed as not examined; they are never assumed to qualify, so run the search again with other words if the shortlist needs them.

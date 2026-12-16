@@ -1,3 +1,5 @@
+> Shared team workflow only. For default local research, read `../SKILL.md`; local chat approval does not authorize shared writes.
+
 # Our winners (phase 3, own videos)
 
 Before briefs lean on competitors, learn from the studio's own past winners. This step is read-only on campaigns: no ad account, budget or campaign is opened or changed, and the agent never signs in to Google Ads or Meta. Run it only on the video home computer.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Make local, teammate-approved competitor research the default for skill 1; keep the shared Notion workflow separate.
+- Save ignored local summaries, records and playable Meta videos; report blocked sources, Google advertiser-only links and the unavailable TikTok Ad Library collector.
+
 ## 1.11.0
 
 - Setup no longer asks anyone for environments, variables or allowed sites. Skill 1 reads Notion through the person's own Notion connector (a one-click sign-in in Claude, Codex or ChatGPT) and never writes through it.

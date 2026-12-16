@@ -1,3 +1,5 @@
+> Shared team workflow only. For default local research, read `../SKILL.md`; local chat approval does not authorize shared writes.
+
 # Notion and internal commands
 
 ## Guided connection and destination

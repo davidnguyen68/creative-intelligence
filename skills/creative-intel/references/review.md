@@ -1,3 +1,5 @@
+> Shared team workflow only. For default local research, read `../SKILL.md`; local chat approval does not authorize shared writes.
+
 # Review
 
 **Run and review.** The UA Manager launches approved creatives in Meta; the agent never launches, edits or pauses a campaign and never moves a budget. Each week the agent reads how every live variant did, marks it, and proposes what to do; the Product Lead approves or edits the proposals; the UA Manager makes any change in Meta. What won is appended to the app's Patterns page so the next briefs reuse it.

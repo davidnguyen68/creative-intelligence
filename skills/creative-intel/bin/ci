@@ -32,7 +32,7 @@ function item(page) {
   const approvers = (p.Approver?.people || []).map(person => person.id);
   const editor = page.last_edited_by?.id;
   const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
-  return { verified, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  return { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
 }
 async function main() {
   if (command === 'doctor') {
@@ -62,7 +62,7 @@ async function main() {
   const s = await settings();
   if (command === 'init') {
     if (!args[0]) throw Error('Parent page ID required');
-    const data = await notion('databases', 'POST', { parent: { type: 'page_id', page_id: args[0] }, title: text('Next steps'), properties: { Name: { title: {} }, App: { rich_text: {} }, Status: { select: { options: ['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed'].map(name => ({ name })) } }, Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } } });
+    const data = await notion('databases', 'POST', { parent: { type: 'page_id', page_id: args[0] }, title: text('Next steps'), properties: { Name: { title: {} }, App: { rich_text: {} }, Status: { select: { options: ['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed'].map(name => ({ name })) } }, 'Approval source': { select: { options: [{ name: 'Approved in chat' }] } }, Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } } });
     console.log(JSON.stringify({ id: data.id, url: data.url }, null, 2));
     return;
   }
@@ -91,13 +91,19 @@ async function main() {
     if (!args[0]) throw Error('Page ID required');
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`)), null, 2));
   } else if (command === 'status') {
-    if (!args[0] || !['Edit', 'Running', 'Done', 'Failed'].includes(args[1])) throw Error('Page ID and valid status required');
+    if (!args[0] || !['Approved', 'Edit', 'Running', 'Done', 'Failed'].includes(args[1])) throw Error('Page ID and valid status required');
     const current = item(await notion(`pages/${encodeURIComponent(args[0])}`));
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);
-    if (args[1] === 'Running' && !current.verified) throw Error('Approved item was not last edited by its named approver');
+    if (args[1] === 'Approved' && args[2] !== '--chat') throw Error('Chat approval requires --chat');
+    if (args[1] === 'Running' && !current.verified) {
+      const bot = await notion('users/me');
+      if (current.approval_source !== 'Approved in chat' || current.last_edited_by !== bot.id) throw Error('Approval is not attributable to the approver or the recording integration');
+    }
     const properties = { Status: { select: { name: args[1] } } };
-    if (args[2]) properties.Result = { rich_text: text(args[2]) };
+    if (args[1] === 'Approved') properties['Approval source'] = { select: { name: 'Approved in chat' } };
+    if (args[1] === 'Edit') properties['Approval source'] = { select: null };
+    if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
   } else if (command === 'release-note') {
     if (!s.workflow_versions_page_id || !args[0]) throw Error('Workflow versions page ID and release summary required');

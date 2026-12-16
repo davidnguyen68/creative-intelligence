@@ -4,6 +4,8 @@ import { storeTarget } from './ads.mjs';
 
 export const ACTIONS = {
   shortlist: 'Approve the search words and the shortlist of competitor apps. Phase 2 then reads each studio\'s ads from the public Ad Library.',
+  teardown: 'Break down the listed competitor ads with reav on the video home computer: take each MP4 from its Notion row, measure and read it locally, and write the eight teardown fields back to the row. Videos and frames stay on that computer.',
+  patterns: 'Approve the patterns drawn from the teardowns. Phase 4 then drafts ad briefs from them.',
   collect: 'Collect and store competitor ads: read each listed studio\'s running video ads in the public Ad Library (logged out, all countries) and write one Notion row per ad with its MP4.'
 };
 const dashless = id => String(id ?? '').replace(/-/g, '');
@@ -15,11 +17,11 @@ export const snapshot = step => sha(`${step.action}\n${step.settings}`);
 // `step` is the parsed item and `page` the raw Notion page. The action must be the exact text of the step,
 // the settings must be what was confirmed before Running, and the last editor must be the integration that
 // moved the item to Running: a person editing it afterwards withdraws the approval.
-export function checkStep({ step, page, app, database, approverId, botId, action, confirmed }) {
+export function checkStep({ step, page, app, database, approverId, botId, action, confirmed, roleLabel = 'UA Manager' }) {
   if (dashless(page.parent?.database_id) !== dashless(database)) throw Error('The step is not in this app\'s Next steps database');
   if (step.app !== app) throw Error(`The step belongs to ${step.app}, not ${app}`);
   if (step.action !== action) throw Error('The step\'s action is not the exact step this command runs');
-  if (!approverId || step.approver !== approverId) throw Error('The step is not assigned to the UA Manager');
+  if (!approverId || step.approver !== approverId) throw Error(`The step is not assigned to the ${roleLabel}`);
   if (step.status !== 'Running') throw Error(`The step is ${step.status}, not Running`);
   if (step.last_edited_by !== botId) throw Error('The step was edited after it started running; ask for approval again');
   if (!confirmed || confirmed !== snapshot(step)) throw Error('The step\'s action or settings differ from what was confirmed before it ran');

@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 
 export async function startFake({ refuseLinks = false, refuseUploads = false, shortBy = 0, dropVideo = false } = {}) {
-  const state = { pages: [], hubs: [], uploads: new Map(), requests: [], views: [], databases: [], nextId: 1 };
+  const state = { pages: [], hubs: [], uploads: new Map(), requests: [], views: [], databases: [], sources: new Map(), blocks: new Map(), nextId: 1 };
   const id = () => `id-${state.nextId++}`;
   const richRead = v => v.title ? { title: v.title.map(t => ({ plain_text: t.text.content })) } : v.rich_text ? { rich_text: v.rich_text.map(t => ({ plain_text: t.text.content })) } : v;
   const server = createServer(async (req, res) => {
@@ -32,8 +32,8 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
     if (req.method === 'GET' && (m = path.match(/^file_uploads\/([^/]+)$/))) { const u = state.uploads.get(m[1]); return send(200, { ...u, content_length: u.content_length - shortBy }); }
     if (req.method === 'POST' && (m = path.match(/^data_sources\/([^/]+)\/query$/))) return send(200, { results: state.pages.filter(p => p.parent.data_source_id === m[1]), has_more: false });
     if (req.method === 'POST' && path === 'pages') {
-      if (body.parent.type === 'page_id' || body.parent.page_id) { const hub = { id: id(), url: 'https://notion.test/hub', parent: body.parent, title: body.properties.title.title[0].text.content }; state.hubs.push(hub); return send(200, hub); }
-      const page = { id: id(), parent: body.parent, properties: Object.fromEntries(Object.entries(body.properties).map(([k, v]) => [k, richRead(v)])), raw: body.properties };
+      if (body.parent.type === 'page_id' || body.parent.page_id) { const hub = { id: id(), url: 'https://notion.test/hub', parent: body.parent, title: body.properties.title.title[0].text.content }; state.hubs.push(hub); state.blocks.set(hub.id, (body.children ?? []).map(b => ({ ...b, id: id() }))); return send(200, hub); }
+      const page = { id: id(), url: `https://notion.test/${state.nextId}`, last_edited_by: { id: 'bot' }, last_edited_time: `t${state.nextId}`, parent: body.parent, properties: Object.fromEntries(Object.entries(body.properties).map(([k, v]) => [k, richRead(v)])), raw: body.properties };
       if (dropVideo) { delete page.properties.Video; delete page.raw.Video; }
       state.pages.push(page); return send(200, page);
     }
@@ -42,12 +42,17 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
       for (const [k, v] of Object.entries(body.properties)) { page.raw[k] = v; page.properties[k] = richRead(v); }
       return send(200, page);
     }
-    if (req.method === 'GET' && (m = path.match(/^pages\/([^/]+)$/))) return send(200, state.hubs.find(h => h.id === m[1]) ?? {});
+    if (req.method === 'GET' && (m = path.match(/^pages\/([^/]+)$/))) return send(200, state.hubs.find(h => h.id === m[1]) ?? state.pages.find(p => p.id === m[1]) ?? {});
+    if (req.method === 'GET' && path === 'users/me') return send(200, { id: 'bot', type: 'bot' });
     if (req.method === 'GET' && (m = path.match(/^blocks\/([^/?]+)\/children/))) {
       const pages = state.hubs.filter(h => h.parent.page_id === m[1]).map(h => ({ id: h.id, type: 'child_page', child_page: { title: h.title } }));
       const dbs = state.databases.filter(d => d.parent.page_id === m[1]).map(d => ({ id: d.id, type: 'child_database', child_database: { title: d.title[0].plain_text } }));
-      return send(200, { results: [...pages, ...dbs], has_more: false });
+      return send(200, { results: [...pages, ...dbs, ...(state.blocks.get(m[1]) ?? [])], has_more: false });
     }
+    if (req.method === 'PATCH' && (m = path.match(/^blocks\/([^/]+)\/children$/))) { const list = state.blocks.get(m[1]) ?? []; list.push(...body.children.map(b => ({ ...b, id: id() }))); state.blocks.set(m[1], list); return send(200, { results: [] }); }
+    if (req.method === 'DELETE' && (m = path.match(/^blocks\/([^/]+)$/))) { for (const [k, list] of state.blocks) state.blocks.set(k, list.filter(b => b.id !== m[1])); return send(200, {}); }
+    if (req.method === 'GET' && (m = path.match(/^data_sources\/([^/]+)$/))) return send(200, { id: m[1], properties: state.sources.get(m[1]) ?? {} });
+    if (req.method === 'PATCH' && (m = path.match(/^data_sources\/([^/]+)$/))) { state.sources.set(m[1], { ...(state.sources.get(m[1]) ?? {}), ...body.properties }); return send(200, {}); }
     if (req.method === 'POST' && path === 'databases') {
       const db = { id: id(), parent: body.parent, url: 'https://notion.test/db', data_sources: [{ id: id() }], properties: body.initial_data_source.properties, title: body.title.map(t => ({ plain_text: t.text.content })) };
       state.databases.push(db); state.views.push({ id: id(), database_id: db.id, name: 'Default view' }); return send(200, db);

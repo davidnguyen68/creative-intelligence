@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 — 2026-12-16
+
+- Fill the `ad-teardown` skill (phase 3, video home computer only). For ads ticked Send to analysis, `ci fetch` takes a fresh link to the MP4 kept in Notion and hands it to reav, which downloads it into an evidence folder on that computer and measures it. There is no 4-day link deadline.
+- Add `ci teardown-propose`, `ci teardown-save`, `ci patterns`, `ci patterns-propose` and `ci teardown-render`. Each teardown fills Hook, Visual style, Components with timecodes (hook, gameplay, twist or fail, win, call to action, end card), Pace, Text and voice, Sound, Call to action and Why it likely works, on the Notion row and in `projects/<app>/teardowns/<Library ID>.md`. Pace is read from reav's measurements, not typed.
+- Write a Patterns page per app (measured counts plus patterns that each cite at least two ads) and post a Next step for the Video Lead to approve or edit.
+- `ci teardown-render` makes the same teardown for any video, our own included, without Notion or settings.
+- Local copies, evidence folders and frames stay outside the repository on the video home computer (`media_dir`); only reav is handed a Notion file link, and only Notion's own file hosts are accepted. No hosted listening and no model download.
+- `ci doctor` also checks `ffprobe` on a video home computer.
+
 ## 1.1.0 — 2026-12-16
 
 - Add phase 1: Google Play search and Similar games, an install floor (default 1M+, `--min-installs` lowers it, minimum 1,000) and a 90-day update filter, and a shortlist of apps with one line why, posted with the search words on one Next step card for approval or edits.

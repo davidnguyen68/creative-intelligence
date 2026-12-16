@@ -1,5 +1,6 @@
 // Creates an app's Notion hub: Next steps, Competitor apps and Competitor ads, with the sorted views.
 import { api, text } from './notion.mjs';
+import { TEARDOWN_PROPERTIES } from './teardown.mjs';
 
 const select = names => ({ select: { options: names.map(name => ({ name })) } });
 
@@ -19,7 +20,8 @@ export const adsSchema = appsDataSourceId => ({
   Platforms: { multi_select: { options: ['Facebook', 'Instagram', 'Threads', 'Audience Network', 'Messenger', 'WhatsApp', 'Other'].map(name => ({ name })) } },
   'EU reach': { number: {} }, Page: { rich_text: {} }, Headline: { rich_text: {} }, Length: { rich_text: {} },
   Status: select(['Active', 'Not seen']), 'On video home': { checkbox: {} }, 'Send to analysis': { checkbox: {} },
-  'MP4 not attached': { checkbox: {} }, 'MP4 error': { rich_text: {} }, Notes: { rich_text: {} }
+  'MP4 not attached': { checkbox: {} }, 'MP4 error': { rich_text: {} }, Notes: { rich_text: {} },
+  ...TEARDOWN_PROPERTIES
 });
 
 export const ADS_VIEWS = [

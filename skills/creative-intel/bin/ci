@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, mkdtemp, appendFile, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, appendFile, access, readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -15,10 +15,13 @@ import { appleId } from '../lib/itunes.mjs';
 import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
-import { readJson, writeJson, slug } from '../lib/project.mjs';
+import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
+import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
+import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
+import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
 import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.1.0';
+const version = '1.2.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -75,12 +78,14 @@ async function logRun(s, app, phase, outcome) {
 }
 // A step may run only as the exact Next step the UA Manager approved: right database, action and approver,
 // moved to Running by this integration and not edited since.
-async function runningStep(s, app, pageId, action) {
+async function runningStep(s, app, pageId, action, role = 'ua_manager', roleLabel = 'UA Manager') {
   const page = await notion(`pages/${encodeURIComponent(pageId)}`);
   const step = await itemOf(page);
-  checkStep({ step, page, app, database: await nextStepsDatabase(s, app), approverId: s.approvers.ua_manager, botId: (await notion('users/me')).id, action, confirmed: /^confirmed ([0-9a-f]{16})$/.exec(step.result)?.[1] });
+  checkStep({ step, page, app, roleLabel, database: await nextStepsDatabase(s, app), approverId: s.approvers[role], botId: (await notion('users/me')).id, action, confirmed: /^confirmed ([0-9a-f]{16})$/.exec(step.result)?.[1] });
   return step;
 }
+const needVideoHome = s => { if (!s.video_home) throw Error('Teardowns run only on a video home computer; this machine\'s settings have video_home false'); };
+const readSmallJson = async file => { if ((await stat(file)).size > 256 * 1024) throw Error('The JSON file is over 256 KB'); return JSON.parse(await readFile(file, 'utf8')); };
 const hub = async (s, app) => { const st = await readJson(s, app, 'notion.json'); if (!st) throw Error(`Run ci setup ${app} first`); return st; };
 const parse = options => parseArgs({ args, allowPositionals: true, options }).values;
 const positionals = () => parseArgs({ args, allowPositionals: true, strict: false }).positionals;
@@ -93,7 +98,7 @@ async function main() {
     const reavPaths = ['.agents/skills/reav/SKILL.md', '.claude/skills/reav/SKILL.md', '.codex/skills/reav/SKILL.md', '.cursor/skills/reav/SKILL.md', '.gemini/skills/reav/SKILL.md', '.github/skills/reav/SKILL.md'];
     const reav = (await Promise.all(reavPaths.flatMap(p => [exists(join(homedir(), p)), ...(typeof s.workspace === 'string' && isAbsolute(s.workspace) ? [exists(join(s.workspace, p))] : [])]))).some(Boolean);
     const checks = { settings_present: typeof s.video_home === 'boolean', node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0, notion_key: Boolean(process.env.NOTION_TOKEN) };
-    if (s.video_home) Object.assign(checks, { ffmpeg: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, uv: spawnSync('uv', ['--version'], { stdio: 'ignore' }).status === 0, reav });
+    if (s.video_home) Object.assign(checks, { ffmpeg: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, ffprobe: spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status === 0, uv: spawnSync('uv', ['--version'], { stdio: 'ignore' }).status === 0, reav });
     console.log(JSON.stringify(checks, null, 2));
     if (Object.values(checks).some(v => !v)) process.exitCode = 1;
     return;
@@ -108,6 +113,15 @@ async function main() {
       if (result.has_more && !cursor) throw Error('Notion omitted the next page cursor');
     } while (cursor);
     console.log(JSON.stringify(users, null, 2));
+    return;
+  }
+  if (command === 'teardown-render') {
+    // Works on any video, ours included: no settings, no Notion, only reav's measurements and the agent's reading.
+    const [file] = positionals(); const o = parse({ evidence: { type: 'string' }, title: { type: 'string' }, out: { type: 'string' } });
+    if (!file || !o.evidence) throw Error('Pass the teardown JSON and --evidence <reav evidence folder>');
+    const td = validateTeardown(await readSmallJson(file), await readMeasured(o.evidence));
+    const markdown = renderMarkdown(td, { title: o.title || 'video' });
+    if (o.out) { await writeFile(o.out, markdown, { flag: 'wx' }); console.log(`Wrote ${o.out}`); } else console.log(markdown);
     return;
   }
   const s = await settings();
@@ -261,6 +275,56 @@ async function main() {
     result.selected = await initSelectionOnce({ databaseId: st.ads.id, dataSourceId: st.ads.dataSourceId });
     await logRun(s, app, 'store', JSON.stringify(result));
     console.log(JSON.stringify(result));
+  } else if (command === 'teardown-propose') {
+    const [app] = positionals(); const o = parse({ again: { type: 'boolean' }, depth: { type: 'string', default: 'standard' } });
+    needVideoHome(s);
+    const st = await hub(s, app);
+    await ensureTeardownFields(st.ads.dataSourceId);
+    const rows = (await adRows(st.ads.dataSourceId)).filter(r => r.send && r.videoUrl && (o.again || !r.torn))
+      .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || b.copies - a.copies).slice(0, 20);
+    if (!rows.length) throw Error('No ad is ticked Send to analysis with its MP4 in Notion and no teardown yet (use --again to redo one)');
+    const settings = teardownSettings(rows, o.depth); parseTeardownSettings(settings);
+    const card = await propose(s, { app, title: `Analyse ${rows.length} ads for ${app} with reav`, action: ACTIONS.teardown, settings, approver: 'ua_manager' });
+    console.log(JSON.stringify({ card: card.url, ads: rows.length }, null, 2));
+  } else if (command === 'fetch') {
+    const [app, stepId, libraryId] = positionals(); needVideoHome(s);
+    const step = await runningStep(s, app, stepId, ACTIONS.teardown);
+    if (!parseTeardownSettings(step.settings).ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
+    const row = (await adRows((await hub(s, app)).ads.dataSourceId)).find(r => r.libraryId === libraryId);
+    if (!row?.videoUrl) throw Error(`${libraryId} has no MP4 in Notion`);
+    const done = await fetchAndMeasure({ settings: s, app, libraryId, url: row.videoUrl });
+    console.log(JSON.stringify({ evidence: done.dir, summary: join(done.dir, 'summary.md'), reused: done.reused }, null, 2));
+  } else if (command === 'teardown-save') {
+    const [app, stepId, libraryId, file] = positionals(); needVideoHome(s);
+    const step = await runningStep(s, app, stepId, ACTIONS.teardown);
+    if (!parseTeardownSettings(step.settings).ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
+    const row = (await adRows((await hub(s, app)).ads.dataSourceId)).find(r => r.libraryId === libraryId);
+    if (!row) throw Error(`${libraryId} has no row on the board`);
+    const td = validateTeardown(await readSmallJson(file), await readMeasured(evidenceDir(s, app, libraryId)));
+    const dir = join(projectDir(s, app), 'teardowns'); await mkdir(dir, { recursive: true });
+    const facts = [`Studio: ${row.studio}`, `Running ${row.daysRunning ?? 'unknown'} days in ${row.copies} copies`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : [])];
+    await writeFile(join(dir, `${libraryId}.md`), renderMarkdown(td, { title: libraryId, facts }));
+    await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, teardown: td }, null, 2) + '\n');
+    await writeTeardown(row.pageId, td);
+    await logRun(s, app, 'teardown', libraryId);
+    console.log(`Teardown for ${libraryId} saved to its Notion row and projects/${app}/teardowns/${libraryId}.md`);
+  } else if (command === 'patterns') {
+    const [app, file] = positionals(); const st = await hub(s, app);
+    const dir = join(projectDir(s, app), 'teardowns');
+    const saved = []; for (const name of (await readdir(dir).catch(() => [])).filter(n => /^\d+\.json$/.test(n)).sort()) saved.push(JSON.parse(await readFile(join(dir, name), 'utf8')));
+    if (saved.length < 3) throw Error(`Patterns need at least 3 saved teardowns; ${app} has ${saved.length}`);
+    const patterns = validatePatterns(await readSmallJson(file), saved.map(t => t.libraryId));
+    const stats = aggregate(saved.map(t => t.teardown)); const label = new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]));
+    await writeFile(join(projectDir(s, app), 'patterns.md'), renderPatterns(app, stats, patterns, label));
+    const page = await upsertPatternsPage(st.hub_page_id, app, patternsBlocks(stats, patterns, label));
+    await writeJson(s, app, 'patterns.json', { app, page: page.url, pageId: page.id, teardowns: saved.length, builtAt: new Date().toISOString() });
+    await logRun(s, app, 'patterns', `${patterns.patterns.length} patterns from ${saved.length} teardowns`);
+    console.log(JSON.stringify({ page: page.url, created: page.created, teardowns: saved.length }, null, 2));
+  } else if (command === 'patterns-propose') {
+    const [app] = positionals(); const made = await readJson(s, app, 'patterns.json');
+    if (!made) throw Error(`Run ci patterns ${app} first`);
+    const card = await propose(s, { app, title: `Approve the patterns for ${app}`, action: ACTIONS.patterns, settings: `Patterns page: ${made.page}\nTeardowns: ${made.teardowns}`, approver: 'video_lead' });
+    console.log(JSON.stringify({ card: card.url }, null, 2));
   } else if (command === 'migrate-trial') {
     const [app, trialId] = positionals(); const st = await hub(s, app);
     const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log, beforeArchive: () => markBoard(st.ads.id, 'trial') });

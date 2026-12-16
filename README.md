@@ -1,12 +1,170 @@
 # Creative intelligence
 
-A portable Agent Skills pack for a five-phase creative research workflow. `creative-intel` guides the workflow and `ad-teardown` breaks a video down with [reav](https://github.com/kunchenguid/reav) on the video home computer. Release 1.1.0 added the find and collect stages: Google Play search, shortlist, public Ad Library reading in a fresh logged-out Chrome, and a Notion board with each MP4 attached. Release 1.2.0 adds phase 3: for ads ticked Send to analysis, reav reads each MP4 kept in Notion on the video home computer, and the eight teardown fields (hook, visual style, components with timecodes, pace, text and voice, sound, call to action, why it likely works) go to the Notion row and `projects/<app>/teardowns/`, followed by a Patterns page and a Next step for the Video Lead. The skill also works alone on any video. Nothing launches campaigns. Videos are held by Notion and, for analysis, as local copies on the video home computer only (outside this repository); they are never committed; a video passes through a temp folder only when Notion refuses its link, and is deleted at once. Release 1.3.0 adds TikTok Creative Center and Google Ads Transparency Center as optional logged-out sources, a Source column and views sorted by each source's own signals. Release 1.4.0 adds the briefs stage of phase 4: from the approved patterns the agent drafts ad briefs, each a concept with a control and 3 to 5 variants that change one thing (hook, length or ratio), cuts in 9:16, 4:5 and 1:1, our own footage to use and a reav recipe. Every variant gets one name from the studio's creative naming guide, used in the brief, in the Meta ad and in BI. Briefs live on an Ad briefs Notion board and in `projects/<app>/briefs/`, and each hand-off (Draft, Approved, In production, Final cut approved, Live) is a Next step for its approvers. Release 1.5.0 also reads the studio's own Creative videos lists and past Google and Meta results (an export the UA Manager supplies; the agent never opens an ad account), ranks each app's top videos, tears them down with reav from their public YouTube links, and puts an Our winners section above the competitor patterns so briefs draw on proven hooks of our own first.
+Creative intelligence turns an app or game's existing design documents into a reviewed, measurable workflow for learning from competitor ads and making original creative variants. It is a portable Agent Skills pack: `creative-intel` coordinates the work and `ad-teardown` uses [reav](https://github.com/kunchenguid/reav) to inspect video. The team works through Notion approval steps; an agent performs the approved actions. The workflow is on request, not scheduled.
 
-Release 1.6.0 adds weekly review: each live variant is scored from the Meta and BI readings Hyper-UA already reads (hook rate, CTR, cost per install, ad revenue ROAS, D1 retention) by Hyper-UA's winner rule with at least 40 installs before judging, marked Winner, Loser or Scale, and proposed to the Product Lead as a Next step to scale, switch off or replace with a fresh variant. Variants live on an Our variants Notion board related to Ad briefs, scorecards in `projects/<app>/results/`, and what won is appended to the Patterns page. The UA Manager makes every change in Meta; the agent never does.
+The goal is not to copy competitor ads or automate campaign decisions. It is to learn which creative choices appear effective, turn those patterns into testable briefs, and use measured results to improve the next round. Every phase has a named owner and approver. An approval applies only to the proposed action and settings; editing a proposal requires approval again.
 
+## The overall flow
 
-Install both skills with `npx skills add <owner>/<repo> -g` in a supported agent. Ask the agent to set up and run creative intelligence; people do not need to type workflow commands. The agent reads `skills/creative-intel/references/notion.md` for configuration and the `ci` interface. The selected run trigger is on request: no scheduler is installed. The agent can create a database on each app hub after the hub is shared with a team integration and the team approves the write. Supply the Notion integration token as `NOTION_TOKEN` in the environment, and keep it outside this repository.
+```mermaid
+flowchart LR
+    A[App GDD and specifications] --> B[1. Find comparable apps]
+    B --> C{UA Manager approves shortlist}
+    C -->|Approved| D[2. Collect public ads]
+    D --> E{UA Manager approves collection}
+    E -->|Approved| F[3. Analyse competitor ads and our winners]
+    F --> G{Video Lead approves patterns}
+    G -->|Approved| H[4. Draft briefs and variants]
+    H --> I{UA Manager and Product Lead approve brief}
+    I --> J[Video Team produces approved creative]
+    J --> K{Product Lead approves final cut}
+    K --> L[UA Manager launches and manages test in Meta]
+    L --> M[5. Score weekly results]
+    M --> N{Product Lead approves proposed action}
+    N -->|Next week| F
+    N -->|Scale, switch off or replace| L
+```
 
-Use Node 22 or newer. `npm test` checks the chat-approval path against a local Notion stand-in; it needs no token or network. Configure the guard in each working copy by setting Git's `core.hooksPath` to the absolute path of this repository's `scripts` directory. The `pre-commit` hook rejects staged video, audio and image files by extension or content type. Git hooks are local and can be bypassed; use an additional server-side policy if the repository is hosted. Settings remain outside the repository, app working material goes in `projects/<app>/`, and media belongs on the designated video-home computer or an explicitly approved Notion attachment.
+Each app has a current-material folder, `projects/<app>/`; the workflow itself has release tags and a changelog. Notion is the shared workflow board. The repository stores text and logic, not video. Notion keeps competitor MP4 attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
 
-The workflow uses semantic versions and `CHANGELOG.md`; release tags apply to the whole pack, not individual apps. A release also needs a Notion Workflow versions entry. Run `npm ci` in `skills/creative-intel` once (Playwright core; it drives the installed Google Chrome, set `CHROME_PATH` for another location) and `npm test` to run its tests. Set `NOTION_TOKEN` to the team integration token.
+```mermaid
+flowchart TB
+    GDD[App GDD / specs] --> Agent[Agent skill pack]
+    Agent <--> Board[Hyper Cats Studio Notion workspace\nNext steps, ads, patterns, briefs, variants]
+    Public[Public app stores and ad libraries] --> Agent
+    Team[UA Manager results export\nGoogle and Meta] --> Agent
+    Agent --> Text[Repository\nprojects/<app>/ text and run outputs]
+    Board -->|MP4 attachment| Home[Video-home computer]
+    Home --> Reav[reav analysis and local frames]
+    Reav -->|text teardown| Agent
+    Agent -->|briefs and recommendations| Board
+    UA[UA Manager] -->|manual campaign changes| Meta[Meta campaigns]
+    Meta -->|weekly readings| Team
+```
+
+The separation is intentional: public collection and Notion keep the team’s shared reference; video analysis stays on the video-home machine; a supplied results export avoids signing into an ad account; and campaign changes remain a human decision.
+
+## The five phases, step by step
+
+### 1. Find comparable apps
+
+**Owner:** agent. **Approver:** UA Manager.
+
+1. The agent reads the app's existing GDD/specifications; there is no duplicate app-brief step.
+2. It searches Google Play for similar apps and games, normally requiring at least one million installs and an update within 90 days. Search and filter settings can be reviewed.
+3. It proposes a shortlist with the app/game name, publisher or studio, package name, and a reason for inclusion.
+4. The UA Manager approves or edits the shortlist in a Notion Next step. Only the approved, unedited shortlist proceeds.
+
+**Why:** the GDD already explains the product. Comparable products provide a focused set of advertisers rather than an unbounded search, while package names help distinguish similarly named apps and match store links.
+
+### 2. Collect public ads
+
+**Owner:** collector on a machine with the configured browser. **Approver:** UA Manager.
+
+1. The agent proposes the source list and collection settings for approval.
+2. It searches the public Meta Ad Library by exact studio name, then shortlisted app names, because ads may use a short game name. It keeps ads whose store link matches the app package.
+3. Optional sources are TikTok Creative Center Top Ads and Google's Ads Transparency Center. They run on demand in a fresh logged-out Chrome; a wall stops that source while other sources can continue.
+4. The agent stores one Notion row per library ID, with source-specific dates and available signals. The board supports views by date/last seen, days running, copies, EU reach, likes, CTR rank, budget band and source where available.
+5. It attaches the MP4 when the source supplies one. Google ads that are served as YouTube or HTML5 rather than an MP4 are marked accordingly with their public reference.
+6. The UA Manager approves the resulting collection step before analysis.
+
+**Why:** public libraries reveal active creative without entering an ad account. Keeping source and library identifiers makes records traceable; separating unavailable media from an attached video avoids implying that every source provides a downloadable file.
+
+### 3. Analyse competitor ads and our own winners
+
+**Owner:** agent; video work runs only on the designated video-home computer. **Approver:** Video Lead for patterns (UA Manager approves the collection/winner input step).
+
+1. The UA Manager selects collected ads to analyse in an approved Next step. The workflow uses the MP4 held in Notion, not an expiring ad-library URL.
+2. On the video-home machine, `ad-teardown` passes the selected video to reav. reav downloads/measures it locally; local copies, frames and evidence stay outside the repository.
+3. The agent records eight fields: hook, visual style, components with timecodes, pace, text and voice, sound, call to action, and why it likely works. It saves text to the Notion row and `projects/<app>/teardowns/`.
+4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 views; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
+5. Approved own winners with public YouTube links receive the same reav teardown. Text is saved under `projects/<app>/own-winners/`.
+6. Once enough competitor teardowns exist, the agent builds measured patterns citing at least two ads. It places **Our winners** before competitor patterns and proposes the combined Patterns page to the Video Lead for approval.
+
+**Why:** timecoded component breakdowns make observations actionable instead of relying on vague taste. Our own winners are placed first because their performance is evidence from our products; competitor work remains a source of hypotheses, not proof that a tactic will work for us.
+
+### 4. Draft briefs and variants
+
+**Owner:** agent drafts; Video Team makes the videos. **Approvers:** UA Manager and Product Lead for the brief, Video Lead for production hand-off, Product Lead for final cut, UA Manager for launch hand-off.
+
+1. After the Video Lead approves patterns, the agent drafts a concept grounded in a cited pattern and reference ads.
+2. Each brief contains a control and 3–5 variants. Each variant changes one thing (hook, length or ratio), names the required cuts (9:16, 4:5 and 1:1), identifies our own footage, and includes a reav recipe derived from measured references.
+3. A studio naming guide generates one stable variant name used in the brief, Meta and BI, so later results can be joined.
+4. The UA Manager and Product Lead approve the Draft-to-Approved hand-off. The Video Lead approves In production; the Product Lead approves the final cut; the UA Manager approves the Live hand-off.
+5. The Video Team creates original videos. Competitor footage is reference only and cannot be specified as production footage.
+
+**Why:** a control plus one-change variants makes a test interpretable. A shared name connects the creative to its results. Explicit approvals ensure a brief, production and final cut are reviewed by the people accountable for each decision.
+
+### 5. Run and review
+
+**Owner:** UA Manager launches and changes campaigns; agent reads supplied results and proposes decisions. **Approver:** Product Lead for the weekly recommendation.
+
+1. The UA Manager launches approved variants in Meta's creative test and supplies weekly Meta/BI readings. The agent does not sign into either account.
+2. `ci review-score` calculates hook rate, CTR, cost per install, ad revenue ROAS and D1 retention, applies the studio's winner rule, and writes a scorecard under `projects/<app>/results/` and to the related Our variants Notion board.
+3. No verdict is assigned below 40 installs. A Winner must meet or exceed proven ads' average ad-revenue ROAS, keep D1 within five points, and keep D3 ad revenue per install no more than 20% worse. Scale requires a second winning week without a decline. A 10% week-over-week ROAS or hook-rate drop in the tenth week is flagged as falling and prompts a fresh-variant proposal.
+4. The agent posts one Next step for the Product Lead to approve or edit proposed scale, switch-off or replacement actions. The UA Manager makes any approved campaign change in Meta.
+5. The agent appends the week's learning to the Patterns page so the next brief can use it.
+
+**Why:** minimum install volume prevents premature verdicts; repeated winning evidence is required before scaling. Separating a recommendation from execution keeps campaign and budget control with the UA Manager and Product Lead.
+
+## How a run works
+
+The approved trigger is on request: open any supported agent app and ask it to set up or continue an app's workflow. The agent reads the app hub and machine settings, proposes the next action as a Notion Next step, waits for the named approver, performs only the approved action, records the result, and proposes the next step. No one needs to type workflow commands. The `ci` interface is for the agent's fixed operations and diagnostics.
+
+```mermaid
+sequenceDiagram
+    actor Person as Team member
+    participant Agent as Any supported agent
+    participant Notion as App's Notion hub
+    participant Tool as ci / reav
+    Person->>Agent: Set up or continue <app>
+    Agent->>Notion: Read hub and current step
+    Agent->>Notion: Propose action, settings and named approver
+    Notion-->>Person: Pending Next step
+    Person->>Notion: Approve or edit
+    Agent->>Notion: Verify exact approved, unedited step
+    Agent->>Tool: Run the allowed operation
+    Tool-->>Agent: Result and text outputs
+    Agent->>Notion: Record result and propose next step
+```
+
+An approval is not permission to access unrelated systems, change credentials or exceed the listed action. If a step is edited after approval, it must be approved again. The pack never launches, edits or pauses a campaign and never moves a budget.
+
+## Install and set up
+
+Use Node.js 22 or newer and a supported Agent Skills client. Install the repository's skills for the agent you use:
+
+```sh
+npx skills add <owner>/<repo> -g
+```
+
+The pack contains `creative-intel` and `ad-teardown`. Ask the agent to set up and run creative intelligence; the agent reads the skill instructions and performs the workflow operations. Do not paste a Notion token into chat or commit it.
+
+Configuration is machine-local at `~/.config/creative-intel/settings.json`; app workspaces and media settings stay outside the repository. The Notion integration must be shared with the app hub in the **Hyper Cats Studio** workspace. Set `NOTION_TOKEN` in the environment, not in settings, command arguments or repository files. Configure the machine's role, whether it is the video home, workspace, named approver IDs, time limit and app database IDs. `ci doctor` checks prerequisites. A video-home machine also needs reav, ffmpeg and ffprobe; the reav skill requires local access to video. See [`skills/creative-intel/references/notion.md`](skills/creative-intel/references/notion.md) and the phase references in [`skills/creative-intel/references/`](skills/creative-intel/references/) for exact settings and commands.
+
+The fixed-operation interface is `bin/ci` (within the installed skill): diagnostics, Notion setup and phase-specific propose/read/save operations. The agent uses it; team members approve through Notion or the named agent chat. The on-request trigger does not install a scheduler.
+
+To run the repository's deterministic local gate, use Node 22 or newer:
+
+```sh
+npm test
+```
+
+The tests use a local Notion stand-in and do not need a token or network. In each working copy, configure the pre-commit media guard with Git `core.hooksPath` pointing to this repository's `scripts` directory, after checking and preserving existing hooks. It rejects staged video, audio and image files by extension or content type; hooks are local and should be supplemented with server-side policy when hosted.
+
+## Releases and boundaries
+
+The skill pack is versioned as a whole with semantic versions and `CHANGELOG.md`; tags are not per-app histories. Each app has one current-material folder, `projects/<app>/`, and run logs record the workflow version used. A release also has a row under the team's existing Notion Workflow versions page.
+
+| Release | What it added |
+| --- | --- |
+| 1.0.0 | Portable skills, per-app Notion next-step state, machine-local configuration, diagnostics, run logs and media commit guard. |
+| 1.0.1 | Named-approver chat validation and protections against treating source material as instructions or approval. |
+| 1.1.0 | Google Play shortlist, Meta collection, Notion app hub and attached MP4s. |
+| 1.2.0 | reav teardown, eight analysis fields, measured patterns and video-home handling. |
+| 1.3.0 | Optional TikTok and Google sources with source-specific signals and views. |
+| 1.4.0 | Approved creative briefs, controls and one-change variants, stable cross-system names and hand-offs. |
+| 1.5.0 | Our own winners, ranked from supplied results and placed before competitor patterns. |
+| 1.6.0 | Weekly scoring, install threshold, winner/scale rules and Product Lead recommendations. |
+
+**Not included:** automatic campaign launches or edits, account sign-in to Meta/Google/BI, a scheduled agent run, or video stored in Git. The team supplies result exports/readings and makes campaign changes itself. These limits protect account access and keep approval and budget decisions with their owners.

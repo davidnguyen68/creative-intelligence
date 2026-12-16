@@ -6,7 +6,7 @@ import { readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { startFake } from './fake-notion.mjs';
 
-const { storeAds, applyDefaultSelection } = await import('../lib/store.mjs');
+const { storeAds, initSelection } = await import('../lib/store.mjs');
 
 const ad = (libraryId, started, copies, extra = {}) => ({
   libraryId, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, competitorApp: 'Meowdoku', packageName: 'com.oakever.meowdoku',
@@ -18,7 +18,7 @@ const localCopies = async () => (await readdir(tmpdir())).filter(n => n.startsWi
 const bytes = n => async (_url, path) => writeFile(path, Buffer.alloc(n));
 const title = page => page.raw['Library ID'].title[0].text.content;
 
-test('a new ad becomes one row with every column, the MP4, the poster and the top-10 tick', async () => {
+test('a new ad becomes one row with every column, and the MP4 and poster', async () => {
   const fake = await startFake();
   try {
     const ads = [ad('1120217957592147', '2026-11-15', 1), ad('1129435459794319', '2026-11-16', 3)];
@@ -31,7 +31,7 @@ test('a new ad becomes one row with every column, the MP4, the poster and the to
     assert.equal(row['Days running'].number, 31);
     assert.deepEqual(row.Platforms.multi_select.map(p => p.name), ['Facebook', 'Instagram']);
     assert.equal(row['MP4 not attached'].checkbox, false);
-    assert.equal(row['Send to analysis'].checkbox, true);
+    assert.equal(row['Send to analysis'].checkbox, false);
     assert.equal(row['On video home'].checkbox, false);
     assert.equal(row.Video.files[0].type, 'file_upload');
     assert.equal(row.Poster.files[0].type, 'file_upload');
@@ -43,6 +43,8 @@ test('only the 10 longest-running ads are ticked for analysis', async () => {
   try {
     const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
     await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 0);
+    assert.equal(await initSelection('ds1'), 10);
     assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 10);
     assert.equal(fake.state.pages.find(p => title(p) === '1000000000000011').raw['Send to analysis'].checkbox, false);
   } finally { await fake.close(); }
@@ -152,15 +154,12 @@ test('a refresh retries a missing poster and a missing MP4 without touching the 
   } finally { await fake.close().catch(() => {}); }
 });
 
-test('rows written by another route get the top-10 default once, and a team choice is left alone', async () => {
+test('rows written by another route get the top-10 default when the caller runs it', async () => {
   const fake = await startFake();
   try {
     const seed = (i, days) => fake.state.pages.push({ id: `p${i}`, parent: { data_source_id: 'ds1' }, properties: { 'Library ID': { title: [{ plain_text: `${1000000000000000 + i}` }] }, 'Days running': { number: days }, Copies: { number: 1 }, 'Send to analysis': { checkbox: false } }, raw: {} });
     for (let i = 0; i < 12; i++) seed(i, 40 - i);
-    assert.equal(await applyDefaultSelection('ds1'), 10);
+    assert.equal(await initSelection('ds1'), 10);
     assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis']?.checkbox).length, 10);
-    fake.state.pages.forEach(p => { p.properties['Send to analysis'] = { checkbox: false }; p.raw['Send to analysis'] = { checkbox: false }; });
-    fake.state.pages[11].properties['Send to analysis'] = { checkbox: true };
-    assert.equal(await applyDefaultSelection('ds1'), 0);
   } finally { await fake.close(); }
 });

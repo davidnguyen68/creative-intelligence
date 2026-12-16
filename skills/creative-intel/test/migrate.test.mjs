@@ -21,7 +21,7 @@ function seed(fake, { title = 'Competitor creatives (trial)', noVideo = [], ids 
     Video: noVideo.includes(id) ? { files: [] } : file(id, 'mp4'), Poster: file(id, 'jpg') } });
 }
 
-test('every trial ad arrives with its MP4, team notes are kept, the top-10 default is set and only then the trial is archived', async () => {
+test('every trial ad arrives with its MP4, team notes are kept, and only then the trial is archived', async () => {
   const fake = await startFake();
   try {
     seed(fake);
@@ -33,7 +33,6 @@ test('every trial ad arrives with its MP4, team notes are kept, the top-10 defau
     for (const r of rows) {
       assert.equal(r.raw.Video.files[0].type, 'file_upload');
       assert.match(r.raw.Notes.rich_text[0].text.content, /^strong hook\nMoved from the trial database/);
-      assert.equal(r.raw['Send to analysis'].checkbox, true);
     }
     assert.equal(fake.state.databases.find(d => d.id === 'trial-db').in_trash, true);
     assert.deepEqual(await leftovers(), before);
@@ -46,7 +45,7 @@ test('a trial row with no MP4 is a failure and the trial is not archived', async
     seed(fake, { noVideo: [IDS[1]] });
     const result = await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile });
     assert.equal(result.archived, false);
-    assert.match(result.failed.join('\n'), new RegExp(`${IDS[1]} Video: the trial row has no MP4`));
+    assert.match(result.failed.join('\n'), new RegExp(`${IDS[1]} Video: the trial row has no Notion-hosted MP4`));
     assert.equal(fake.state.databases.find(d => d.id === 'trial-db').in_trash, undefined);
   } finally { await fake.close(); }
 });
@@ -66,10 +65,13 @@ test('the wrong database, a changed row count or a bad ID stops everything befor
   const fake = await startFake();
   try {
     seed(fake, { title: 'Competitor ads' });
-    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile }), /not the trial database/);
+    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile }), /not the single-source/);
     fake.state.databases[0].title = [{ plain_text: 'Competitor creatives (trial)' }];
-    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 22, fetchFile }), /Expected 22/);
-    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'trial-ds', expect: 3, fetchFile }), /not the trial database/);
+    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', fetchFile }), /Expected 22/);
+    fake.state.databases[0].data_sources.push({ id: 'second-ds' });
+    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile }), /not the single-source/);
+    fake.state.databases[0].data_sources.pop();
+    await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'trial-ds', expect: 3, fetchFile }), /not the single-source/);
     fake.state.pages[0].properties['Library ID'] = { title: [{ plain_text: '../x' }] };
     await assert.rejects(migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile }), /Not a Library ID/);
     assert.equal(fake.state.pages.filter(p => p.parent.data_source_id === 'team-ds').length, 0);

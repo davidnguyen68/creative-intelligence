@@ -59,7 +59,8 @@ async function ensureAdsViews(ads) {
   const views = [];
   for (const v of listed) views.push(v.name ? v : await api(`views/${v.id}`));
   const names = new Set(views.map(v => v.name));
-  let spare = views.find(v => !ADS_VIEWS.some(a => a.name === v.name));
+  // Only Notion's untouched starter view is reused; any other existing view belongs to the team and is left as it is.
+  let spare = views.find(v => v.name === 'Default view' && !v.filter);
   for (const view of ADS_VIEWS) {
     if (names.has(view.name)) continue;
     const sorts = [{ property: view.property, direction: 'descending' }];

@@ -110,6 +110,7 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
           // Meta loads the next page slowly; wait for growth before judging that the list has ended.
           for (let i = 0; i < 8 && await shown() === shownBefore; i++) await sleep(1500);
         }
+        if (!report.stopped) report.stopped = await wallOf(page); // the last scroll may have brought a wall in
         for (const ad of byId.values()) {
           const m = matchApp(ad.storeLinks, apps);
           if (!m || !ad.videoUrl || report.ads.some(a => a.libraryId === ad.libraryId) || report.ads.length >= max) continue;

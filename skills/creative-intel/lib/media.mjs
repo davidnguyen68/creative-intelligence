@@ -1,15 +1,19 @@
 // Where media may come from and how it reaches disk. Ad media is served from Meta's CDN and trial files from
-// Notion's own file hosting; anything else, over any redirect, is refused so no private address is fetched.
-import { writeFile } from 'node:fs/promises';
+// Notion's own file storage; anything else, over any redirect, is refused so no private address is fetched.
+// A host starting with "." matches its subdomains; any other entry must match exactly.
+import { createWriteStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 export const AD_MEDIA_HOSTS = ['.fbcdn.net', '.cdninstagram.com'];
-export const NOTION_FILE_HOSTS = ['.amazonaws.com', '.notion.so', '.notionusercontent.com'];
-const MAX_BYTES = 1024 ** 3;
+export const NOTION_FILE_HOSTS = ['prod-files-secure.s3.us-west-2.amazonaws.com', 'file.notion.so'];
+export const MAX_BYTES = 1024 ** 3;
 
 export function assertMediaUrl(url, hosts) {
   let u;
   try { u = new URL(url); } catch { throw Error('Media link is not a URL'); }
-  if (u.protocol !== 'https:' || u.username || u.password || u.port || !hosts.some(h => u.hostname.endsWith(h))) throw Error(`Media link refused: ${u.hostname}`);
+  const allowed = hosts.some(h => h.startsWith('.') ? u.hostname.endsWith(h) : u.hostname === h);
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || !allowed) throw Error(`Media link refused: ${u.hostname}`);
   return u.toString();
 }
 
@@ -18,18 +22,19 @@ export const assertLibraryId = id => {
   return String(id);
 };
 
-// Follows at most three redirects, checking every hop, and writes to the exact path given.
-export async function download(url, path, hosts, fetchImpl = fetch) {
+// Follows at most three redirects, checking every hop, and streams to the exact path given, stopping as soon as
+// the body passes the byte limit rather than after buffering it.
+export async function download(url, path, hosts, fetchImpl = fetch, maxBytes = MAX_BYTES) {
   let next = assertMediaUrl(url, hosts);
   for (let hop = 0; hop <= 3; hop++) {
     const response = await fetchImpl(next, { redirect: 'manual' });
     if (response.status >= 300 && response.status < 400 && response.headers.get('location')) { next = assertMediaUrl(new URL(response.headers.get('location'), next).toString(), hosts); continue; }
-    if (!response.ok) throw Error(`media link answered ${response.status}`);
-    if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw Error('media file is too large');
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > MAX_BYTES) throw Error('media file is too large');
-    await writeFile(path, bytes);
-    return bytes.length;
+    if (!response.ok || !response.body) throw Error(`media link answered ${response.status}`);
+    if (Number(response.headers.get('content-length') ?? 0) > maxBytes) throw Error('media file is too large');
+    let bytes = 0;
+    const counter = async function* (source) { for await (const chunk of source) { bytes += chunk.length; if (bytes > maxBytes) throw Error('media file is too large'); yield chunk; } };
+    await pipeline(Readable.fromWeb(response.body), counter, createWriteStream(path));
+    return bytes;
   }
   throw Error('too many redirects');
 }

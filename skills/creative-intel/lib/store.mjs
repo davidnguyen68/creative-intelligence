@@ -2,7 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { api, text, plain, queryAll, attachFromUrl, uploadFile, fileProperty } from './notion.mjs';
+import { api, text, plain, queryAll, attachFromUrl, uploadFile, fileProperty, hostedMedia } from './notion.mjs';
 import { topForAnalysis } from './ads.mjs';
 import { AD_MEDIA_HOSTS, assertMediaUrl, assertLibraryId, download } from './media.mjs';
 
@@ -37,14 +37,12 @@ function refreshed(ad, observed) {
   };
 }
 
-// Before anyone has chosen, the ten longest-running ads are ticked for analysis, whatever wrote the rows.
-// Once any row is ticked the selection belongs to the team and is left alone.
-export async function applyDefaultSelection(dataSourceId) {
+// Run once, after the board holds the refreshed pilot set: the ten longest-running ads are ticked for analysis.
+// The caller records that it ran, so later runs never undo the team's choices, including ticking none.
+export async function initSelection(dataSourceId) {
   const rows = (await queryAll(dataSourceId)).map(p => ({
-    pageId: p.id, libraryId: plain(p.properties['Library ID']), daysRunning: p.properties['Days running']?.number ?? null,
-    copies: p.properties.Copies?.number ?? 1, send: p.properties['Send to analysis']?.checkbox === true
+    pageId: p.id, libraryId: plain(p.properties['Library ID']), daysRunning: p.properties['Days running']?.number ?? null, copies: p.properties.Copies?.number ?? 1
   }));
-  if (rows.some(r => r.send)) return 0;
   const top = topForAnalysis(rows, 10);
   for (const r of rows.filter(r => top.has(r.libraryId))) await api(`pages/${r.pageId}`, 'PATCH', { properties: { 'Send to analysis': { checkbox: true } } });
   return top.size;
@@ -56,13 +54,9 @@ export async function storeAds({ ads, dataSourceId, appRows = new Map(), observe
   const unique = new Map();
   for (const ad of ads) { assertLibraryId(ad.libraryId); if (!unique.has(ad.libraryId)) unique.set(ad.libraryId, ad); }
   const existing = new Map((await queryAll(dataSourceId)).map(page => [plain(page.properties['Library ID']), {
-    id: page.id, hasVideo: (page.properties.Video?.files ?? []).length > 0, hasPoster: (page.properties.Poster?.files ?? []).length > 0,
+    id: page.id, hasVideo: hostedMedia(page.properties.Video, 'mp4'), hasPoster: hostedMedia(page.properties.Poster, 'jpg'),
     lastSeen: page.properties['Last seen']?.date?.start ?? null, daysRunning: page.properties['Days running']?.number ?? null, copies: page.properties.Copies?.number ?? 1
   }]));
-  // Ranking covers old and new ads together; only new rows are ticked here, so people's edits stand.
-  const pool = [...existing].map(([libraryId, r]) => ({ libraryId, daysRunning: r.daysRunning, copies: r.copies }));
-  for (const ad of unique.values()) if (!existing.has(ad.libraryId)) pool.push(ad);
-  const top = topForAnalysis(pool, 10);
   const result = { added: 0, refreshed: 0, stale: 0, attached: 0, flagged: 0, postersMissing: 0 };
   for (const ad of unique.values()) {
     const row = existing.get(ad.libraryId);
@@ -91,7 +85,7 @@ export async function storeAds({ ads, dataSourceId, appRows = new Map(), observe
       ...refreshed(ad, observed),
       'Library ID': { title: text(ad.libraryId) }, Studio: { rich_text: text(ad.studio) }, Package: { rich_text: text(ad.packageName) },
       'Start date': date(ad.started), Page: { rich_text: link(ad.pageName ?? '', ad.pageUrl) }, Headline: { rich_text: text(ad.headline) },
-      Length: { rich_text: text(ad.duration) }, 'On video home': { checkbox: false }, 'Send to analysis': { checkbox: top.has(ad.libraryId) },
+      Length: { rich_text: text(ad.duration) }, 'On video home': { checkbox: false }, 'Send to analysis': { checkbox: false },
       'MP4 not attached': { checkbox: !video.id }, 'MP4 error': { rich_text: text(video.error ?? '') },
       ...(appRow ? { 'Competitor app': { relation: [{ id: appRow }] } } : {}),
       ...(video.id ? { Video: fileProperty(video.id, `${ad.libraryId}.mp4`) } : {}),
@@ -102,6 +96,5 @@ export async function storeAds({ ads, dataSourceId, appRows = new Map(), observe
     result.added++; video.id ? result.attached++ : result.flagged++;
     log(`${ad.libraryId}: row added${video.id ? ' with MP4' : ' WITHOUT MP4'}`);
   }
-  await applyDefaultSelection(dataSourceId);
   return result;
 }

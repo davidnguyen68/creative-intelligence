@@ -16,12 +16,13 @@ test('Meta CDN links pass and other hosts, schemes and ports are refused', () =>
 test('a redirect to a private address is refused and a redirect inside the CDN is followed', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ci-test-'));
   try {
-    const hop = (status, location, body = '') => ({ status, ok: status < 300, headers: new Headers(location ? { location } : {}), arrayBuffer: async () => Buffer.from(body) });
+    const hop = (status, location, body = '') => ({ status, ok: status < 300, headers: new Headers(location ? { location } : {}), body: new Response(body).body });
     await assert.rejects(download('https://video.xx.fbcdn.net/a.mp4', join(dir, 'f'), AD_MEDIA_HOSTS, async () => hop(302, 'http://127.0.0.1:9/secret')), /Media link refused/);
     const urls = [];
     const size = await download('https://video.xx.fbcdn.net/a.mp4', join(dir, 'f'), AD_MEDIA_HOSTS, async url => { urls.push(url); return urls.length === 1 ? hop(302, 'https://video-lhr8.xx.fbcdn.net/b.mp4') : hop(200, null, 'abc'); });
     assert.equal(size, 3);
     assert.equal(await readFile(join(dir, 'f'), 'utf8'), 'abc');
+    await assert.rejects(download('https://video.xx.fbcdn.net/a.mp4', join(dir, 'g'), AD_MEDIA_HOSTS, async () => hop(200, null, 'abcdef'), 5), /too large/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

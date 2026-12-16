@@ -87,3 +87,7 @@ export async function queryAll(dataSourceId, filter) {
 }
 
 export const fileProperty = (id, name) => ({ files: [{ type: 'file_upload', file_upload: { id }, name }] });
+
+// A file that Notion itself holds, with the expected extension: an external link or an unrelated attachment
+// in the same property does not count as the stored copy.
+export const hostedMedia = (property, ext) => (property?.files ?? []).some(f => (f.type === 'file' || f.type === 'file_upload') && f.name?.toLowerCase().endsWith(`.${ext}`));

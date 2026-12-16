@@ -45,3 +45,18 @@ test('a setup that died after the first database resumes with the missing databa
     assert.equal(viewsOf(fake.state, again.ads.id).length, 4);
   } finally { await fake.close(); }
 });
+
+test('a view the team made is never renamed or re-sorted when setup adds the missing views', async () => {
+  const fake = await startFake();
+  try {
+    await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1' });
+    const adsDb = fake.state.databases[2];
+    const sortedByTeam = [{ property: 'Page', direction: 'ascending' }];
+    fake.state.views = fake.state.views.filter(v => v.database_id !== adsDb.id);
+    fake.state.views.push({ id: 'team-view', database_id: adsDb.id, name: 'Our shortlist', sorts: sortedByTeam });
+    await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1' });
+    const team = fake.state.views.find(v => v.id === 'team-view');
+    assert.equal(team.name, 'Our shortlist'); assert.deepEqual(team.sorts, sortedByTeam);
+    assert.deepEqual(viewsOf(fake.state, adsDb.id).map(v => v.name).sort(), ['By EU reach', 'By copies', 'By days running', 'By start date', 'Our shortlist']);
+  } finally { await fake.close(); }
+});

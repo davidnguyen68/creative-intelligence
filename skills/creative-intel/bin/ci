@@ -10,11 +10,11 @@ import { qualifies, checkPicks } from '../lib/gplay.mjs';
 import { cardSettings, parseSettings, writeApps } from '../lib/shortlist.mjs';
 import { collectStudio } from '../lib/adlibrary.mjs';
 import { appleId } from '../lib/itunes.mjs';
-import { storeAds } from '../lib/store.mjs';
+import { storeAds, initSelection } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug } from '../lib/project.mjs';
-import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest } from '../lib/steps.mjs';
+import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch } from '../lib/steps.mjs';
 
 const version = '1.1.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
@@ -44,7 +44,8 @@ function item(page) {
   const approvers = (p.Approver?.people || []).map(person => person.id);
   const editor = page.last_edited_by?.id;
   const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
-  return { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  const step = { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  return { ...step, snapshot: snapshot(step) };
 }
 async function nextStepsDatabase(s, app) {
   return s.databases?.[app] ?? (await readJson(s, app, 'notion.json'))?.next_steps?.id;
@@ -66,7 +67,7 @@ async function logRun(s, app, phase, outcome) {
 async function runningStep(s, app, pageId, action) {
   const page = await notion(`pages/${encodeURIComponent(pageId)}`);
   const step = item(page);
-  checkStep({ step, page, app, database: await nextStepsDatabase(s, app), approverId: s.approvers.ua_manager, botId: (await notion('users/me')).id, action });
+  checkStep({ step, page, app, database: await nextStepsDatabase(s, app), approverId: s.approvers.ua_manager, botId: (await notion('users/me')).id, action, confirmed: /^confirmed ([0-9a-f]{16})$/.exec(step.result)?.[1] });
   return step;
 }
 const hub = async (s, app) => { const st = await readJson(s, app, 'notion.json'); if (!st) throw Error(`Run ci setup ${app} first`); return st; };
@@ -129,6 +130,9 @@ async function main() {
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);
     if (args[1] === 'Approved' && args[2] !== '--chat') throw Error('Chat approval requires --chat');
+    // Running is the point a person's approval is bound to exact words: the caller must repeat the snapshot it showed them.
+    if (args[1] === 'Running' && args[2] !== '--confirm') throw Error(`Moving to Running needs --confirm <snapshot>; the step's snapshot is ${current.snapshot}`);
+    if (args[1] === 'Running' && args[3] !== current.snapshot) throw Error('The step changed since it was shown; read it again and confirm the new snapshot');
     if (args[1] === 'Running' && !current.verified) {
       const bot = await notion('users/me');
       if (current.approval_source !== 'Approved in chat' || current.last_edited_by !== bot.id) throw Error('Approval is not attributable to the approver or the recording integration');
@@ -136,7 +140,8 @@ async function main() {
     const properties = { Status: { select: { name: args[1] } } };
     if (args[1] === 'Approved') properties['Approval source'] = { select: { name: 'Approved in chat' } };
     if (args[1] === 'Edit') properties['Approval source'] = { select: null };
-    if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
+    if (args[1] === 'Running') properties.Result = { rich_text: text(`confirmed ${current.snapshot}`) };
+    else if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
   } else if (command === 'setup') {
     const [app] = positionals(); const o = parse({ parent: { type: 'string' }, title: { type: 'string' } });
@@ -161,7 +166,7 @@ async function main() {
     if (!found) throw Error(`Run ci find ${app} first`);
     const picks = checkPicks(JSON.parse(await readFile(picksFile, 'utf8')), found.candidates);
     await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
-    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: `${ACTIONS.shortlist} and ${picks.length} competitor apps (1M+ installs, updated within 90 days). Edit the lines to change them; delete a line to drop an app. Phase 2 then reads each studio's ads from the public Ad Library.`, settings: cardSettings(found.words, picks), approver: o.approver });
+    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), approver: o.approver });
     console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));
   } else if (command === 'approve-shortlist') {
     const [app, stepId] = positionals(); const found = await readJson(s, app, 'candidates.json'); const st = await hub(s, app);
@@ -181,7 +186,7 @@ async function main() {
     const studios = o.studio?.length ? o.studio : [...new Set(list.apps.map(a => a.studio))];
     const settings = collectSettings(list, studios, Number(o.max));
     parseCollect(settings, list);
-    const card = await propose(s, { app, title: `Collect ads for ${app}`, action: `${ACTIONS.collect}: read each listed studio's running video ads in the public Ad Library (logged out, all countries) and write one Notion row per ad with its MP4. Edit the lines to change studios or the cap.`, settings, approver: o.approver });
+    const card = await propose(s, { app, title: `Collect ads for ${app}`, action: ACTIONS.collect, settings, approver: o.approver });
     console.log(JSON.stringify({ card: card.url }, null, 2));
   } else if (command === 'collect') {
     const [app, stepId] = positionals();
@@ -189,16 +194,16 @@ async function main() {
     if (!list?.approved) throw Error('The shortlist is not approved yet');
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
     const { studios, max } = parseCollect(step.settings, list);
-    const reports = []; const now = new Date(); let stopped = null;
+    const reports = []; const appleIds = {}; const now = new Date(); let stopped = null;
     for (const studio of studios) {
       const apps = list.apps.filter(a => a.studio === studio).map(a => ({ ...a }));
-      for (const a of apps) a.appleId = await appleId(a);
+      for (const a of apps) { a.appleId = await appleId(a); if (a.appleId) appleIds[a.id] = a.appleId; }
       const report = await collectStudio({ studio, apps, max, now, log: console.log });
       reports.push(report);
       if (report.stopped) { stopped = report.stopped; console.error(`Stopped: ${stopped}. No sign-in or retry was attempted.`); process.exitCode = 3; break; }
       await pause(8000);
     }
-    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), stepId, stepEditedTime: step.last_edited_time, shortlist: shortlistDigest(list), studios: reports });
+    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), stepId, stepEditedTime: step.last_edited_time, shortlist: shortlistDigest(list), appleIds, studios: reports });
     await logRun(s, app, 'collect', `${reports.reduce((n, r) => n + r.ads.length, 0)} ads from ${reports.length} studios${stopped ? `, stopped: ${stopped}` : ''}`);
     console.log(`Collected ${reports.reduce((n, r) => n + r.ads.length, 0)} ads from ${reports.length} studios.`);
   } else if (command === 'store') {
@@ -207,14 +212,18 @@ async function main() {
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
     const ads = await readJson(s, app, 'ads.json');
     if (!ads || ads.stepId !== stepId || ads.shortlist !== shortlistDigest(list) || ads.stepEditedTime !== step.last_edited_time) throw Error(`The collected ads do not come from this approved step; run ci collect ${app} first`);
+    const { studios, max } = parseCollect(step.settings, list);
+    const batch = ads.studios.flatMap(r => r.ads);
+    validateBatch(batch, list, studios, max, ads.appleIds);
     const appRows = new Map((await queryAll(st.apps.dataSourceId)).map(p => [plain(p.properties.Package), p.id]));
-    const result = await storeAds({ ads: ads.studios.flatMap(r => r.ads), dataSourceId: st.ads.dataSourceId, appRows, observed: ads.runDate.slice(0, 10), log: console.log });
+    const result = await storeAds({ ads: batch, dataSourceId: st.ads.dataSourceId, appRows, observed: ads.runDate.slice(0, 10), log: console.log });
+    if (!st.selection_initialized) { result.selected = await initSelection(st.ads.dataSourceId); await writeJson(s, app, 'notion.json', { ...st, selection_initialized: true }); }
     await logRun(s, app, 'store', JSON.stringify(result));
     console.log(JSON.stringify(result));
   } else if (command === 'migrate-trial') {
-    const [app, trialId] = positionals(); const o = parse({ expect: { type: 'string' } }); const st = await hub(s, app);
-    if (!Number.isInteger(Number(o.expect))) throw Error('Pass --expect <number of ads in the trial>, for HaruDoku 22');
-    const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, expect: Number(o.expect), log: console.log });
+    const [app, trialId] = positionals(); const st = await hub(s, app);
+    const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log });
+    if (!st.selection_initialized && !result.failed.length) { result.selected = await initSelection(st.ads.dataSourceId); await writeJson(s, app, 'notion.json', { ...st, selection_initialized: true }); }
     await logRun(s, app, 'migrate-trial', JSON.stringify(result));
     console.log(JSON.stringify(result, null, 2));
   } else if (command === 'release-note') {

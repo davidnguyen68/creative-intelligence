@@ -2,19 +2,19 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { api, text, plain, queryAll, uploadFile, fileProperty } from './notion.mjs';
+import { api, text, plain, queryAll, uploadFile, fileProperty, hostedMedia } from './notion.mjs';
 import { NOTION_FILE_HOSTS, assertLibraryId, download } from './media.mjs';
-import { applyDefaultSelection } from './store.mjs';
 
 const num = p => p?.number ?? null;
-const hasFile = p => (p?.files ?? []).length > 0;
+// Only a file Notion itself hosts, with a link on its file storage, can be copied from the trial.
+const trialFile = p => (p?.files ?? []).find(f => f.type === 'file' && f.file?.url);
+export const TRIAL_TITLE = 'Competitor creatives (trial)';
+export const TRIAL_ADS = 22;
 
 // The trial's files are hosted by Notion behind short-lived links: fetched into a private temp folder, uploaded
 // and deleted at once.
 async function copyFile(name, property, libraryId, fetchFile) {
-  const file = property.files[0];
-  const url = file.file?.url ?? file.external?.url;
-  if (!url) throw Error('the trial file has no link');
+  const url = trialFile(property).file.url;
   const ext = name === 'Video' ? 'mp4' : 'jpg';
   const dir = await mkdtemp(join(tmpdir(), 'ci-trial-'));
   try {
@@ -24,16 +24,16 @@ async function copyFile(name, property, libraryId, fetchFile) {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-export async function migrateTrial({ trialDatabaseId, dataSourceId, expect, log = () => {}, fetchFile = download }) {
+export async function migrateTrial({ trialDatabaseId, dataSourceId, expect = TRIAL_ADS, log = () => {}, fetchFile = download }) {
   const trial = await api(`databases/${trialDatabaseId}`);
   const trialSourceId = trial.data_sources?.[0]?.id;
   const title = (trial.title ?? []).map(t => t.plain_text).join('');
-  if (!trialSourceId || trialSourceId === dataSourceId || !/trial/i.test(title)) throw Error(`${trialDatabaseId} is not the trial database ("${title}")`);
+  if (trial.data_sources?.length !== 1 || trialSourceId === dataSourceId || title !== TRIAL_TITLE) throw Error(`${trialDatabaseId} is not the single-source "${TRIAL_TITLE}" database ("${title}")`);
   const rows = await queryAll(trialSourceId);
   const ids = rows.map(r => assertLibraryId(plain(r.properties['Library ID'])));
   if (new Set(ids).size !== ids.length || ids.length !== expect) throw Error(`Expected ${expect} unique ads in the trial, found ${ids.length} rows and ${new Set(ids).size} unique IDs`);
 
-  const destination = async () => new Map((await queryAll(dataSourceId)).map(p => [plain(p.properties['Library ID']), { id: p.id, video: hasFile(p.properties.Video), poster: hasFile(p.properties.Poster) }]));
+  const destination = async () => new Map((await queryAll(dataSourceId)).map(p => [plain(p.properties['Library ID']), { id: p.id, video: hostedMedia(p.properties.Video, 'mp4'), poster: hostedMedia(p.properties.Poster, 'jpg') }]));
   const have = await destination();
   const today = new Date().toISOString().slice(0, 10);
   const result = { moved: 0, repaired: 0, skipped: 0, failed: [] };
@@ -44,7 +44,7 @@ export async function migrateTrial({ trialDatabaseId, dataSourceId, expect, log 
     const files = {};
     for (const [property, needed] of [['Video', !found?.video], ['Poster', !found?.poster]]) {
       if (!needed) continue;
-      if (!hasFile(p[property])) { if (property === 'Video') result.failed.push(`${libraryId} Video: the trial row has no MP4`); continue; }
+      if (!trialFile(p[property])) { if (property === 'Video') result.failed.push(`${libraryId} Video: the trial row has no Notion-hosted MP4`); continue; }
       try { const copied = await copyFile(property, p[property], libraryId, fetchFile); files[property] = fileProperty(copied.id, `${libraryId}.${copied.ext}`); }
       catch (error) { result.failed.push(`${libraryId} ${property}: ${error.message}`); }
     }
@@ -69,7 +69,9 @@ export async function migrateTrial({ trialDatabaseId, dataSourceId, expect, log 
   // The trial is archived only after the destination is read back and holds every trial ad with its MP4.
   const after = await destination();
   for (const id of ids) if (!after.get(id)?.video) result.failed.push(`${id}: not in the team database with an MP4`);
-  await applyDefaultSelection(dataSourceId);
+  // The trial must still be the same set of ads, so nothing added or changed while copying is trashed unseen.
+  const nowIds = (await queryAll(trialSourceId)).map(r => plain(r.properties['Library ID']));
+  if (nowIds.length !== ids.length || nowIds.some(id => !ids.includes(id))) result.failed.push('the trial changed while it was being copied');
   result.archived = result.failed.length === 0;
   if (result.archived) await api(`databases/${trialDatabaseId}`, 'PATCH', { in_trash: true });
   return result;

@@ -6,6 +6,10 @@ export const ACTIONS = {
   shortlist: 'Approve the search words and the shortlist of competitor apps. Phase 2 then reads each studio\'s ads from the public Ad Library.',
   teardown: 'Break down the listed competitor ads with reav on the video home computer: take each MP4 from its Notion row, measure and read it locally, and write the eight teardown fields back to the row. Videos and frames stay on that computer.',
   patterns: 'Approve the patterns drawn from the teardowns. Phase 4 then drafts ad briefs from them.',
+  briefs_approved: 'Approve the listed ad briefs and their variants. Approval lets the Video Team be handed the briefs; nothing is produced or launched by it.',
+  briefs_production: 'Hand the listed approved ad briefs to the Video Team to produce, from our own footage only.',
+  briefs_final: 'Approve the finished cuts of the listed briefs: every variant in 9:16, 4:5 and 1:1, named exactly as in its brief.',
+  briefs_live: 'Record that the listed briefs are live in Meta, each ad named exactly as its variant name. This records the launch; it launches nothing and moves no budget.',
   collect: 'Collect and store competitor ads: read each listed studio\'s running video ads in the public Ad Library (logged out, all countries) and write one Notion row per ad with its MP4.'
 };
 const dashless = id => String(id ?? '').replace(/-/g, '');
@@ -65,3 +69,7 @@ export function validateBatch(ads, list, studios, max, appleIds = {}) {
   }
   for (const [studio, n] of perStudio) if (n > max) throw Error(`${studio} has ${n} ads, over the approved cap of ${max}`);
 }
+
+// Moving a step to Running already needed an attributable approval; an Approved step is accepted when it is attributable
+// the same way (the approver was its last editor, or the integration recorded their words in chat).
+export const isApproved = (step, botId) => ['Running', 'Done'].includes(step.status) || (step.status === 'Approved' && (step.verified || (step.approval_source === 'Approved in chat' && step.last_edited_by === botId)));

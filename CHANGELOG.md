@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — 2026-12-16
+
+- Add the briefs stage of phase 4. `ci briefs-save <app> <file>` turns the agent's concept into an Ad briefs row in the app's hub and a file in `projects/<app>/briefs/`: concept, the pattern it uses (a pattern on the approved Patterns page, with reference ads that pattern cites), a control plus 3 to 5 variants that each change one thing (hook, length or ratio), length, cuts in 9:16, 4:5 and 1:1, our own footage to use, a reav recipe, and the owner (Video Team). The board relates each brief to its reference rows on Competitor ads and to the Patterns page.
+- Name every variant with the studio's creative naming guide (`game_vid_theme_recipe_intro_outro_dims_vN`, lowercase, `na` for an unused intro). The name is built by `ci`, never typed, and is the same in the brief, the Meta ad name and BI, so phase 5 can join results on it. The control is `v1`. The app's game code is fixed in `projects/<app>/naming.json` on first use; `index.json` in the briefs folder maps every variant name to its brief.
+- The reav recipe is read from the reference ads' saved teardowns (measured shot length, component order and start times scaled to the brief's length), not typed. Competitor footage is reference only: a footage field that names a competitor Library ID, an Ad Library link or a Meta or Notion file host is refused.
+- Add the hand-offs as Next steps with Approve and Edit: `ci briefs-propose` posts one step per approver, and `ci briefs-advance` moves the brief only when every approver approved the same brief version. Draft to Approved needs the UA Manager and the Product Lead; Approved to In production the Video Lead; In production to Final cut approved the Product Lead; Final cut approved to Live the UA Manager. A brief edited after its step was proposed does not move.
+- `ci patterns` now keeps each pattern's title and ads in `projects/<app>/patterns.json` (rerun it once for an app patterned by 1.2.0). `ci briefs-list` shows each brief's status and next hand-off. Settings gain `approvers.product_lead`.
+- Briefs start only after the Video Lead approved the patterns step.
+
 ## 1.2.0 — 2026-12-16
 
 - Fill the `ad-teardown` skill (phase 3, video home computer only). For ads ticked Send to analysis, `ci fetch` takes a fresh link to the MP4 kept in Notion and hands it to reav, which downloads it into an evidence folder on that computer and measures it. There is no 4-day link deadline.

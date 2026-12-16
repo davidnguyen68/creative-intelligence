@@ -19,9 +19,11 @@ import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
 import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
 import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
-import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
+import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGateSettings, slugOf, validateBrief, ROLE_LABELS } from '../lib/briefs.mjs';
+import { briefRows, briefsDir, ensureBriefsDatabase, readBriefs, setBriefStatus, writeBriefFiles, writeBriefRow } from '../lib/briefs-store.mjs';
+import { ACTIONS, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.2.0';
+const version = '1.3.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -83,6 +85,23 @@ async function runningStep(s, app, pageId, action, role = 'ua_manager', roleLabe
   const step = await itemOf(page);
   checkStep({ step, page, app, roleLabel, database: await nextStepsDatabase(s, app), approverId: s.approvers[role], botId: (await notion('users/me')).id, action, confirmed: /^confirmed ([0-9a-f]{16})$/.exec(step.result)?.[1] });
   return step;
+}
+// The Next steps of one app, read without their bodies; the briefs commands need only status, action and approver.
+async function stepsOf(s, app) {
+  const database = await nextStepsDatabase(s, app);
+  if (!database) throw Error('No database configured for this app');
+  const pages = []; let cursor;
+  do {
+    const result = await notion(`databases/${encodeURIComponent(database)}/query`, 'POST', { filter: { property: 'App', rich_text: { equals: app } }, ...(cursor ? { start_cursor: cursor } : {}) });
+    pages.push(...result.results); cursor = result.has_more ? result.next_cursor : null;
+    if (result.has_more && !cursor) throw Error('Notion omitted the next page cursor');
+  } while (cursor);
+  return pages.map(page => item(page));
+}
+async function savedTeardowns(s, app) {
+  const dir = join(projectDir(s, app), 'teardowns'); const out = new Map();
+  for (const name of (await readdir(dir).catch(() => [])).filter(n => /^\d+\.json$/.test(n)).sort()) { const t = JSON.parse(await readFile(join(dir, name), 'utf8')); out.set(t.libraryId, t.teardown); }
+  return out;
 }
 const needVideoHome = s => { if (!s.video_home) throw Error('Teardowns run only on a video home computer; this machine\'s settings have video_home false'); };
 const readSmallJson = async file => { if ((await stat(file)).size > 256 * 1024) throw Error('The JSON file is over 256 KB'); return JSON.parse(await readFile(file, 'utf8')); };
@@ -317,7 +336,7 @@ async function main() {
     const stats = aggregate(saved.map(t => t.teardown)); const label = new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]));
     await writeFile(join(projectDir(s, app), 'patterns.md'), renderPatterns(app, stats, patterns, label));
     const page = await upsertPatternsPage(st.hub_page_id, app, patternsBlocks(stats, patterns, label));
-    await writeJson(s, app, 'patterns.json', { app, page: page.url, pageId: page.id, teardowns: saved.length, builtAt: new Date().toISOString() });
+    await writeJson(s, app, 'patterns.json', { app, page: page.url, pageId: page.id, teardowns: saved.length, summary: patterns.summary, patterns: patterns.patterns, builtAt: new Date().toISOString() });
     await logRun(s, app, 'patterns', `${patterns.patterns.length} patterns from ${saved.length} teardowns`);
     console.log(JSON.stringify({ page: page.url, created: page.created, teardowns: saved.length }, null, 2));
   } else if (command === 'patterns-propose') {
@@ -325,6 +344,74 @@ async function main() {
     if (!made) throw Error(`Run ci patterns ${app} first`);
     const card = await propose(s, { app, title: `Approve the patterns for ${app}`, action: ACTIONS.patterns, settings: `Patterns page: ${made.page}\nTeardowns: ${made.teardowns}`, approver: 'video_lead' });
     console.log(JSON.stringify({ card: card.url }, null, 2));
+  } else if (command === 'briefs-save') {
+    const [app, file] = positionals(); const st = await hub(s, app);
+    const made = await readJson(s, app, 'patterns.json');
+    if (!made?.patterns) throw Error(`Run ci patterns ${app} first; briefs are drawn from the patterns it saves`);
+    const bot = (await notion('users/me')).id;
+    if (!(await stepsOf(s, app)).some(x => x.action === ACTIONS.patterns && x.approver === s.approvers.video_lead && isApproved(x, bot))) throw Error('The Video Lead has not approved the patterns yet; briefs start after that approval');
+    const input = await readSmallJson(file);
+    const naming = await readJson(s, app, 'naming.json');
+    const game = input.game_code ?? naming?.game_code;
+    if (!GAME_CODE.test(game ?? '')) throw Error('game_code must be the app\'s code from the creative naming guide: two letters and a for Android or i for iOS, such as hsa');
+    if (naming && naming.game_code !== game) throw Error(`${app} already uses the game code ${naming.game_code}; changing it would break the join with Meta and BI`);
+    const records = await readBriefs(projectDir(s, app));
+    const brief = validateBrief(input, { game, patterns: made.patterns, teardowns: await savedTeardowns(s, app), taken: new Set(records.filter(r => r.slug !== slugOf(input.title)).flatMap(r => r.brief.variants.map(v => v.name))) });
+    const slug = slugOf(brief.title);
+    const existing = records.find(r => r.slug === slug);
+    if (existing && existing.brief.status !== 'Draft') throw Error(`The brief "${brief.title}" is already ${existing.brief.status}; a new concept needs its own title`);
+    const board = new Map((await adRows(st.ads.dataSourceId)).map(r => [r.libraryId, r.pageId]));
+    const missing = brief.reference_ads.filter(id => !board.has(id));
+    if (missing.length) throw Error(`No Competitor ads row for ${missing.join(', ')}`);
+    const db = st.briefs ?? await ensureBriefsDatabase({ hubId: st.hub_page_id, adsDataSourceId: st.ads.dataSourceId });
+    if (!st.briefs) await writeJson(s, app, 'notion.json', { ...st, briefs: db });
+    const row = await writeBriefRow({ dataSourceId: db.dataSourceId, existingId: existing?.row_id, brief, refPageIds: brief.reference_ads.map(id => board.get(id)), patternsPage: made.page, file: `projects/${app}/briefs/${slug}.md` });
+    await writeJson(s, app, 'naming.json', { app, game_code: game });
+    await writeBriefFiles(projectDir(s, app), { slug, row_id: row.id, row_url: row.url, brief, saved_at: new Date().toISOString(), workflow_version: version }, { patternsPage: made.page, status: 'Draft' });
+    await logRun(s, app, 'briefs', `${brief.title}: ${brief.variants.length} cuts, Draft`);
+    console.log(JSON.stringify({ brief: row.url, created: row.created, variants: brief.variants.map(v => v.name) }, null, 2));
+  } else if (command === 'briefs-list') {
+    const [app] = positionals(); const st = await hub(s, app);
+    if (!st.briefs) throw Error(`${app} has no Ad briefs yet; run ci briefs-save`);
+    const records = await readBriefs(projectDir(s, app));
+    console.log(JSON.stringify((await briefRows(st.briefs.dataSourceId)).map(r => ({ id: r.id, title: r.title, status: r.status, next_gate: nextGate(r.status), variants: records.find(x => x.row_id === r.id)?.brief.variants.map(v => v.name) ?? [], url: r.url })), null, 2));
+  } else if (command === 'briefs-propose') {
+    const [app] = positionals(); const o = parse({ gate: { type: 'string', default: 'approved' }, brief: { type: 'string', multiple: true } });
+    const gate = GATES[o.gate]; if (!gate) throw Error(`Gate must be one of ${Object.keys(GATES).join(', ')}`);
+    const st = await hub(s, app); if (!st.briefs) throw Error(`${app} has no Ad briefs yet; run ci briefs-save`);
+    for (const role of gate.roles) if (!s.approvers[role]) throw Error(`The settings have no approver for ${role}; add it under approvers`);
+    const records = await readBriefs(projectDir(s, app));
+    const rows = (await briefRows(st.briefs.dataSourceId)).filter(r => r.status === gate.from && (!o.brief?.length || o.brief.includes(r.id) || o.brief.includes(slugOf(r.title))));
+    if (!rows.length) throw Error(`No brief is ${gate.from}${o.brief?.length ? ' among those named' : ''}`);
+    const listed = rows.map(r => { const rec = records.find(x => x.row_id === r.id); if (!rec || rec.version !== r.version || briefDigest(rec.brief) !== r.version) throw Error(`"${r.title}" differs between its Notion row and projects/${app}/briefs/; save it again with ci briefs-save`); return { id: r.id, title: r.title, version: r.version, url: r.url, names: rec.brief.variants.map(v => v.name) }; });
+    const open = (await stepsOf(s, app)).filter(x => x.action === ACTIONS[`briefs_${o.gate}`] && ['Pending', 'Approved', 'Running'].includes(x.status));
+    const busy = listed.find(b => open.some(x => x.settings.includes(b.id)));
+    if (busy) throw Error(`"${busy.title}" already has an open ${o.gate} step; approve or edit that one`);
+    const settings = gateSettings(listed);
+    const cards = [];
+    for (const role of gate.roles) cards.push((await propose(s, { app, title: `${ROLE_LABELS[role]}: ${gate.from === 'Draft' ? 'approve' : `move to ${gate.to}`} ${listed.length} ad brief${listed.length === 1 ? '' : 's'} for ${app}`, action: ACTIONS[`briefs_${o.gate}`], settings, approver: role })).url);
+    console.log(JSON.stringify({ gate: o.gate, from: gate.from, to: gate.to, cards, briefs: listed.length }, null, 2));
+  } else if (command === 'briefs-advance') {
+    const [app, gateName, ...stepIds] = positionals(); const gate = GATES[gateName];
+    if (!gate) throw Error(`Gate must be one of ${Object.keys(GATES).join(', ')}`);
+    if (stepIds.length !== gate.roles.length) throw Error(`The ${gateName} gate takes ${gate.roles.length} Next step id${gate.roles.length === 1 ? '' : 's'}, one per approver in this order: ${gate.roles.join(', ')}`);
+    const st = await hub(s, app); if (!st.briefs) throw Error(`${app} has no Ad briefs yet`);
+    const steps = []; for (const [i, role] of gate.roles.entries()) steps.push(await runningStep(s, app, stepIds[i], ACTIONS[`briefs_${gateName}`], role, ROLE_LABELS[role]));
+    const lists = steps.map(x => parseGateSettings(x.settings));
+    if (lists.some(l => gateKey(l) !== gateKey(lists[0]))) throw Error('The approvers\' steps list different briefs or versions; propose the step again so every approver approves the same briefs');
+    const rows = await briefRows(st.briefs.dataSourceId); const records = await readBriefs(projectDir(s, app));
+    const moves = lists[0].map(b => {
+      const row = rows.find(r => r.id === b.id); const record = records.find(r => r.row_id === b.id);
+      if (!row || !record) throw Error(`Brief ${b.id} is not on the Ad briefs board and in projects/${app}/briefs/`);
+      if (row.status !== gate.from || record.brief.status !== gate.from) throw Error(`"${row.title}" is ${row.status}, not ${gate.from}`);
+      if (row.version !== b.version || record.version !== b.version || briefDigest(record.brief) !== b.version) throw Error(`"${row.title}" changed after the step was proposed; propose it again`);
+      return { row, record };
+    });
+    const made = await readJson(s, app, 'patterns.json');
+    for (const { row, record } of moves) { await setBriefStatus(row.id, gate.to); await writeBriefFiles(projectDir(s, app), record, { patternsPage: made?.page, status: gate.to }); }
+    for (const x of steps) await notion(`pages/${encodeURIComponent(x.id)}`, 'PATCH', { properties: { Status: { select: { name: 'Done' } }, Result: { rich_text: text(`${gate.from} to ${gate.to}: ${moves.length} brief${moves.length === 1 ? '' : 's'}`) } } });
+    await logRun(s, app, 'briefs', `${moves.map(m => m.row.title).join('; ')}: ${gate.from} to ${gate.to}`);
+    console.log(JSON.stringify({ moved: moves.map(m => m.row.title), status: gate.to, next_gate: nextGate(gate.to) }, null, 2));
   } else if (command === 'migrate-trial') {
     const [app, trialId] = positionals(); const st = await hub(s, app);
     const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log, beforeArchive: () => markBoard(st.ads.id, 'trial') });

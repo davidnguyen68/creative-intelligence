@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { setupHub } from '../lib/setup.mjs';
 import { readPicksInput, screenshotUrls } from '../lib/screens.mjs';
 import { findCandidates } from '../lib/play.mjs';
-import { qualifies, checkPicks } from '../lib/gplay.mjs';
+import { qualifies, checkPicks, floorLabel } from '../lib/gplay.mjs';
 import { cardSettings, collectBlocks, parseSettings, settingsFromBlocks, shortlistBlocks, writeApps } from '../lib/shortlist.mjs';
 import { collectStudio } from '../lib/adlibrary.mjs';
 import { appleId } from '../lib/itunes.mjs';
@@ -164,14 +164,16 @@ async function main() {
     await writeJson(s, app, 'notion.json', created);
     console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));
   } else if (command === 'find') {
-    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' }, known: { type: 'string' } });
+    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' }, known: { type: 'string' }, 'min-installs': { type: 'string', default: '1000000' } });
     slug(app);
     const words = (o.words || '').split(',').map(w => w.trim()).filter(Boolean);
     if (words.length < 4 || words.length > 6) throw Error('Pass 4-6 comma-separated search words, derived from the GDD, with --words');
     const now = new Date();
-    const candidates = (await findCandidates({ words, reads: Math.min(Math.max(Number(o.reads) || 80, 1), 300), knownMatches: (o.known || '').split(',').map(x => x.trim()).filter(Boolean) })).map(c => ({ ...c, qualifies: qualifies(c, now) }));
-    await writeJson(s, app, 'candidates.json', { app, words, searchedAt: now.toISOString(), candidates });
-    console.log(`${candidates.length} candidates, ${candidates.filter(c => c.examined === false).length} not examined (page budget); ${candidates.filter(c => c.qualifies).length} have 1M+ installs and an update within 90 days. Rank those against the GDD, then run ci shortlist.`);
+    const min = Number(o['min-installs']);
+    if (!Number.isInteger(min) || min < 1000) throw Error('--min-installs must be a whole number of at least 1000');
+    const candidates = (await findCandidates({ words, reads: Math.min(Math.max(Number(o.reads) || 80, 1), 300), knownMatches: (o.known || '').split(',').map(x => x.trim()).filter(Boolean) })).map(c => ({ ...c, qualifies: qualifies(c, now, min) }));
+    await writeJson(s, app, 'candidates.json', { app, words, minInstalls: min, searchedAt: now.toISOString(), candidates });
+    console.log(`${candidates.length} candidates, ${candidates.filter(c => c.examined === false).length} not examined (page budget); ${candidates.filter(c => c.qualifies).length} have ${floorLabel(min)}+ installs and an update within 90 days. Rank those against the GDD, then run ci shortlist.`);
   } else if (command === 'screens') {
     const [app, ...ids] = positionals();
     if (!ids.length) throw Error('Pass the package names to photograph');
@@ -192,7 +194,7 @@ async function main() {
     if (!found) throw Error(`Run ci find ${app} first`);
     const { picks: chosen, rejected } = readPicksInput(JSON.parse(await readFile(picksFile, 'utf8')));
     const shots = await readJson(s, app, 'screens.json') ?? {};
-    const picks = checkPicks(chosen, found.candidates).map((p, i) => ({ ...p, checks: chosen[i].checks, screens: shots[p.id] ?? [] }));
+    const picks = checkPicks(chosen, found.candidates, new Date(), found.minInstalls).map((p, i) => ({ ...p, checks: chosen[i].checks, screens: shots[p.id] ?? [] }));
     await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
     const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), blocks: shortlistBlocks(found.words, picks, rejected), approver: o.approver });
     console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));
@@ -200,7 +202,7 @@ async function main() {
     const [app, stepId] = positionals(); const found = await readJson(s, app, 'candidates.json'); const st = await hub(s, app);
     if (!found) throw Error(`Run ci find ${app} first`);
     const step = await runningStep(s, app, stepId, ACTIONS.shortlist);
-    const { words, picks } = parseSettings(step.settings, found.candidates);
+    const { words, picks } = parseSettings(step.settings, found.candidates, new Date(), found.minInstalls);
     const before = await readJson(s, app, 'shortlist.json');
     const kept = picks.map(p => { const appleId = before?.apps?.find(a => a.id === p.id)?.appleId; return appleId ? { ...p, appleId } : p; });
     await writeApps(st.apps.dataSourceId, kept);

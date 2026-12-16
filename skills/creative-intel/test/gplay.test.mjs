@@ -45,3 +45,14 @@ test('detail reads are shared between search hits and Similar-only apps, so neit
   assert.equal(chosen.filter(id => id.startsWith('sim')).length, 4);
   assert.equal(chooseDetailReads([...hits.slice(0, 2), ...similar], 8).filter(a => a.id.startsWith('sim')).length, 6);
 });
+
+// Intent: the UA Manager lowered the install floor for HaruDoku to 200K+ (CRI-4 shortlist card, message 627).
+test('a lower install floor keeps the 500K+ app, and picks are checked against that floor', () => {
+  const now = new Date('2026-12-16T00:00:00Z');
+  const app = { id: 'com.honeybadger.queens', title: 'Queenzle', studio: 'Honey Badger', url: 'u', installs: '500K+', updated: '2026-12-14' };
+  assert.equal(qualifies(app, now), false);
+  assert.equal(qualifies(app, now, 200_000), true);
+  assert.equal(qualifies({ ...app, installs: '100K+' }, now, 200_000), false);
+  assert.throws(() => checkPicks([{ id: app.id, why: 'same' }], [app], now), /Below 1M installs/);
+  assert.equal(checkPicks([{ id: app.id, why: 'same' }], [app], now, 200_000).length, 1);
+});

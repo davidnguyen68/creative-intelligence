@@ -76,3 +76,20 @@ export function rankAds(ads) {
 export function topForAnalysis(ads, count = 10) {
   return new Set(rankAds(ads).slice(0, count).map(a => a.libraryId));
 }
+
+// The names the Source column and the approved card use for each library.
+export const SOURCE_NAMES = { meta: 'Meta Ad Library', tiktok: 'TikTok Creative Center', google: 'Google Ads Transparency Center' };
+
+// Meta's ads carry no source field, so an ad without one is Meta's.
+export const adSource = ad => ad.source ?? 'meta';
+
+const plainName = name => String(name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// TikTok's Creative Center shows a brand name but no store link, so a brand is tied to a shortlisted app only when its
+// name is exactly the app's Play title or short title. Anything looser would pass off an unrelated game's ad as a
+// competitor's.
+export function matchBrand(brand, apps, shortName) {
+  const wanted = plainName(brand);
+  if (!wanted) return null;
+  return apps.find(app => [app.title, shortName(app.title)].some(name => plainName(name) === wanted)) ?? null;
+}

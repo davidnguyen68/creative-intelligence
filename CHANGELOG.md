@@ -1,12 +1,20 @@
 # Changelog
 
-## 1.3.0 — 2026-12-16
+## 1.4.0 — 2026-12-16
 
 - Add our own winners to phase 3. `ci winners-propose` reads an app's Creative videos lists in Notion (read-only), joins them to a Google and Meta results export by YouTube link or exact title, ranks the videos (installs per 1,000 views by default, or 7-day payback; at least 100 spend and 40 installs each, top 10 by default) and posts one Next step for the UA Manager. Videos without a YouTube link are left out and counted.
 - Add `ci winners-fetch`, `ci winners-save` and `ci winners-section`. Each winner on the approved step is read by reav on the video home computer from its public YouTube page and gets the same eight-field teardown; `projects/<app>/own-winners/` holds text only. The section adds **Our winners** at the top of the app's Patterns page, before the competitor patterns, and a Next step for the Video Lead.
 - Read-only on campaigns: results come from a file the person who owns the ad accounts supplies; nothing signs in to Google Ads or Meta or changes a campaign, budget or ad.
 - `ci patterns` saves its input in `projects/<app>/patterns-input.json` and rebuilds the whole page, so a rerun of either step keeps the other. Pages longer than 100 blocks are written in chunks.
 - New setting `creative_lists` (app to the Notion page or list ids of its Creative videos lists). The skill pack tells the agent that briefs start from Our winners.
+
+## 1.3.0 — 2026-12-16
+
+- Add two optional ad sources to the collect step, beside the Meta Ad Library: TikTok Creative Center Top Ads and Google's Ads Transparency Center. Both are read in a fresh logged-out Chrome, on demand, with no sign-in, key or paid service; a wall stops that source at once and the others still run.
+- TikTok: filter by industry (`Games` or `Apps`), region and period; keep likes, CTR rank (the page's "Top N%"), the budget band (Low, Medium, High) and each ad's MP4. Brands are tied to a shortlisted app only by exact name.
+- Google: by advertiser named exactly like each studio; keep first and last shown and the ad's Center page. Google serves these videos as YouTube videos or HTML5 players, not files, so a row keeps the YouTube link and thumbnail where there is one and is marked MP4 not attached with the reason.
+- Add a Source column on Competitor ads and the Likes, CTR top % and Budget columns, plus views By last seen, By likes, By CTR rank, By budget band and By source. Run `ci setup <app>` once to add them to an existing board; it fills Source with Meta Ad Library on the board's existing numbered ads and never deletes a column, view or row.
+- The collect card lists its sources and TikTok filters for the UA Manager to keep, edit or delete; `store` refuses an ad from a source not on the approved card. TikTok and Google rows use the keys `tiktok-<id>` and `google-<creative id>` in the Library ID column. Meta behaves as before; a collect card proposed under 1.1.0 must be proposed again because its action text changed.
 
 ## 1.2.0 — 2026-12-16
 

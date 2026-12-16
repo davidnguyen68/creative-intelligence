@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { api, text, plain, queryAll, uploadFile, fileProperty, hostedMedia } from './notion.mjs';
+import { SOURCE_NAMES } from './ads.mjs';
 import { NOTION_FILE_HOSTS, assertLibraryId, download } from './media.mjs';
 
 const num = p => p?.number ?? null;
@@ -65,7 +66,7 @@ export async function migrateTrial({ trialDatabaseId, dataSourceId, expect = TRI
       'Ad Library link': { url: p['Ad Library link']?.url ?? null }, 'Video link': { url: p['Video URL']?.url ?? null },
       'Start date': { date: p.Started?.date ? { start: p.Started.date.start } : null }, 'Last seen': { date: p['Last seen']?.date ? { start: p['Last seen'].date.start } : { start: today } },
       'Days running': { number: num(p['Days running']) }, Copies: { number: num(p.Copies) }, Headline: { rich_text: text(plain(p.Headline)) },
-      Length: { rich_text: text(plain(p.Length)) }, Status: { select: { name: 'Active' } }, 'On video home': { checkbox: false },
+      Length: { rich_text: text(plain(p.Length)) }, Source: { select: { name: SOURCE_NAMES.meta } }, Status: { select: { name: 'Active' } }, 'On video home': { checkbox: false },
       Notes: { rich_text: text(`${trialNotes ? `${trialNotes}\n` : ''}Moved from the trial database. Competitor app: ${plain(p['Competitor app'])}`) },
       'MP4 not attached': { checkbox: !files.Video }, ...files
     };

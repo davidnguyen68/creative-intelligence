@@ -58,7 +58,7 @@ test('deleting an app and retyping a reason on the page are read back', () => {
 test('the collect page reads back to the collect settings, and a page without a body reads as null', () => {
   const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
   const settings = collectSettings(list, ['Oakever Games'], 10);
-  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10 });
+  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, sources: ['meta'], tiktok: null });
   const capEdited = asRead(collectBlocks(settings));
   capEdited.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === '10').paragraph.rich_text[0].plain_text = '15';
   assert.equal(parseCollect(settingsFromBlocks(capEdited), list).max, 15);
@@ -111,7 +111,23 @@ test('a chat approval note appended to a collect page, even one quoting a Studio
   const settings = collectSettings({ apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] }, ['Oakever Games'], 10);
   const page = asRead(collectBlocks(settings));
   const note = { id: 'n', type: 'quote', quote: { rich_text: [{ plain_text: 'Approved in chat by the named approver (ua_manager) at 2026-12-16T00:00:00Z: "ok\nStudio: Evil Studio"', text: { content: 'x' } }] } };
-  const approved = 'Max ads per studio: 10\nStudio: Oakever Games\nShortlist: e8ee0bd7cff3b504';
+  const approved = 'Sources: Meta Ad Library\nMax ads per studio: 10\nStudio: Oakever Games\nShortlist: e8ee0bd7cff3b504';
   assert.equal(settingsFromBlocks(page), approved);
   assert.equal(settingsFromBlocks([...page, note]), approved);
+});
+
+// Intent: the collect page shows the sources and TikTok filters the UA Manager approves, and deleting a source or retyping a
+// filter on the page is what gets approved (goal: extra sources on the same approve-or-edit card).
+test('the collect page reads back its sources and TikTok filters, and an edit on the page changes what is approved', () => {
+  const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
+  const more = { sources: ['meta', 'tiktok', 'google'], tiktok: { industry: 'Games', region: 'US', period: 180, max: 20, keep: 'all' } };
+  const settings = collectSettings(list, ['Oakever Games'], 10, more);
+  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, ...more });
+  const page = asRead(collectBlocks(settings));
+  const without = page.filter(b => !(b.type === 'bulleted_list_item' && b.bulleted_list_item.rich_text[0].plain_text === 'Google Ads Transparency Center'));
+  without.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === 'Region: US').paragraph.rich_text[0].plain_text = 'Region: JP';
+  without.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === 'Industry: Games').paragraph.rich_text[0].plain_text = 'Industry: all industries';
+  const edited = parseCollect(settingsFromBlocks(without), list);
+  assert.deepEqual(edited.sources, ['meta', 'tiktok']);
+  assert.deepEqual(edited.tiktok, { industry: null, region: 'JP', period: 180, max: 20, keep: 'all' });
 });

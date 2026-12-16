@@ -12,3 +12,7 @@ export async function launch() {
 }
 
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// TikTok's Creative Center refuses the "HeadlessChrome" agent with a 403 but serves the same page to the same browser
+// under its ordinary name, so the agent is Chrome's own version string without the headless marker.
+export const ordinaryUserAgent = browser => `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`;

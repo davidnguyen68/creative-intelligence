@@ -10,7 +10,9 @@ import { readPicksInput, screenshotUrls } from '../lib/screens.mjs';
 import { findCandidates } from '../lib/play.mjs';
 import { qualifies, checkPicks, floorLabel } from '../lib/gplay.mjs';
 import { cardSettings, collectBlocks, parseSettings, settingsFromBlocks, shortlistBlocks, writeApps } from '../lib/shortlist.mjs';
-import { collectStudio } from '../lib/adlibrary.mjs';
+import { collectStudio, shortName } from '../lib/adlibrary.mjs';
+import { collectTikTok } from '../lib/tiktok.mjs';
+import { collectGoogle } from '../lib/googleads.mjs';
 import { appleId } from '../lib/itunes.mjs';
 import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
@@ -22,9 +24,9 @@ import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
 import { YOUTUBE_HOSTS } from '../lib/media.mjs';
 import { DEFAULTS, competitorHeading, digest, normalizeVideos, parseResults, parseWinnersSettings, rankWinners, renderWinners, resultsLine, validateHooks, winnersBlocks, winnersSettings, youtubeUrl } from '../lib/winners.mjs';
 import { readCreativeLists } from '../lib/winners-store.mjs';
-import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
+import { ACTIONS, SOURCES, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.3.0';
+const version = '1.4.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -262,11 +264,15 @@ async function main() {
     await logRun(s, app, 'find', `shortlist approved: ${kept.length} apps`);
     console.log(`${kept.length} apps recorded in Competitor apps.`);
   } else if (command === 'propose-collect') {
-    const [app] = positionals(); const o = parse({ studio: { type: 'string', multiple: true }, max: { type: 'string', default: '20' }, approver: { type: 'string', default: 'ua_manager' } });
+    const [app] = positionals();
+    const o = parse({ studio: { type: 'string', multiple: true }, max: { type: 'string', default: '20' }, approver: { type: 'string', default: 'ua_manager' }, source: { type: 'string', multiple: true }, 'tiktok-industry': { type: 'string' }, 'tiktok-region': { type: 'string' }, 'tiktok-period': { type: 'string', default: '30' }, 'tiktok-max': { type: 'string', default: '20' }, 'tiktok-keep': { type: 'string', default: 'all' } });
     const list = await readJson(s, app, 'shortlist.json');
     if (!list?.approved) throw Error('The shortlist is not approved yet');
     const studios = o.studio?.length ? o.studio : [...new Set(list.apps.map(a => a.studio))];
-    const settings = collectSettings(list, studios, Number(o.max));
+    const sources = o.source?.length ? o.source : ['meta'];
+    if (sources.some(x => !SOURCES[x])) throw Error(`--source must be one of ${Object.keys(SOURCES).join(', ')}`);
+    const tiktok = sources.includes('tiktok') ? { industry: o['tiktok-industry'], region: o['tiktok-region'], period: Number(o['tiktok-period']), max: Number(o['tiktok-max']), keep: o['tiktok-keep'] } : null;
+    const settings = collectSettings(list, studios, Number(o.max), { sources, tiktok });
     parseCollect(settings, list);
     const card = await propose(s, { app, title: `Collect ads for ${app}`, action: ACTIONS.collect, settings, blocks: collectBlocks(settings), approver: o.approver });
     console.log(JSON.stringify({ card: card.url }, null, 2));
@@ -275,28 +281,42 @@ async function main() {
     const list = await readJson(s, app, 'shortlist.json');
     if (!list?.approved) throw Error('The shortlist is not approved yet');
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
-    const { studios, max } = parseCollect(step.settings, list);
-    const reports = []; const appleIds = {}; const now = new Date(); let stopped = null;
-    for (const studio of studios) {
+    const { studios, max, sources, tiktok } = parseCollect(step.settings, list);
+    const reports = []; const googleReports = []; let tiktokReport = null; const appleIds = {}; const now = new Date(); const stopped = [];
+    // A wall stops that source at once, with no retry or sign-in; the other sources still run.
+    const walled = report => { if (report.stopped) { stopped.push(`${report.source ?? 'meta'}: ${report.stopped}`); console.error(`Stopped: ${report.stopped}. No sign-in or retry was attempted.`); process.exitCode = 3; } return Boolean(report.stopped); };
+    if (sources.includes('meta')) for (const studio of studios) {
       const apps = list.apps.filter(a => a.studio === studio).map(a => ({ ...a }));
       for (const a of apps) { a.appleId = await appleId(a); if (a.appleId) appleIds[a.id] = a.appleId; }
       const report = await collectStudio({ studio, apps, max, now, log: console.log });
       reports.push(report);
-      if (report.stopped) { stopped = report.stopped; console.error(`Stopped: ${stopped}. No sign-in or retry was attempted.`); process.exitCode = 3; break; }
+      if (walled(report)) break;
       await pause(8000);
     }
-    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), stepId, stepEditedTime: step.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds, studios: reports });
-    await logRun(s, app, 'collect', `${reports.reduce((n, r) => n + r.ads.length, 0)} ads from ${reports.length} studios${stopped ? `, stopped: ${stopped}` : ''}`);
-    console.log(`Collected ${reports.reduce((n, r) => n + r.ads.length, 0)} ads from ${reports.length} studios.`);
+    if (sources.includes('google')) for (const studio of studios) {
+      const report = await collectGoogle({ studio, max, now, log: console.log });
+      googleReports.push(report);
+      if (walled(report)) break;
+      await pause(8000);
+    }
+    if (sources.includes('tiktok')) {
+      tiktokReport = await collectTikTok({ region: tiktok.region, period: tiktok.period, industry: tiktok.industry ?? undefined, max: tiktok.keep === 'matched' ? 300 : tiktok.max, apps: list.apps, shortName, now, log: console.log });
+      if (tiktok.keep === 'matched') tiktokReport.ads = tiktokReport.ads.filter(ad => ad.packageName).slice(0, tiktok.max);
+      walled(tiktokReport);
+    }
+    const count = reports.reduce((n, r) => n + r.ads.length, 0) + googleReports.reduce((n, r) => n + r.ads.length, 0) + (tiktokReport?.ads.length ?? 0);
+    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), stepId, stepEditedTime: step.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds, studios: reports, google: googleReports, tiktok: tiktokReport });
+    await logRun(s, app, 'collect', `${count} ads from ${sources.map(x => SOURCES[x]).join(', ')}${stopped.length ? `, stopped: ${stopped.join('; ')}` : ''}`);
+    console.log(`Collected ${count} ads: ${reports.reduce((n, r) => n + r.ads.length, 0)} Meta, ${googleReports.reduce((n, r) => n + r.ads.length, 0)} Google, ${tiktokReport?.ads.length ?? 0} TikTok.`);
   } else if (command === 'store') {
     const [app, stepId] = positionals(); const st = await hub(s, app);
     const list = await readJson(s, app, 'shortlist.json');
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
     const ads = await readJson(s, app, 'ads.json');
     checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
-    const { studios, max } = parseCollect(step.settings, list);
-    const batch = ads.studios.flatMap(r => r.ads);
-    validateBatch(batch, list, studios, max, ads.appleIds);
+    const { studios, max, sources, tiktok } = parseCollect(step.settings, list);
+    const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
+    validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
     const appRows = new Map((await queryAll(st.apps.dataSourceId)).map(p => [plain(p.properties.Package), p.id]));
     const result = await storeAds({ ads: batch, dataSourceId: st.ads.dataSourceId, appRows, observed: ads.runDate.slice(0, 10), log: console.log });
     if (batch.length) await markBoard(st.ads.id, 'stored');

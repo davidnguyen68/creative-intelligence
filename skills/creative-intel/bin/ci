@@ -125,7 +125,7 @@ async function main() {
     let cursor;
     do {
       const result = await notion(`databases/${encodeURIComponent(database)}/query`, 'POST', { filter: { property: 'App', rich_text: { equals: args[0] } }, ...(cursor ? { start_cursor: cursor } : {}) });
-      pages.push(...result.results.map(item));
+      pages.push(...await Promise.all(result.results.map(page => itemOf(page))));
       cursor = result.has_more ? result.next_cursor : null;
       if (result.has_more && !cursor) throw Error('Notion omitted the next page cursor');
     } while (cursor);

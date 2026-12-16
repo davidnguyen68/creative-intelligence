@@ -59,5 +59,8 @@ test('the collect page reads back to the collect settings, and a page without a 
   const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
   const settings = collectSettings(list, ['Oakever Games'], 10);
   assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10 });
+  const capEdited = asRead(collectBlocks(settings));
+  capEdited.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === '10').paragraph.rich_text[0].plain_text = '15';
+  assert.equal(parseCollect(settingsFromBlocks(capEdited), list).max, 15);
   assert.equal(settingsFromBlocks([]), null);
 });

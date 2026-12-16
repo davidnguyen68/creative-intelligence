@@ -49,8 +49,8 @@ export function collectBlocks(settings) {
   const max = lines.find(l => l.startsWith('Max ads per studio:'));
   const digest = lines.find(l => l.startsWith('Shortlist:'))?.slice(10).trim();
   return [
-    callout('Approving this lets the agent read each studio\'s running video ads in the public Ad Library (logged out, all countries) and write one Notion row per ad with its MP4. Edit this page before approving: delete a studio to drop it, or change the cap.'),
-    block('heading_2', rt('Cap')), block('paragraph', rt(max)),
+    callout('Approving this lets the agent read each studio\'s running video ads in the public Ad Library (logged out, all countries) and write one Notion row per ad with its MP4. Edit this page before approving: delete a studio to drop it, or retype the number under Cap.'),
+    block('heading_2', rt('Cap')), block('paragraph', rt(max.split(':')[1].trim())),
     block('heading_2', rt('Studios')),
     ...lines.filter(l => l.startsWith('Studio:')).map(l => block('bulleted_list_item', rt(l.slice(7).trim()))),
     block('heading_2', rt('Shortlist fingerprint')), block('paragraph', rt(digest, { code: true }))
@@ -72,7 +72,7 @@ export function settingsFromBlocks(blocks) {
       const studio = head.slice(title.plain_text?.length ?? title.text.content.length).split(' · ')[1] ?? '';
       out.push(`- ${id} | ${title.plain_text ?? title.text.content} | ${studio.trim()} | ${rest.join('\nWhy: ').trim()}`);
     } else if (section === 'studios' && b.type === 'bulleted_list_item' && t.trim()) out.push(`Studio: ${t.trim()}`);
-    else if (section === 'cap' && b.type === 'paragraph' && t.trim()) out.push(t.trim());
+    else if (section === 'cap' && b.type === 'paragraph' && t.trim()) out.push(/^\d+$/.test(t.trim()) ? `Max ads per studio: ${t.trim()}` : t.trim());
     else if (section === 'digest' && b.type === 'paragraph' && t.trim()) out.push(`Shortlist: ${t.trim()}`);
   }
   if (!any) return null;

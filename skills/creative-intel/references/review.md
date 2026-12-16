@@ -46,3 +46,5 @@ A new variant goes through the briefs hand-offs like any other, so the UA Manage
 Until the app's own variants run, `bin/ci review-score <app> <readings.json> --demo` scores any ad names (for example Haru's live ads) and writes only `results/demo-<week>.md` and `.json`: nothing goes to Notion or the Patterns page. Label demo readings as examples.
 
 Each step must have an explicit owner, a named approver, inputs and outputs, a time limit and a proposed action. Ask for missing facts instead of guessing.
+
+After scoring changes the Patterns page, run `ci patterns-propose` again and obtain the Video Lead's approval before saving new briefs.

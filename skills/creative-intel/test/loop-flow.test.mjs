@@ -12,12 +12,12 @@ import { IDS, NAMES, approve, briefRow, cards, machine, plainOf } from './briefs
 
 const run = promisify(execFile);
 const OWN = 'dQw4w9WgXcQ';
-const ownTeardown = { pace: { shots: 10, average_shot_seconds: 2, duration_seconds: 20, aspect: '9:16' }, components: [{ name: 'hook', start: 0, end: 3 }, { name: 'gameplay', start: 3, end: 15 }, { name: 'end_card', start: 18, end: 20 }] };
-const ownSection = { app: 'harudoku', winners: [{ id: OWN, title: 'Cat paw grid', rank: 1, url: `https://www.youtube.com/watch?v=${OWN}`, teardown: ownTeardown }], hooks: { summary: 's', hooks: [{ title: 'Cat paw opens the grid', what: 'w', videos: [OWN], so_what: 's' }] }, rule: {} };
+const ownTeardown = { hook: { shown: 'A cat paw lands on the grid.', on_screen_text: 'Sudoku', why_it_stops_the_scroll: 'A moving paw.' }, visual_style: 'Flat 2D promo.', why_it_likely_works: 'A familiar puzzle.', pace: { shots: 10, average_shot_seconds: 2, duration_seconds: 20, aspect: '9:16' }, components: [{ name: 'hook', start: 0, end: 3 }, { name: 'gameplay', start: 3, end: 15 }, { name: 'end_card', start: 18, end: 20 }] };
+const ownSection = { app: 'harudoku', winners: [{ id: OWN, title: 'Cat paw grid', rank: 1, ipm: 2, index: 1, installs: 820, spend: 518, d7Roas: null, networks: ['google'], url: `https://www.youtube.com/watch?v=${OWN}`, teardown: ownTeardown }], hooks: { summary: 's', hooks: [{ title: 'Cat paw opens the grid', what: 'w', videos: [OWN], so_what: 's' }] }, rule: {} };
 const ownBrief = { game_code: 'hda', title: 'Cat paw sequel', idea: 'The cat paw opens the grid again, faster.', theme: 'gameplay', recipe: 'catpaw', intro: 'cute', outro: 'wincta', basis: { kind: 'own_winners', hook: 'Cat paw opens the grid', videos: [OWN] }, footage: 'Our HaruDoku level 14 capture.', base: { hook: 'A cat paw lands on the grid.', length_seconds: 15 }, variants: [{ change: 'hook', value: 'The grid blinks.', why: 'x' }, { change: 'outro', value: 'bencta', why: 'Tests a benefit end card.', detail: 'Store badge and three benefits.' }, { change: 'ratio', value: '4:5', why: 'x' }] };
 
 async function walk(m, gates) {
-  const all = [['approved', ['u-ua', 'u-pl']], ['production', ['u-vl']], ['final', ['u-pl']], ['live', ['u-ua']]];
+  const all = [['approved', ['u-ua', 'u-pl']], ['final', ['u-pl']], ['live', ['u-ua']]];
   for (const [gate] of all.slice(0, gates)) {
     if (gate === 'final') {
       const record = JSON.parse(await readFile(join(m.project, 'briefs', 'cat-solves-the-grid.json'), 'utf8'));
@@ -29,10 +29,17 @@ async function walk(m, gates) {
   }
 }
 
+async function approvePatterns(m) {
+  const out = await m.cli('patterns-propose', 'harudoku'); assert.ok(out.ok, out.err);
+  const card = m.fake.state.pages.filter(p => p.raw?.Action && plainOf(p.raw.Action.rich_text) === ACTIONS.patterns).at(-1);
+  card.properties.Status = { select: { name: 'Approved' } }; card.last_edited_by = { id: 'u-vl' };
+}
+
 test('a brief built on an Our winners hook is saved with its recipe measured from our own winner and no competitor reference row', async () => {
   const m = await machine();
   try {
     await writeFile(join(m.project, 'own-winners.json'), JSON.stringify(ownSection));
+    await approvePatterns(m);
     await writeFile(m.file, JSON.stringify(ownBrief));
     const out = await m.cli('briefs-save', 'harudoku', m.file); assert.ok(out.ok, out.err);
     const row = briefRow(m.fake).raw;
@@ -56,6 +63,7 @@ test('a fresh variant of a Live concept is saved under the same codes with the n
     const falling = NAMES[1];
     await mkdir(join(m.project, 'results'), { recursive: true });
     await writeFile(join(m.project, 'results', 'won.json'), JSON.stringify({ '2026-12-14': [{ variant_name: falling, verdict: 'Winner', brief: 'Cat solves the grid', pattern: 'Logo reveal opens', change: 'hook', value: 'x', roas: 0.4, benchmark_roas: 0.3, hook_rate: 0.3, cpi: 2, d1: 0.4 }] }));
+    await approvePatterns(m);
     await writeFile(m.file, JSON.stringify({ title: 'Cat grid fresh hook', idea: 'Same cat, a new opening.', footage: 'Our HaruDoku level 12 capture.', extends: { variant: falling }, basis: { kind: 'weekly_win', week: '2026-12-14', variant: falling }, variants: [{ change: 'hook', value: 'The cat sneezes on the grid.', why: 'The hook is falling.' }, { change: 'intro', value: 'drama', why: 'Tests a dramatic first frame.' }] }));
     const out = await m.cli('briefs-save', 'harudoku', m.file); assert.ok(out.ok, out.err);
     assert.deepEqual(JSON.parse(out.out).variants, ['hda_vid_gameplay_catsolve_cute_wincta_hook3_15s_v5', 'hda_vid_gameplay_catsolve_drama_wincta_hook2_15s_v6']);
@@ -93,7 +101,7 @@ test('final-check measures the delivered cut with reav, tests it against the rec
     const settings = JSON.parse(await readFile(join(m.dir, 'settings.json'), 'utf8'));
     await writeFile(join(m.dir, 'settings.json'), JSON.stringify({ ...settings, video_home: true, media_dir: media }));
     assert.ok((await m.save()).ok);
-    await walk(m, 2);
+    await walk(m, 1);
     await writeFile(join(m.dir, 'cut.mp4'), 'cut bytes');
     const noRef = await m.cli('final-check', 'harudoku', 'cat-solves-the-grid', NAMES[0], join(m.dir, 'cut.mp4'));
     assert.match(noRef.err, /None of the brief's reference ads has been measured/);

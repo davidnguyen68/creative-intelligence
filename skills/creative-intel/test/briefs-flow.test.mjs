@@ -25,11 +25,34 @@ test('CRI-22: changed patterns require a new Video Lead approval before saving a
     const path = join(m.project, 'patterns.json');
     const made = JSON.parse(await readFile(path, 'utf8')); made.patterns[0].what = 'The opening shows the cat solving the puzzle.';
     await writeFile(path, JSON.stringify(made));
-    const stale = await m.save(); assert.equal(stale.ok, false); assert.match(stale.err, /Video Lead has not approved/);
+    const stale = await m.save(); assert.equal(stale.ok, false); assert.match(stale.err, /Patterns changed since approval/);
     const proposed = await m.cli('patterns-propose', 'harudoku'); assert.ok(proposed.ok, proposed.err);
     const card = m.fake.state.pages.filter(p => p.raw?.Action && plainOf(p.raw.Action.rich_text) === ACTIONS.patterns).at(-1);
     card.properties.Status = { select: { name: 'Approved' } }; card.last_edited_by = { id: 'u-vl' };
     const renewed = await m.save(); assert.ok(renewed.ok, renewed.err);
+  } finally { await m.fake.close(); }
+});
+
+test('CRI-22: a confirmed Patterns approval remains valid while Running or Done', async () => {
+  for (const state of ['Running', 'Done']) {
+    const m = await machine();
+    try {
+      const card = m.fake.state.pages.find(p => p.id === 'pcard');
+      card.properties.Status = { select: { name: state } }; card.last_edited_by = { id: 'bot' };
+      card.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: plainOf(card.properties.Action.rich_text), settings: plainOf(card.properties.Settings.rich_text) })}` }] };
+      const out = await m.save(); assert.ok(out.ok, out.err);
+    } finally { await m.fake.close(); }
+  }
+});
+
+test('CRI-22: editing the displayed Patterns page requires a fresh proposal before saving a brief', async () => {
+  const m = await machine();
+  try {
+    const page = m.fake.state.hubs.find(h => h.title === 'Patterns: harudoku');
+    const section = m.fake.state.blocks.get(page.id).find(b => b.type === 'toggle');
+    const blocks = m.fake.state.blocks.get(section.id);
+    blocks.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].text.content.includes('Logo-first')).paragraph.rich_text[0].text.content = 'The opening changed in Notion.';
+    const out = await m.save(); assert.equal(out.ok, false); assert.match(out.err, /Patterns changed since approval; run ci patterns-propose again/);
   } finally { await m.fake.close(); }
 });
 

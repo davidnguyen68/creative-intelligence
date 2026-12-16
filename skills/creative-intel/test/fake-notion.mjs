@@ -50,7 +50,7 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
       const dbs = state.databases.filter(d => d.parent.page_id === m[1]).map(d => ({ id: d.id, type: 'child_database', child_database: { title: d.title[0].plain_text } }));
       return send(200, { results: [...pages, ...dbs, ...(state.blocks.get(m[1]) ?? [])], has_more: false });
     }
-    if (req.method === 'PATCH' && (m = path.match(/^blocks\/([^/]+)\/children$/))) { const list = state.blocks.get(m[1]) ?? []; const added = body.children.map(b => ({ ...b, id: id() })); list.push(...added); state.blocks.set(m[1], list); return send(200, { results: added }); }
+    if (req.method === 'PATCH' && (m = path.match(/^blocks\/([^/]+)\/children$/))) { const list = state.blocks.get(m[1]) ?? []; const added = body.children.map(b => ({ ...b, id: id() })); if (body.after) list.splice(list.findIndex(b => b.id === body.after) + 1, 0, ...added); else list.push(...added); state.blocks.set(m[1], list); return send(200, { results: added }); }
     if (req.method === 'DELETE' && (m = path.match(/^blocks\/([^/]+)$/))) { for (const [k, list] of state.blocks) state.blocks.set(k, list.filter(b => b.id !== m[1])); return send(200, {}); }
     if (req.method === 'GET' && (m = path.match(/^data_sources\/([^/]+)$/))) return send(200, { id: m[1], properties: state.sources.get(m[1]) ?? {} });
     if (req.method === 'PATCH' && (m = path.match(/^data_sources\/([^/]+)$/))) { state.sources.set(m[1], { ...(state.sources.get(m[1]) ?? {}), ...body.properties }); return send(200, {}); }

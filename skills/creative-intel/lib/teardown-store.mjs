@@ -1,6 +1,6 @@
 // Reads the ads waiting for analysis from the Competitor ads board and writes teardown text back; Notion only, no media.
 import { api, queryAll, plain } from './notion.mjs';
-import { replaceGeneratedSection } from './generated-section.mjs';
+import { readGeneratedSection, replaceGeneratedSection } from './generated-section.mjs';
 import { TEARDOWN_PROPERTIES, notionProperties } from './teardown.mjs';
 import { videoSource } from './ads.mjs';
 
@@ -40,4 +40,9 @@ export async function upsertPatternsPage(hubId, app, blocks) {
   const id = existing?.id ?? page.id;
   await replaceGeneratedSection(id, blocks);
   return { id, url: existing ? (await api(`pages/${id}`)).url : page.url, created: !existing };
+}
+
+export async function readPatternsPage(hubId, app) {
+  const page = (await children(hubId)).find(b => b.type === 'child_page' && b.child_page?.title === `Patterns: ${app}`);
+  return page ? readGeneratedSection(page.id) : null;
 }

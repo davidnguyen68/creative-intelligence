@@ -1,6 +1,7 @@
 import { api } from './notion.mjs';
 
 const MARKER = 'Creative intel: generated content';
+const NOTE = 'This section is replaced on each run; keep team notes outside it.';
 
 async function children(id) {
   const blocks = []; let cursor;
@@ -13,11 +14,21 @@ async function children(id) {
   return blocks;
 }
 
+export async function readGeneratedSection(pageId) {
+  const sections = (await children(pageId)).filter(block => block.type === 'toggle' && (block.toggle?.rich_text ?? []).map(t => t.plain_text ?? t.text?.content ?? '').join('') === MARKER);
+  if (sections.length !== 1) return null;
+  const blocks = await children(sections[0].id);
+  const note = blocks[0];
+  if (note?.type !== 'paragraph' || (note.paragraph?.rich_text ?? []).map(t => t.plain_text ?? t.text?.content ?? '').join('') !== NOTE) return null;
+  return blocks.slice(1);
+}
+
 export async function replaceGeneratedSection(pageId, blocks) {
   const existing = (await children(pageId)).filter(block => block.type === 'toggle' && (block.toggle?.rich_text ?? []).map(t => t.plain_text ?? t.text?.content ?? '').join('') === MARKER);
-  const created = await api(`blocks/${pageId}/children`, 'PATCH', { children: [{ object: 'block', type: 'toggle', toggle: { rich_text: [{ text: { content: MARKER } }] } }] });
+  const created = await api(`blocks/${pageId}/children`, 'PATCH', { ...(existing.length ? { after: existing.at(-1).id } : {}), children: [{ object: 'block', type: 'toggle', toggle: { rich_text: [{ text: { content: MARKER } }] } }] });
   const id = created.results?.[0]?.id;
   if (!id) throw Error('Notion did not return the generated section');
+  blocks = [{ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ text: { content: NOTE } }] } }, ...blocks];
   for (let i = 0; i < blocks.length; i += 100) await api(`blocks/${id}/children`, 'PATCH', { children: blocks.slice(i, i + 100) });
   for (const block of existing) await api(`blocks/${block.id}`, 'DELETE');
 }

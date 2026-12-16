@@ -46,7 +46,7 @@ The separation is intentional: public collection and Notion keep the team’s sh
 3. Optional sources are TikTok Creative Center Top Ads and Google's Ads Transparency Center. They run on demand in a fresh logged-out Chrome; a wall stops that source while other sources can continue.
 4. The agent stores one Notion row per library ID, with source-specific dates and available signals. The board supports views by date/last seen, days running, copies, EU reach, likes, CTR rank, budget band and source where available.
 5. It attaches the MP4 when the source supplies one. Google ads that are served as YouTube or HTML5 rather than an MP4 are marked accordingly with their public reference.
-6. The UA Manager approves the resulting collection step before analysis.
+6. The UA Manager approves one collection step covering the collection and top-ad analysis before the agent runs it.
 
 **Why:** public libraries reveal active creative without entering an ad account. Keeping source and library identifiers makes records traceable; separating unavailable media from an attached video avoids implying that every source provides a downloadable file.
 
@@ -54,8 +54,8 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 **Owner:** agent; video work runs only on the designated video-home computer. **Approver:** Video Lead for patterns (UA Manager approves the collection/winner input step).
 
-1. The UA Manager selects collected ads to analyse in an approved Next step. The default tick is the 10 longest-running ads that can be read, at most 3 per studio. The workflow uses the MP4 held in Notion, not an expiring ad-library URL; a Google ad with a YouTube link is read from that public link.
-2. On the video-home machine, `ad-teardown` passes the selected video to reav. reav downloads/measures it locally; local copies, frames and evidence stay outside the repository.
+1. The collect approval sets the top eligible collected ads to analyse (default 10, at most 3 per studio), ranked by days running and copies. The workflow uses the MP4 held in Notion; a Google ad with a YouTube link is read from that public link. Board ticks do not control this selection.
+2. On the video-home machine, `creative-intel` uses `ci fetch-all` to pass selected videos to reav. reav downloads and measures them locally, identifies duplicates, and keeps local copies, frames and evidence outside the repository.
 3. The agent records eight fields: hook, visual style, components with timecodes, pace, text and voice, sound, call to action, and why it likely works. It saves text to the Notion row and `projects/<app>/teardowns/`.
 4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 impressions, each network against its own average; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
 5. Approved own winners with public YouTube links receive the same reav teardown. Text is saved under `projects/<app>/own-winners/`.
@@ -137,6 +137,7 @@ The skill pack is versioned as a whole with semantic versions and `CHANGELOG.md`
 | 1.6.0 | Weekly scoring, install threshold, winner/scale rules and Product Lead recommendations. |
 | 1.7.0 | Teardown accepts TikTok and Google ads, ticks only ads that can be read (at most 3 per studio), fetches the whole step in one parallel command, skips duplicate creatives and defaults to quick depth. `ad-teardown` stays experimental. |
 | 1.8.0 | Sound winner rule: scoring from the Meta and BI export, spend-weighted benchmark, installs over the whole test, early Weak flag, D1 uncertainty, adjacent-week Scale, network-normalised own-winner ranking. |
+| 1.10.0 | Notion-only approvals, content-bound Patterns approval, combined hand-offs and preserved team notes. |
 | 1.9.0 | Closes the loop from results to new variants: briefs on our winners or weekly wins, fresh variants of live concepts, ending and first-frame variants, intro and outro codes, a contrast set, and a final-cut check with reav. |
 
 **Not included:** automatic campaign launches or edits, account sign-in to Meta/Google/BI, a scheduled agent run, or video stored in Git. The team supplies result exports/readings and makes campaign changes itself. These limits protect account access and keep approval and budget decisions with their owners.

@@ -42,7 +42,7 @@ export const shortlistDigest = list => sha(JSON.stringify(list.apps.map(a => [a.
 export function collectSettings(list, studios, max, more = {}) {
   const sources = more.sources ?? ['meta'];
   const tiktok = sources.includes('tiktok') ? more.tiktok : null;
-  return [`Max ads per studio: ${max}`, `Shortlist: ${shortlistDigest(list)}`, `Analysis top: ${more.analysisTop ?? 10}`, `Sources: ${sources.map(s => SOURCES[s]).join(', ')}`,
+  return [`Max ads per studio: ${max}`, `Shortlist: ${shortlistDigest(list)}`, `Analysis top: ${more.analysisTop ?? 10}`, `Analysis depth: ${more.analysisDepth ?? 'quick'}`, `Standard top: ${more.standardTop ?? 3}`, `Sources: ${sources.map(s => SOURCES[s]).join(', ')}`,
     ...(tiktok ? [...(tiktok.industry ? [`TikTok industry: ${tiktok.industry}`] : []), `TikTok region: ${tiktok.region}`, `TikTok period: ${tiktok.period}`, `TikTok max: ${tiktok.max}`, `TikTok keep: ${tiktok.keep ?? 'all'}`] : []),
     ...studios.map(s => `Studio: ${s}`)].join('\n');
 }
@@ -54,6 +54,10 @@ export function parseCollect(settings, list) {
   const value = key => lines.find(l => l.startsWith(`${key}:`))?.slice(key.length + 1).trim();
   const max = Number(value('Max ads per studio'));
   const analysisTop = Number(value('Analysis top'));
+  const analysisDepth = value('Analysis depth') ?? 'quick';
+  const standardTop = Number(value('Standard top') ?? 3);
+  if (!['quick', 'standard'].includes(analysisDepth)) throw Error('Analysis depth must be quick or standard');
+  if (!Number.isInteger(standardTop) || standardTop < 0 || standardTop > 20) throw Error('Standard top must be 0-20');
   if (!Number.isInteger(analysisTop) || analysisTop < 1 || analysisTop > 20) throw Error('Analysis top must be 1-20');
   if (!Number.isInteger(max) || max < 1 || max > 50) throw Error('Max ads per studio must be 1-50');
   if (value('Shortlist') !== shortlistDigest(list)) throw Error('The shortlist changed after this step was proposed');
@@ -72,7 +76,7 @@ export function parseCollect(settings, list) {
     if (!Number.isInteger(tiktok.max) || tiktok.max < 1 || tiktok.max > 50) throw Error('TikTok max must be 1-50');
     if (!['all', 'matched'].includes(tiktok.keep)) throw Error('TikTok keep must be all or matched');
   }
-  return { studios, max, sources, tiktok, analysisTop };
+  return { studios, max, sources, tiktok, analysisTop, analysisDepth, standardTop };
 }
 
 // Stored ads must come from this exact collect step, run against the shortlist that is still the approved one.
@@ -125,4 +129,4 @@ function validateTikTok(ad, list, tiktok) {
 }
 
 // An approval is attributable only while its sole approver is its last editor.
-export const isApproved = step => step.status === 'Approved' && step.verified;
+export const isApproved = (step, botId) => (step.status === 'Approved' && step.verified) || (['Running', 'Done'].includes(step.status) && step.last_edited_by === botId && step.result === `confirmed-notion ${snapshot(step)}`);

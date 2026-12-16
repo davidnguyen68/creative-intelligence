@@ -11,6 +11,7 @@ import { readPicksInput, screenshotUrls } from '../lib/screens.mjs';
 import { findCandidates } from '../lib/play.mjs';
 import { qualifies, checkPicks, floorLabel } from '../lib/gplay.mjs';
 import { cardSettings, collectBlocks, parseSettings, settingsFromBlocks, shortlistBlocks, writeApps } from '../lib/shortlist.mjs';
+import { topForAnalysis } from '../lib/ads.mjs';
 import { collectStudio, shortName } from '../lib/adlibrary.mjs';
 import { collectTikTok } from '../lib/tiktok.mjs';
 import { collectGoogle } from '../lib/googleads.mjs';
@@ -19,8 +20,8 @@ import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
-import { STANDARD_TOP, aggregate, parseTeardownSettings, sameCreative, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
-import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
+import { aggregate, sameCreative, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
+import { adRows, ensureTeardownFields, readPatternsPage, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
 import { compareAndVerify, evidenceDir, fetchAndMeasure, fetchAndMeasureAll, measureCut, parallelLimit } from '../lib/reav.mjs';
 import { checkLine, judgeCut, overallOf, readChecks, recordCheck } from '../lib/finalcheck.mjs';
 import { NOTION_FILE_HOSTS, TEARDOWN_FILE, YOUTUBE_HOSTS, assertAdKey } from '../lib/media.mjs';
@@ -30,7 +31,7 @@ import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGa
 import { briefRows, briefsDir, ensureBriefsDatabase, readBriefs, setBriefStatus, writeBriefFiles, writeBriefRow } from '../lib/briefs-store.mjs';
 import { DECISIONS, actionText, parseExport, parseReviewSettings, proposals, renderScorecard, reviewSettings, scoreWeek, validateReadings, variantProperties } from '../lib/review.mjs';
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
-import { ACTIONS, SOURCES, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
+import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
 const version = '1.10.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
@@ -146,8 +147,15 @@ async function savedTeardownList(s, app) {
   for (const name of (await readdir(dir).catch(() => [])).filter(n => TEARDOWN_FILE.test(n)).sort()) { const t = JSON.parse(await readFile(join(dir, name), 'utf8')); if (!t.sameAs) saved.push(t); }
   return saved;
 }
-async function patternsContentDigest(s, app, made) {
-  return digest(JSON.stringify([made, await readJson(s, app, 'own-winners.json'), await savedTeardownList(s, app), (await keptWins(projectDir(s, app))).blocks]));
+const blockContent = blocks => blocks.map(block => ({
+  type: block.type,
+  text: (block[block.type]?.rich_text ?? []).map(part => ({ text: part.text?.content ?? part.plain_text, link: part.text?.link?.url ?? part.href ?? null }))
+}));
+async function patternsContentDigest(s, app) {
+  const expected = blockContent(await patternsPageBlocks(s, app));
+  const actual = await readPatternsPage((await hub(s, app)).hub_page_id, app);
+  if (!actual || JSON.stringify(blockContent(actual)) !== JSON.stringify(expected)) throw Error('Patterns changed since approval; run ci patterns-propose again');
+  return digest(JSON.stringify(expected));
 }
 // A winner may be fetched, saved or written up only when it is on the exact approved step, whose results are the ones that were ranked.
 async function approvedWinners(s, app, stepId) {
@@ -358,7 +366,7 @@ async function main() {
     const ads = await readJson(s, app, 'ads.json');
     if (!list || !ads) throw Error('The video home needs this collect step’s projects/<app>/shortlist.json and ads.json; copy the approved run records before analysis');
     checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
-    const { studios, max, sources, tiktok, analysisTop } = parseCollect(step.settings, list);
+    const { studios, max, sources, tiktok, analysisTop, analysisDepth, standardTop } = parseCollect(step.settings, list);
     const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
     validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
     const allowed = new Set(batch.map(ad => ad.libraryId));
@@ -368,12 +376,12 @@ async function main() {
     const selectionFile = `analysis-${digest(stepId)}.json`;
     let selection = await readJson(s, app, selectionFile);
     if (!selection) {
-      selection = { stepId, snapshot: step.snapshot, ids: rows.filter(r => !r.torn).slice(0, analysisTop).map(r => r.libraryId) };
+      selection = { stepId, snapshot: step.snapshot, ids: [...topForAnalysis(rows.filter(r => !r.torn), analysisTop)] };
       await writeJson(s, app, selectionFile, selection);
     }
     if (selection.stepId !== stepId || selection.snapshot !== step.snapshot || selection.ids.length > analysisTop || selection.ids.some(id => !allowed.has(id))) throw Error('Analysis selection does not match this approved collect step');
     const selected = selection.ids.map(id => rows.find(r => r.libraryId === id)).filter(Boolean);
-    const depthOf = id => selection.ids.indexOf(id) < STANDARD_TOP ? 'standard' : 'quick';
+    const depthOf = id => analysisDepth === 'standard' || selection.ids.indexOf(id) < standardTop ? 'standard' : 'quick';
     if (command === 'fetch-all') {
       const parallel = Number(o.parallel ?? s.reav_parallel) || undefined;
       const done = await fetchAndMeasureAll({ jobs: selected.map(row => ({ libraryId: row.libraryId, ...reavTarget(row.video) })), parallel, settings: s, app });
@@ -430,7 +438,9 @@ async function main() {
   } else if (command === 'patterns-propose') {
     const [app] = positionals(); const made = await readJson(s, app, 'patterns.json');
     if (!made) throw Error(`Run ci patterns ${app} first`);
-    const contentDigest = await patternsContentDigest(s, app, made);
+    const blocks = await patternsPageBlocks(s, app);
+    await upsertPatternsPage((await hub(s, app)).hub_page_id, app, blocks);
+    const contentDigest = await patternsContentDigest(s, app);
     const card = await propose(s, { app, title: `Approve the patterns and our winners for ${app}`, action: ACTIONS.patterns, settings: `Patterns page: ${made.page}\nTeardowns: ${made.teardowns}\nContent digest: ${contentDigest}`, approver: 'video_lead' });
     console.log(JSON.stringify({ card: card.url }, null, 2));
   } else if (command === 'winners-propose') {
@@ -492,8 +502,11 @@ async function main() {
     const [app, file] = positionals(); const st = await hub(s, app);
     const made = await readJson(s, app, 'patterns.json');
     if (!made?.patterns) throw Error(`Run ci patterns ${app} first; briefs are drawn from the patterns it saves`);
-    const contentDigest = await patternsContentDigest(s, app, made);
-    if (!(await stepsOf(s, app)).some(x => x.action === ACTIONS.patterns && x.approver === s.approvers.video_lead && x.status === 'Approved' && x.verified && x.settings.split('\n').includes(`Content digest: ${contentDigest}`))) throw Error('The Video Lead has not approved the patterns yet; briefs start after that approval');
+    const contentDigest = await patternsContentDigest(s, app);
+    const bot = (await notion('users/me')).id;
+    const approved = (await stepsOf(s, app)).filter(x => x.action === ACTIONS.patterns && x.approver === s.approvers.video_lead && isApproved(x, bot));
+    if (!approved.length) throw Error('The Video Lead has not approved the patterns yet; briefs start after that approval');
+    if (!approved.some(x => x.settings.split('\n').includes(`Content digest: ${contentDigest}`))) throw Error('Patterns changed since approval; run ci patterns-propose again');
     const input = await readSmallJson(file);
     const naming = await readJson(s, app, 'naming.json');
     const game = input.game_code ?? naming?.game_code;

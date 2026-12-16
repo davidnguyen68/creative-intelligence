@@ -25,7 +25,7 @@ const reading = () => ({
   absent: ['twist_or_fail', 'call_to_action'], text_and_voice: 'On-screen name only; speech not transcribed.', sound: 'Music near 160 BPM.', call_to_action: 'None shown.', why_it_likely_works: 'Cuts on the beat and a solved grid.', intro_code: 'mini', outro_code: 'gall'
 });
 
-async function machine({ videoHome = true } = {}) {
+async function machine({ videoHome = true, contrast = false } = {}) {
   const fake = await startFake();
   const dir = await mkdtemp(join(tmpdir(), 'ci-flow-'));
   const workspace = join(dir, 'work'); const media = join(dir, 'media');
@@ -36,17 +36,19 @@ async function machine({ videoHome = true } = {}) {
   fake.state.hubs.push({ id: 'hub1', url: 'https://notion.test/hub1', parent: { page_id: 'root' }, title: 'HaruDoku creative research' });
   IDS.forEach((id, i) => fake.state.pages.push({
     id: `row${i}`, parent: { type: 'data_source_id', data_source_id: 'ds1' }, raw: {},
-    properties: { 'Library ID': { title: [{ plain_text: id }] }, Studio: { rich_text: [{ plain_text: 'Easybrain' }] }, Length: { rich_text: [{ plain_text: '0:15' }] }, 'Days running': { number: 100 - i }, Copies: { number: 2 }, 'Send to analysis': { checkbox: i < 3 }, 'Ad Library link': { url: `https://www.facebook.com/ads/library/?id=${id}` }, Video: { files: [{ type: 'file', name: `${id}.mp4`, file: { url: `https://file.notion.so/${id}.mp4` } }] } }
+    properties: { 'Library ID': { title: [{ plain_text: id }] }, Studio: { rich_text: [{ plain_text: contrast && i === 3 ? 'Playrix' : 'Easybrain' }] }, Length: { rich_text: [{ plain_text: '0:15' }] }, 'Days running': { number: 100 - i }, Copies: { number: 2 }, 'Send to analysis': { checkbox: i < 3 }, 'Ad Library link': { url: `https://www.facebook.com/ads/library/?id=${id}` }, Video: { files: [{ type: 'file', name: `${id}.mp4`, file: { url: `https://file.notion.so/${id}.mp4` } }] } }
   }));
   fake.state.sources.set('ds1', {});
   for (const id of IDS) { const ev = join(media, 'harudoku', id); await mkdir(join(ev, 'measures'), { recursive: true }); await writeFile(join(ev, 'manifest.json'), JSON.stringify({ facts: { duration: 15.046531, aspect: '16:9' } })); await writeFile(join(ev, 'measures', 'shots.json'), JSON.stringify(CUTS.map((t, i) => ({ shot: i + 1, start_time: t })))); }
   const file = join(dir, 'td.json'); await writeFile(file, JSON.stringify(reading()));
   const cli = async (...args) => { try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr }; } };
   const list = { approved: true, stepId: 'shortlist-step', apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }] };
+  if (contrast) list.apps.push({ id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix' });
   await writeFile(join(workspace, 'projects', 'harudoku', 'shortlist.json'), JSON.stringify(list));
   const proposed = await cli('propose-collect', 'harudoku'); if (!proposed.ok) throw Error(proposed.err);
   const card = cardOf(fake);
   const batch = IDS.slice(0, 3).map(libraryId => ({ libraryId, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` }));
+  if (contrast) batch.push({ ...batch[0], libraryId: IDS[3], studio: 'Playrix', packageName: list.apps[1].id, competitorApp: list.apps[1].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${IDS[3]}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[1].id}` });
   await writeFile(join(workspace, 'projects', 'harudoku', 'ads.json'), JSON.stringify({ stepId: card.id, stepEditedTime: card.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: batch }] }));
   return { fake, dir, workspace, file, cli };
 }
@@ -142,12 +144,11 @@ test('patterns need three saved teardowns, replace the Patterns page, and go to 
 // Intent (CRI-22 part close-the-learning-loop, item 6): a pattern can carry a contrast set of ads that ran under 7 days; the
 // days running are kept when each teardown is saved, and the contrast ads are measured apart from the long-runners.
 test('patterns with a contrast set keep the early stops out of the counts and print them as their own section', async () => {
-  const m = await machine();
+  const m = await machine({ contrast: true });
   try {
     const early = m.fake.state.pages.find(p => p.id === 'row3'); early.properties['Send to analysis'] = { checkbox: true }; early.properties['Days running'] = { number: 3 };
-    assert.ok((await m.cli('teardown-propose', 'harudoku')).ok);
     const step = cardOf(m.fake).id; approve(m.fake, step);
-    for (const id of IDS) assert.ok((await m.cli('teardown-save', 'harudoku', step, id, m.file)).ok);
+    for (const id of IDS) { const result = await m.cli('teardown-save', 'harudoku', step, id, m.file); assert.ok(result.ok, result.err); }
     const saved = JSON.parse(await readFile(join(m.workspace, 'projects', 'harudoku', 'teardowns', `${IDS[3]}.json`), 'utf8'));
     assert.equal(saved.days_running, 3);
     const body = contrast => ({ summary: 'Logo-first promos with steady beat cuts.', contrast, patterns: [{ title: 'Logo reveal opens', what: 'The game name is first.', ads: [IDS[0], IDS[1]], so_what: 'Test a name-first opening.' }] });
@@ -159,7 +160,7 @@ test('patterns with a contrast set keep the early stops out of the counts and pr
     const project = join(m.workspace, 'projects', 'harudoku');
     const md = await readFile(join(project, 'patterns.md'), 'utf8');
     assert.match(md, /Ads analysed: 3/);
-    assert.match(md, /Ads that ran under 7 days \(1\): 1129435459794321 \(Easybrain\)/);
+    assert.match(md, /Ads that ran under 7 days \(1\): 1129435459794321 \(Playrix\)/);
     assert.match(md, /Reading \(inferred\): The early stops show the gameplay before the logo\./);
     assert.match(md, /Intro codes \(naming guide\), 3 of 3 ads coded: mini 3/);
     assert.deepEqual(JSON.parse(await readFile(join(project, 'patterns.json'), 'utf8')).contrast.ads, [IDS[3]]);

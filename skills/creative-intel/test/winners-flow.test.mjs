@@ -123,7 +123,7 @@ test('the Our winners section goes first on the Patterns page, survives a compet
     assert.ok(made.ok, made.err);
     const page = m.fake.state.hubs.find(h => h.title === 'Patterns: harudoku');
     const text = block => (block[block.type].rich_text ?? []).map(t => t.text.content).join('');
-    const blocks = () => m.fake.state.blocks.get(m.fake.state.blocks.get(page.id).find(b => b.type === 'toggle').id);
+    const blocks = () => m.fake.state.blocks.get(m.fake.state.blocks.get(page.id).find(b => b.type === 'toggle').id).slice(1);
     assert.equal(text(blocks()[0]), 'Our winners');
     assert.ok(blocks().some(b => b.type === 'bulleted_list_item' && /^Results: 2 installs per 1,000 impressions \(1\.\d\d times a typical video of that network\), 820 installs, \$518 spend \(google\)$/.test(text(b))));
     assert.ok(text(blocks().find(b => b.type === 'paragraph' && /^Our own videos ranked/.test(text(b)))).includes('2 of 3 approved winners'));

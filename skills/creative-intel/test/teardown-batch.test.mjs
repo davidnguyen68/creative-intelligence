@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { startFake } from './fake-notion.mjs';
-import { ACTIONS, snapshot } from '../lib/steps.mjs';
+import { ACTIONS, snapshot, collectSettings, shortlistDigest } from '../lib/steps.mjs';
 
 const run = promisify(execFile);
 const ci = fileURLToPath(new URL('../bin/ci', import.meta.url));
@@ -54,29 +54,39 @@ async function machine() {
   const cli = async (...args) => { try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr, out: e.stdout }; } };
   return { fake, dir, workspace, file, cli };
 }
-const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
+const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
 const cardOf = fake => fake.state.pages.find(p => p.parent.database_id === 'nsdb');
-const approvedStep = async m => { assert.ok((await m.cli('teardown-propose', 'harudoku')).ok); const id = cardOf(m.fake).id; approve(m.fake, id); return id; };
+const approvedStep = async (m, analysis = {}) => {
+  const list = { approved: true, stepId: 'shortlist-step', apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }, { id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix' }] };
+  const options = { sources: ['meta', 'tiktok', 'google'], tiktok: { region: 'US', period: 30, max: 20, keep: 'all' } };
+  const settings = collectSettings(list, ['Easybrain', 'Playrix'], 20, { ...options, ...analysis });
+  const meta = id => ({ libraryId: id, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${id}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` });
+  const google = id => ({ source: 'google', libraryId: id, studio: 'Playrix', pageUrl: 'https://adstransparency.google.com/advertiser/AR07574878651376730113', adLibraryLink: `https://adstransparency.google.com/advertiser/AR07574878651376730113/creative/${id.slice(7)}?region=anywhere`, videoUrl: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
+  const tiktok = { source: 'tiktok', libraryId: TIKTOK, region: 'US', period: 30, packageName: '', adLibraryLink: `https://ads.tiktok.com/business/creativecenter/topads/${TIKTOK.slice(7)}/pc/en` };
+  const id = 'collect-card'; const page = { id, parent: { database_id: 'nsdb' }, last_edited_by: { id: 'bot' }, last_edited_time: 't1', raw: {}, properties: { App: { rich_text: [{ plain_text: 'harudoku' }] }, Name: { title: [{ plain_text: 'Collect ads' }] }, Status: { select: { name: 'Pending' } }, Action: { rich_text: [{ plain_text: ACTIONS.collect }] }, Settings: { rich_text: [{ plain_text: settings }] }, Approver: { people: [{ id: 'u-ua' }] } } };
+  m.fake.state.pages.push(page); approve(m.fake, id);
+  const project = join(m.workspace, 'projects', 'harudoku');
+  await writeFile(join(project, 'shortlist.json'), JSON.stringify(list));
+  await writeFile(join(project, 'ads.json'), JSON.stringify({ stepId: id, stepEditedTime: 't1', shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: [meta(COPY), meta(OTHER)] }], google: [{ ads: [google(GOOGLE), google(NO_LINK)] }], tiktok: { ads: [tiktok] } }));
+  return id;
+};
 
-test('the proposal lists a TikTok ad and a Google ad with a YouTube link, leaves out a Google ad with no readable video, and defaults to quick', async () => {
+test('the collect approval selects TikTok and Google videos and skips unreadable ads', async () => {
   const m = await machine();
   try {
-    const out = await m.cli('teardown-propose', 'harudoku');
-    assert.ok(out.ok, out.err);
-    const settings = cardOf(m.fake).raw.Settings.rich_text.map(t => t.text.content).join('');
-    assert.deepEqual(settings.split('\n').map(l => l.split(' | ')[0]), ['Depth: quick', `Standard: ${TIKTOK}, ${COPY}, ${OTHER}`, `Ad: ${TIKTOK}`, `Ad: ${COPY}`, `Ad: ${OTHER}`, `Ad: ${GOOGLE}`]);
+    const step = await approvedStep(m); const out = await m.cli('fetch-all', 'harudoku', step); assert.ok(out.ok, out.err);
+    assert.deepEqual(JSON.parse(out.out).ads.map(a => a.libraryId), [TIKTOK, COPY, OTHER, GOOGLE]);
   } finally { await m.fake.close(); }
 });
 
-test('--depth standard reads every ad in depth, and --standard 0 on a quick step reads none', async () => {
-  const m = await machine();
-  try {
-    assert.ok((await m.cli('teardown-propose', 'harudoku', '--depth', 'standard')).ok);
-    assert.deepEqual(cardOf(m.fake).raw.Settings.rich_text[0].text.content.split('\n').slice(0, 2).map(l => l.split(' | ')[0]), ['Depth: standard', `Ad: ${TIKTOK}`]);
-    m.fake.state.pages.splice(m.fake.state.pages.indexOf(cardOf(m.fake)), 1);
-    assert.ok((await m.cli('teardown-propose', 'harudoku', '--standard', '0')).ok);
-    assert.ok(!cardOf(m.fake).raw.Settings.rich_text[0].text.content.includes('Standard:'));
-  } finally { await m.fake.close(); }
+test('the collect approval allows standard depth for all ads or quick depth for every ad', async () => {
+  for (const [analysis, expected] of [[{ analysisDepth: 'standard' }, 'standard'], [{ standardTop: 0 }, 'quick']]) {
+    const m = await machine();
+    try {
+      const step = await approvedStep(m, analysis); const out = await m.cli('fetch-all', 'harudoku', step); assert.ok(out.ok, out.err);
+      assert.deepEqual(JSON.parse(out.out).ads.map(a => a.depth), [expected, expected, expected, expected]);
+    } finally { await m.fake.close(); }
+  }
 });
 
 test('fetch accepts a TikTok key and a Google YouTube ad, and names the depth to read each at', async () => {
@@ -89,7 +99,7 @@ test('fetch accepts a TikTok key and a Google YouTube ad, and names the depth to
     const google = await m.cli('fetch', 'harudoku', step, GOOGLE);
     assert.ok(google.ok, google.err); assert.equal(JSON.parse(google.out).depth, 'quick');
     const none = await m.cli('fetch', 'harudoku', step, NO_LINK);
-    assert.equal(none.ok, false); assert.match(none.err, /not one of the ads/);
+    assert.equal(none.ok, false); assert.match(none.err, /not among the approved top/);
   } finally { await m.fake.close(); }
 });
 

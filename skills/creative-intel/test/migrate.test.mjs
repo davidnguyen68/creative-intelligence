@@ -87,3 +87,14 @@ test('a trial file link outside Notion\'s file hosting is refused and blocks the
     assert.match(result.failed.join('\n'), /Media link refused/);
   } finally { await fake.close(); }
 });
+
+test('the trial is not archived when Notion accepted the rows but the team database does not hold the MP4s', async () => {
+  const fake = await startFake({ dropVideo: true });
+  try {
+    seed(fake);
+    const result = await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile });
+    assert.equal(result.archived, false);
+    assert.equal(result.failed.filter(f => /not in the team database with an MP4/.test(f)).length, 3);
+    assert.equal(fake.state.databases.find(d => d.id === 'trial-db').in_trash, undefined);
+  } finally { await fake.close(); }
+});

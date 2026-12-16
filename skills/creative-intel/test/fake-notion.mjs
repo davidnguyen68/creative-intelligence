@@ -2,7 +2,7 @@
 // every request, so tests assert what the collector wrote, never what the stand-in was told to return.
 import { createServer } from 'node:http';
 
-export async function startFake({ refuseLinks = false, refuseUploads = false, shortBy = 0 } = {}) {
+export async function startFake({ refuseLinks = false, refuseUploads = false, shortBy = 0, dropVideo = false } = {}) {
   const state = { pages: [], hubs: [], uploads: new Map(), requests: [], views: [], databases: [], nextId: 1 };
   const id = () => `id-${state.nextId++}`;
   const richRead = v => v.title ? { title: v.title.map(t => ({ plain_text: t.text.content })) } : v.rich_text ? { rich_text: v.rich_text.map(t => ({ plain_text: t.text.content })) } : v;
@@ -34,6 +34,7 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
     if (req.method === 'POST' && path === 'pages') {
       if (body.parent.type === 'page_id') { const hub = { id: id(), url: 'https://notion.test/hub', parent: body.parent, title: body.properties.title.title[0].text.content }; state.hubs.push(hub); return send(200, hub); }
       const page = { id: id(), parent: body.parent, properties: Object.fromEntries(Object.entries(body.properties).map(([k, v]) => [k, richRead(v)])), raw: body.properties };
+      if (dropVideo) { delete page.properties.Video; delete page.raw.Video; }
       state.pages.push(page); return send(200, page);
     }
     if (req.method === 'PATCH' && (m = path.match(/^pages\/([^/]+)$/))) {

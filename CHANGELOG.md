@@ -7,6 +7,7 @@
 - Add `ci setup`, which creates an app's hub with Next steps, Competitor apps and Competitor ads databases and views sorted by start date, days running, copies and EU reach.
 - Add `ci migrate-trial` to move a trial database into the team board.
 - Write app material to `projects/<app>/`. Reruns add rows and refresh links and last seen; they never delete.
+- `collect`, `store` and `approve-shortlist` run only for the exact approved, unedited Next step; edited shortlists are held to the search rules; media is fetched only from Meta's and Notion's hosts; Notion uploads are byte-checked.
 
 ## 1.0.0 — 2026-12-16
 

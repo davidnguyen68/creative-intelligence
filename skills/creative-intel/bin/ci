@@ -31,21 +31,35 @@ function item(page) {
   const p = page.properties;
   const approvers = (p.Approver?.people || []).map(person => person.id);
   const editor = page.last_edited_by?.id;
-  if (p.Status?.select?.name === 'Approved' && (approvers.length !== 1 || !editor || editor !== approvers[0])) throw Error('Approved item was not last edited by its named approver');
-  return { last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
+  return { verified, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
 }
 async function main() {
-  const s = await settings();
   if (command === 'doctor') {
+    let s;
+    try { s = JSON.parse(await readFile(configPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; s = {}; }
     const exists = async path => { try { await access(path); return true; } catch { return false; } };
     const reavPaths = ['.agents/skills/reav/SKILL.md', '.claude/skills/reav/SKILL.md', '.codex/skills/reav/SKILL.md', '.cursor/skills/reav/SKILL.md', '.gemini/skills/reav/SKILL.md', '.github/skills/reav/SKILL.md'];
-    const reav = (await Promise.all(reavPaths.flatMap(p => [exists(join(homedir(), p)), exists(join(s.workspace, p))]))).some(Boolean);
-    const checks = { node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0, notion_key: Boolean(process.env.NOTION_TOKEN) };
+    const reav = (await Promise.all(reavPaths.flatMap(p => [exists(join(homedir(), p)), ...(typeof s.workspace === 'string' && isAbsolute(s.workspace) ? [exists(join(s.workspace, p))] : [])]))).some(Boolean);
+    const checks = { settings_present: typeof s.video_home === 'boolean', node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0, notion_key: Boolean(process.env.NOTION_TOKEN) };
     if (s.video_home) Object.assign(checks, { ffmpeg: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, uv: spawnSync('uv', ['--version'], { stdio: 'ignore' }).status === 0, reav });
     console.log(JSON.stringify(checks, null, 2));
     if (Object.values(checks).some(v => !v)) process.exitCode = 1;
     return;
   }
+  if (command === 'users') {
+    const users = []; let cursor;
+    do {
+      const query = new URLSearchParams({ page_size: '100', ...(cursor ? { start_cursor: cursor } : {}) });
+      const result = await notion(`users?${query}`);
+      users.push(...result.results.filter(user => user.type === 'person').map(user => ({ id: user.id, name: user.name })));
+      cursor = result.has_more ? result.next_cursor : null;
+      if (result.has_more && !cursor) throw Error('Notion omitted the next page cursor');
+    } while (cursor);
+    console.log(JSON.stringify(users, null, 2));
+    return;
+  }
+  const s = await settings();
   if (command === 'init') {
     if (!args[0]) throw Error('Parent page ID required');
     const data = await notion('databases', 'POST', { parent: { type: 'page_id', page_id: args[0] }, title: text('Next steps'), properties: { Name: { title: {} }, App: { rich_text: {} }, Status: { select: { options: ['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed'].map(name => ({ name })) } }, Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } } });
@@ -81,6 +95,7 @@ async function main() {
     const current = item(await notion(`pages/${encodeURIComponent(args[0])}`));
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);
+    if (args[1] === 'Running' && !current.verified) throw Error('Approved item was not last edited by its named approver');
     const properties = { Status: { select: { name: args[1] } } };
     if (args[2]) properties.Result = { rich_text: text(args[2]) };
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));

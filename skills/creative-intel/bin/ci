@@ -264,8 +264,8 @@ async function main() {
     // The versions page is found under the given parent (the app's hub page) by title, or created there once.
     let versionsId = s.workflow_versions_page_id;
     if (!versionsId) {
-      const parentId = o.parent || s.hub_parent_page_id;
-      if (!parentId) throw Error('Give --parent, the page the Workflow versions page lives under');
+      const parentId = o.parent;
+      if (!parentId) throw Error('Set workflow_versions_page_id in the settings, or give --parent, the page the Workflow versions page lives under');
       const kids = await blocksOf(parentId);
       versionsId = kids.find(b => b.type === 'child_page' && b.child_page.title === 'Workflow versions')?.id
         ?? (await notion('pages', 'POST', { parent: { page_id: parentId }, properties: { title: { type: 'title', title: text('Workflow versions') } } })).id;

@@ -22,5 +22,10 @@ test('release-note writes Workflow 1.0.0 and 1.1.0 under one Workflow versions p
     const titles = fake.state.hubs.map(h => h.title);
     assert.deepEqual(titles.sort(), ['Workflow 1.0.0', 'Workflow 1.1.0', 'Workflow versions']);
     assert.notEqual((await ci('x', '--version', 'v2')).status, 0);
+    // Neither a configured versions page nor --parent: refuse, never create one somewhere else.
+    const bare = await new Promise(resolve => execFile('node', ['bin/ci', 'release-note', 'x'], { env: { ...process.env, CREATIVE_INTEL_CONFIG: join(dir, 's.json') } }, (error, stdout, stderr) => resolve({ status: error ? 1 : 0, stderr })));
+    assert.equal(bare.status, 1);
+    assert.match(bare.stderr, /workflow_versions_page_id/);
+    assert.equal(fake.state.hubs.filter(h => h.title === 'Workflow versions').length, 1);
   } finally { await fake.close(); }
 });

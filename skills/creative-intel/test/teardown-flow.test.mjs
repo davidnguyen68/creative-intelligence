@@ -10,7 +10,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { startFake } from './fake-notion.mjs';
-import { ACTIONS, snapshot } from '../lib/steps.mjs';
+import { ACTIONS, snapshot, shortlistDigest } from '../lib/steps.mjs';
+import { settingsFromBlocks } from '../lib/shortlist.mjs';
 
 const run = promisify(execFile);
 const ci = fileURLToPath(new URL('../bin/ci', import.meta.url));
@@ -41,30 +42,45 @@ async function machine({ videoHome = true } = {}) {
   for (const id of IDS) { const ev = join(media, 'harudoku', id); await mkdir(join(ev, 'measures'), { recursive: true }); await writeFile(join(ev, 'manifest.json'), JSON.stringify({ facts: { duration: 15.046531, aspect: '16:9' } })); await writeFile(join(ev, 'measures', 'shots.json'), JSON.stringify(CUTS.map((t, i) => ({ shot: i + 1, start_time: t })))); }
   const file = join(dir, 'td.json'); await writeFile(file, JSON.stringify(reading()));
   const cli = async (...args) => { try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr }; } };
+  const list = { approved: true, stepId: 'shortlist-step', apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }] };
+  await writeFile(join(workspace, 'projects', 'harudoku', 'shortlist.json'), JSON.stringify(list));
+  const proposed = await cli('propose-collect', 'harudoku'); if (!proposed.ok) throw Error(proposed.err);
+  const card = cardOf(fake);
+  const batch = IDS.slice(0, 3).map(libraryId => ({ libraryId, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` }));
+  await writeFile(join(workspace, 'projects', 'harudoku', 'ads.json'), JSON.stringify({ stepId: card.id, stepEditedTime: card.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: batch }] }));
   return { fake, dir, workspace, file, cli };
 }
 // What `ci status <id> Running --confirm <snapshot>` leaves on the card: Running, last edited by the integration, snapshot in Result.
-const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
+const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: get('Action'), settings: settingsFromBlocks(fake.state.blocks.get(step) ?? []) ?? get('Settings') })}` }] }; };
 const cardOf = fake => fake.state.pages.find(p => p.parent.database_id === 'nsdb');
 
-test('the proposal lists only ticked ads with an MP4 and no teardown, longest-running first, for the UA Manager', async () => {
+test('CRI-22: collect approval includes the top-ad analysis rule', async () => {
   const m = await machine();
   try {
-    const out = await m.cli('teardown-propose', 'harudoku');
-    assert.ok(out.ok, out.err);
-    const card = cardOf(m.fake);
-    assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.teardown);
+    const card = cardOf(m.fake); assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.collect);
     assert.equal(card.raw.Approver.people[0].id, 'u-ua');
-    const settings = card.raw.Settings.rich_text.map(t => t.text.content).join('');
-    assert.deepEqual(settings.split('\n').map(l => l.split(' | ')[0]), ['Depth: quick', `Standard: ${IDS[0]}, ${IDS[1]}, ${IDS[2]}`, `Ad: ${IDS[0]}`, `Ad: ${IDS[1]}`, `Ad: ${IDS[2]}`]);
-    assert.ok(m.fake.state.requests.some(r => r.method === 'PATCH' && r.path === 'data_sources/ds1'), 'the eight teardown columns were added to the board');
+    assert.match(settingsFromBlocks(m.fake.state.blocks.get(card.id)), /Analysis top: 10/);
+    const separate = await m.cli('teardown-propose', 'harudoku'); assert.equal(separate.ok, false);
+  } finally { await m.fake.close(); }
+});
+
+test('CRI-22: the collect card limit permits only the highest-signal eligible ad', async () => {
+  const m = await machine();
+  try {
+    const card = cardOf(m.fake); const blocks = m.fake.state.blocks.get(card.id);
+    const heading = blocks.findIndex(b => b.type === 'heading_2' && b.heading_2.rich_text[0].text.content === 'Analysis top');
+    blocks[heading + 1].paragraph.rich_text[0].text.content = '1';
+    approve(m.fake, card.id);
+    const rejected = await m.cli('teardown-save', 'harudoku', card.id, IDS[1], m.file);
+    assert.equal(rejected.ok, false); assert.match(rejected.err, /not among the approved top 1/);
+    const accepted = await m.cli('teardown-save', 'harudoku', card.id, IDS[0], m.file);
+    assert.ok(accepted.ok, accepted.err);
   } finally { await m.fake.close(); }
 });
 
 test('a saved teardown lands on its row and in projects/<app>/teardowns, and only for an ad on the approved step', async () => {
   const m = await machine();
   try {
-    assert.ok((await m.cli('teardown-propose', 'harudoku')).ok);
     const step = cardOf(m.fake).id;
     const pending = await m.cli('teardown-save', 'harudoku', step, IDS[0], m.file);
     assert.equal(pending.ok, false); assert.match(pending.err, /not Running/);
@@ -77,8 +93,10 @@ test('a saved teardown lands on its row and in projects/<app>/teardowns, and onl
     const md = await readFile(join(m.workspace, 'projects', 'harudoku', 'teardowns', `${IDS[0]}.md`), 'utf8');
     assert.match(md, /^# Teardown: 1120217957592147/); assert.match(md, /Studio: Easybrain/); assert.match(md, /Why it likely works \(inferred\)/);
     assert.ok((await readdir(join(m.workspace, 'projects', 'harudoku', 'teardowns'))).every(n => /\.(md|json)$/.test(n)));
+    const unsafe = await m.cli('teardown-save', 'harudoku', step, '../other', m.file);
+    assert.equal(unsafe.ok, false); assert.match(unsafe.err, /Not an ad key/);
     const other = await m.cli('teardown-save', 'harudoku', step, IDS[3], m.file);
-    assert.equal(other.ok, false); assert.match(other.err, /not one of the ads on the approved step/);
+    assert.equal(other.ok, false); assert.match(other.err, /not among the approved top/);
     assert.equal(m.fake.state.pages.find(p => p.id === 'row3').raw['On video home'], undefined);
   } finally { await m.fake.close(); }
 });
@@ -86,7 +104,7 @@ test('a saved teardown lands on its row and in projects/<app>/teardowns, and onl
 test('a computer that is not a video home refuses to fetch or save', async () => {
   const m = await machine({ videoHome: false });
   try {
-    for (const args of [['teardown-propose', 'harudoku'], ['fetch', 'harudoku', 'x', IDS[0]], ['teardown-save', 'harudoku', 'x', IDS[0], m.file]]) {
+    for (const args of [['fetch', 'harudoku', 'x', IDS[0]], ['teardown-save', 'harudoku', 'x', IDS[0], m.file]]) {
       const out = await m.cli(...args);
       assert.equal(out.ok, false); assert.match(out.err, /only on a video home computer/);
     }
@@ -96,7 +114,6 @@ test('a computer that is not a video home refuses to fetch or save', async () =>
 test('patterns need three saved teardowns, replace the Patterns page, and go to the Video Lead as a card', async () => {
   const m = await machine();
   try {
-    await m.cli('teardown-propose', 'harudoku');
     const step = cardOf(m.fake).id; approve(m.fake, step);
     const patterns = join(m.dir, 'patterns.json');
     await writeFile(patterns, JSON.stringify({ summary: 'Logo-first promos with steady beat cuts.', patterns: [{ title: 'Logo reveal opens', what: 'The game name is the first thing shown.', ads: [IDS[0], IDS[1]], so_what: 'Test a name-first opening.' }] }));

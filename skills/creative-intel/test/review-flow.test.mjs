@@ -44,8 +44,8 @@ async function machine({ status = 'Live' } = {}) {
 const rows = fake => fake.state.pages.filter(p => p.parent.data_source_id && p.parent.data_source_id !== 'ds1' && p.parent.data_source_id !== 'bds');
 const row = (fake, name) => rows(fake).find(p => plainOf(p.raw.Name.title) === name).raw;
 const steps = fake => fake.state.pages.filter(p => p.parent.database_id === 'nsdb' && plainOf(p.raw.Action?.rich_text) === ACTIONS.review);
-const approve = (fake, step) => { const r = fake.state.pages.find(p => p.id === step); const get = key => plainOf(r.properties[key].rich_text); r.raw.Status = r.properties.Status = { select: { name: 'Running' } }; r.properties.Result = { rich_text: [{ plain_text: `confirmed ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
-const pageText = fake => (fake.state.blocks.get('pp') ?? []).map(b => plainOf(b[b.type]?.rich_text));
+const approve = (fake, step) => { const r = fake.state.pages.find(p => p.id === step); const get = key => plainOf(r.properties[key].rich_text); r.raw.Status = r.properties.Status = { select: { name: 'Running' } }; r.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
+const pageText = fake => { const toggle = (fake.state.blocks.get('pp') ?? []).find(b => b.type === 'toggle'); return (fake.state.blocks.get(toggle?.id) ?? []).map(b => plainOf(b[b.type]?.rich_text)); };
 // The wins are the end of the rebuilt page: the won heading and the lines after it.
 const wonText = fake => { const all = pageText(fake); return all.slice(all.findIndex(t => t.startsWith('What won in review'))); };
 

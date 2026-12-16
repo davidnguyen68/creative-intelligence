@@ -23,7 +23,7 @@ test('a step is refused when it is elsewhere, for another app or action, for ano
 
 test('the card\'s studios and cap are read back, and a changed shortlist, unknown studio or bad cap is refused', () => {
   const settings = collectSettings(list, ['Oakever Games'], 10);
-  assert.deepEqual(parseCollect(settings, list), { studios: ['Oakever Games'], max: 10, sources: ['meta'], tiktok: null });
+  assert.deepEqual(parseCollect(settings, list), { studios: ['Oakever Games'], max: 10, analysisTop: 10, sources: ['meta'], tiktok: null });
   assert.throws(() => parseCollect(settings.replace('Max ads per studio: 10', 'Max ads per studio: 500'), list), /1-50/);
   assert.throws(() => parseCollect(`${settings}\nStudio: Unknown Studio`, list), /unknown studio/);
   assert.throws(() => parseCollect(settings, { apps: [...list.apps, { id: 'x', studio: 'New' }] }), /shortlist changed/);
@@ -68,7 +68,7 @@ const ALL = { sources: ['meta', 'tiktok', 'google'], tiktok: { industry: 'Games'
 test('the card names its sources and TikTok filters, and a card with no Sources line reads as Meta only', () => {
   const settings = collectSettings(list, ['Oakever Games'], 10, ALL);
   assert.match(settings, /^Sources: Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center$/m);
-  assert.deepEqual(parseCollect(settings, list), { studios: ['Oakever Games'], max: 10, ...ALL });
+  assert.deepEqual(parseCollect(settings, list), { studios: ['Oakever Games'], max: 10, analysisTop: 10, ...ALL });
   assert.deepEqual(parseCollect(settings.replace(/^Sources:.*\n/m, ''), list).sources, ['meta']);
   const noIndustry = collectSettings(list, ['Oakever Games'], 10, { ...ALL, tiktok: { ...ALL.tiktok, industry: undefined } });
   assert.equal(parseCollect(noIndustry, list).tiktok.industry, null);

@@ -5,7 +5,7 @@ import { SOURCE_NAMES } from './ads.mjs';
 
 const select = names => ({ select: { options: names.map(name => ({ name })) } });
 
-export const NEXT_STEPS = { Name: { title: {} }, App: { rich_text: {} }, Status: select(['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed']), 'Approval source': select(['Approved in chat']), Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } };
+export const NEXT_STEPS = { Name: { title: {} }, App: { rich_text: {} }, Status: select(['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed']), Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } };
 
 export const APPS = {
   Name: { title: {} }, Package: { rich_text: {} }, Studio: { rich_text: {} }, 'Play link': { url: {} },

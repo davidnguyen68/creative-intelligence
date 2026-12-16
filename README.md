@@ -6,6 +6,10 @@ Creative intelligence turns an app or game's design documents into a reviewed wo
 
 The goal is not to copy competitor ads or automate campaign decisions. It is to learn which creative choices appear effective, turn those patterns into testable briefs, and use measured results to improve the next round. Every phase has a named owner and approver. An approval applies only to the proposed action and settings; editing a proposal requires approval again.
 
+## Skill readiness
+
+Only skill 1, `creative-intel`, is ready to use as expected. Skill 2, `ad-teardown`, is unpublished and still being fine-tuned with the project owner; do not present it as ready.
+
 ## The overall flow
 
 The workflow moves from product context to approved creative tests, then uses measured results to guide the next round. Each hand-off waits for its named approver.
@@ -61,12 +65,12 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 ### 4. Draft briefs and variants
 
-**Owner:** agent drafts; Video Team makes the videos. **Approvers:** UA Manager and Product Lead for the brief, Video Lead for production hand-off, Product Lead for final cut, UA Manager for launch hand-off.
+**Owner:** agent drafts; Video Team makes the videos. **Approvers:** UA Manager and Product Lead for the brief, Product Lead for final cut, UA Manager for launch hand-off.
 
 1. After the Video Lead approves patterns, the agent drafts a concept grounded in a cited basis: a competitor pattern, one of our winners' hooks, or a weekly What won entry, with reference ads or videos whose teardowns measure the recipe.
 2. Each brief contains a control and 3–5 variants. Each variant changes one thing (hook, length, ratio, ending or first frame), names the required cuts (9:16, 4:5 and 1:1), identifies our own footage, and includes a reav recipe derived from measured references.
 3. A studio naming guide generates one stable variant name used in the brief, Meta and BI, so later results can be joined.
-4. The UA Manager and Product Lead approve the Draft-to-Approved hand-off. The Video Lead approves In production; the Product Lead approves the final cut; the UA Manager approves the Live hand-off.
+4. The UA Manager and Product Lead approve the brief and its hand-off to production; the Product Lead approves the final cut; the UA Manager approves the Live hand-off.
 5. The Video Team creates original videos. Competitor footage is reference only and cannot be specified as production footage.
 6. Before the final-cut approval, `ci final-check` runs reav's compare (and verify, when the reference has a recipe) on each delivered cut and tests it against the recipe; the result goes on the Product Lead's card.
 7. A falling winner gets a fresh variant saved under the same naming codes with the next `hookN` and `vN`, so BI results still join by name.
@@ -103,11 +107,11 @@ Use Node.js 22 or newer and a supported Agent Skills client. Install the reposit
 npx skills add <owner>/<repo> --skill creative-intel -g
 ```
 
-The repository also holds `ad-teardown`, which is experimental and not published as ready; install only `creative-intel` for now. The creative listing (finding comparable apps, collecting ads, briefs, weekly review) works without it. Ask the agent to set up and run creative intelligence; it reads the skill instructions and performs approved workflow operations. Do not paste a Notion token into chat or commit it.
+The repository also contains the unpublished, in-refinement `ad-teardown`; install only `creative-intel`. Ask the agent to set up and run creative intelligence; the agent reads the skill instructions and performs the workflow operations. Do not paste a Notion token into chat or commit it.
 
 Configuration is machine-local at `~/.config/creative-intel/settings.json`; app workspaces and media settings stay outside the repository. The Notion integration must be shared with the app hub in the **Hyper Cats Studio** workspace. Set `NOTION_TOKEN` in the environment, not in settings, command arguments or repository files. Configure the machine's role, whether it is the video home, workspace, named approver IDs, time limit and app database IDs. `ci doctor` checks prerequisites. A video-home machine also needs reav, ffmpeg and ffprobe; the reav skill requires local access to video. See [`skills/creative-intel/references/notion.md`](skills/creative-intel/references/notion.md) and the phase references in [`skills/creative-intel/references/`](skills/creative-intel/references/) for exact settings and commands.
 
-The fixed-operation interface is `bin/ci` (within the installed skill): diagnostics, Notion setup and phase-specific propose/read/save operations. The agent uses it; team members approve through Notion or the named agent chat. The on-request trigger does not install a scheduler.
+The fixed-operation interface is `bin/ci` (within the installed skill): diagnostics, Notion setup and phase-specific propose/read/save operations. The agent uses it; named team members approve in Notion. The on-request trigger does not install a scheduler.
 
 To run the repository's deterministic local gate, use Node 22 or newer:
 

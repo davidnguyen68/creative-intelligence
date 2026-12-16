@@ -13,7 +13,7 @@ export const ROLE_LABELS = { ua_manager: 'UA Manager', product_lead: 'Product Le
 
 // Each hand-off is one Next step per approver; the brief moves only when every approver of the gate has approved.
 export const GATES = {
-  approved: { from: 'Draft', to: 'Approved', roles: ['ua_manager', 'product_lead'] },
+  approved: { from: 'Draft', to: 'In production', roles: ['ua_manager', 'product_lead'] },
   production: { from: 'Approved', to: 'In production', roles: ['video_lead'] },
   final: { from: 'In production', to: 'Final cut approved', roles: ['product_lead'] },
   live: { from: 'Final cut approved', to: 'Live', roles: ['ua_manager'] }

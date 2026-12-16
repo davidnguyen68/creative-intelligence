@@ -1,9 +1,4 @@
-// Chat approvals through `bin/ci status`. The team chose to accept approvals
-// given in the agent chat, marked "Approved in chat"; the skills.sh audit of
-// v1.0.0 (Snyk E004) found that any agent could record one for any approver on
-// its own account of the conversation and then run the step. These tests hold
-// the narrowed path: only the named approver's own machine records it, and the
-// approver's words are written on the item where the team can read them.
+// Intent: CRI-22 requires Notion-only approval by the named last editor and a shown snapshot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -55,53 +50,40 @@ function run(space, ...args) {
   return { ...result, page: JSON.parse(readFileSync(space.state, 'utf8')).pages[itemId], blocks: JSON.parse(readFileSync(space.state, 'utf8')).blocks[itemId] || [], writes: existsSync(space.log) ? readFileSync(space.log, 'utf8').trim().split('\n').map(line => JSON.parse(line)).filter(r => r.method !== 'GET') : [] };
 }
 
-test('the named approver on their own machine records a chat approval with their words on the item', t => {
-  const space = workspace();
-  t.after(() => rmSync(space.dir, { recursive: true }));
+test('chat approval is refused even for the named approver', t => {
+  const space = workspace(); t.after(() => rmSync(space.dir, { recursive: true }));
   const result = run(space, 'status', itemId, 'Approved', '--chat', 'Approve, go ahead with those four search words');
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.page.properties.Status.select.name, 'Approved');
-  assert.equal(result.page.properties['Approval source'].select.name, 'Approved in chat');
-  assert.equal(result.blocks.length, 1);
-  assert.match(result.blocks[0].quote.rich_text.map(r => r.plain_text).join(''), /^Approved in chat by the named approver \(ua_manager\) at \d{4}-\d\d-\d\dT[\d:.]+Z: "Approve, go ahead with those four search words"$/);
+  assert.equal(result.status, 1); assert.match(result.stderr, /set Approved in Notion/);
+  assert.deepEqual(result.writes, []); assert.equal(result.page.properties.Status.select.name, 'Pending');
 });
 
-test('a chat approval for a step whose approver is not this machine\'s person is refused and nothing is written', t => {
-  const space = workspace({ role: 'product_lead' });
-  t.after(() => rmSync(space.dir, { recursive: true }));
+test('a different person cannot record a chat approval', t => {
+  const space = workspace({ role: 'product_lead' }); t.after(() => rmSync(space.dir, { recursive: true }));
   const result = run(space, 'status', itemId, 'Approved', '--chat', 'approve');
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /named approver/);
-  assert.deepEqual(result.writes, []);
-  assert.equal(result.page.properties.Status.select.name, 'Pending');
+  assert.equal(result.status, 1); assert.deepEqual(result.writes, []);
 });
 
-test('a chat approval without the approver\'s words is refused and nothing is written', t => {
-  const space = workspace();
-  t.after(() => rmSync(space.dir, { recursive: true }));
+test('approval cannot be set through the command even without chat words', t => {
+  const space = workspace(); t.after(() => rmSync(space.dir, { recursive: true }));
   for (const words of [[], ['  ']]) {
     const result = run(space, 'status', itemId, 'Approved', '--chat', ...words);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /exact words/);
-    assert.deepEqual(result.writes, []);
+    assert.equal(result.status, 1); assert.match(result.stderr, /set Approved in Notion/); assert.deepEqual(result.writes, []);
   }
 });
 
-test('a recorded chat approval starts the step only while the integration is still the last editor', t => {
-  const space = workspace();
-  t.after(() => rmSync(space.dir, { recursive: true }));
-  assert.equal(run(space, 'status', itemId, 'Approved', '--chat', 'approve').status, 0);
+test('only the named last editor can start a Notion-approved step with its shown snapshot', t => {
+  const space = workspace(); t.after(() => rmSync(space.dir, { recursive: true }));
   const state = JSON.parse(readFileSync(space.state, 'utf8'));
-  state.pages[itemId].last_edited_by = { object: 'user', id: productLead };
-  writeFileSync(space.state, JSON.stringify(state));
-  const snapshot = JSON.parse(run(space, 'read', itemId).stdout).snapshot;
-  const refused = run(space, 'status', itemId, 'Running', '--confirm', snapshot);
-  assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /not attributable/);
-  assert.equal(refused.page.properties.Status.select.name, 'Approved');
-  state.pages[itemId].last_edited_by = { object: 'user', id: bot };
-  writeFileSync(space.state, JSON.stringify(state));
-  const started = run(space, 'status', itemId, 'Running', '--confirm', snapshot);
-  assert.equal(started.status, 0, started.stderr);
-  assert.equal(started.page.properties.Status.select.name, 'Running');
+  const page = state.pages[itemId]; page.properties.Status.select.name = 'Approved';
+  page.last_edited_by = { object: 'user', id: productLead }; writeFileSync(space.state, JSON.stringify(state));
+  const shown = JSON.parse(run(space, 'read', itemId).stdout).snapshot;
+  const noConfirm = run(space, 'status', itemId, 'Running');
+  assert.equal(noConfirm.status, 1); assert.doesNotMatch(noConfirm.stderr, new RegExp(shown));
+  const refused = run(space, 'status', itemId, 'Running', '--confirm', shown);
+  assert.equal(refused.status, 1); assert.match(refused.stderr, /last editor/);
+  page.last_edited_by = { object: 'user', id: uaManager }; writeFileSync(space.state, JSON.stringify(state));
+  const stale = run(space, 'status', itemId, 'Running', '--confirm', '0000000000000000');
+  assert.equal(stale.status, 1); assert.match(stale.stderr, /changed/);
+  const started = run(space, 'status', itemId, 'Running', '--confirm', shown);
+  assert.equal(started.status, 0, started.stderr); assert.equal(started.page.properties.Status.select.name, 'Running');
 });

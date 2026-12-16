@@ -18,6 +18,21 @@ test('briefs wait for the Video Lead to approve the patterns', async () => {
   } finally { await m.fake.close(); }
 });
 
+test('CRI-22: changed patterns require a new Video Lead approval before saving a brief', async () => {
+  const m = await machine();
+  try {
+    assert.ok((await m.save()).ok);
+    const path = join(m.project, 'patterns.json');
+    const made = JSON.parse(await readFile(path, 'utf8')); made.patterns[0].what = 'The opening shows the cat solving the puzzle.';
+    await writeFile(path, JSON.stringify(made));
+    const stale = await m.save(); assert.equal(stale.ok, false); assert.match(stale.err, /Video Lead has not approved/);
+    const proposed = await m.cli('patterns-propose', 'harudoku'); assert.ok(proposed.ok, proposed.err);
+    const card = m.fake.state.pages.filter(p => p.raw?.Action && plainOf(p.raw.Action.rich_text) === ACTIONS.patterns).at(-1);
+    card.properties.Status = { select: { name: 'Approved' } }; card.last_edited_by = { id: 'u-vl' };
+    const renewed = await m.save(); assert.ok(renewed.ok, renewed.err);
+  } finally { await m.fake.close(); }
+});
+
 test('a saved brief is an Ad briefs row related to its reference ads and patterns page, and a file, with the same variant names', async () => {
   const m = await machine();
   try {
@@ -46,7 +61,10 @@ test('saving a Draft again updates its row and keeps one; a different game code 
   const m = await machine();
   try {
     assert.ok((await m.save()).ok);
+    const page = briefRow(m.fake);
+    const blocks = m.fake.state.blocks.get(page.id); blocks.push({ id: 'note', type: 'paragraph', paragraph: { rich_text: [{ text: { content: 'Team note: ask for a close-up' } }] } });
     assert.ok((await m.save({ idea: 'A cat paws a sudoku grid and the board lights up.' })).ok);
+    assert.equal(m.fake.state.blocks.get(page.id).find(b => b.id === 'note').paragraph.rich_text[0].text.content, 'Team note: ask for a close-up');
     assert.equal(m.fake.state.pages.filter(p => p.parent.data_source_id && p.parent.data_source_id !== 'ds1').length, 1);
     assert.equal(m.fake.state.databases.filter(d => d.title[0].plain_text === 'Ad briefs').length, 1);
     const other = await m.save({ game_code: 'hdi' });
@@ -72,9 +90,9 @@ test('two approvers each get a step for the same briefs, and the brief is Approv
     approve(m.fake, pl);
     const one = await m.cli('briefs-advance', 'harudoku', 'approved', ua); assert.equal(one.ok, false); assert.match(one.err, /2 Next step ids/);
     const done = await m.cli('briefs-advance', 'harudoku', 'approved', ua, pl); assert.ok(done.ok, done.err);
-    assert.equal(status(m.fake), 'Approved');
+    assert.equal(status(m.fake), 'In production');
     assert.deepEqual(steps.map(c => c.raw.Status.select.name), ['Done', 'Done']);
-    assert.equal(JSON.parse(await readFile(join(m.project, 'briefs', 'cat-solves-the-grid.json'), 'utf8')).brief.status, 'Approved');
+    assert.equal(JSON.parse(await readFile(join(m.project, 'briefs', 'cat-solves-the-grid.json'), 'utf8')).brief.status, 'In production');
     const again2 = await m.cli('briefs-advance', 'harudoku', 'approved', ua, pl); assert.equal(again2.ok, false);
   } finally { await m.fake.close(); }
 });
@@ -96,10 +114,10 @@ test('a brief walks Draft, Approved, In production, Final cut approved and Live,
   const m = await machine();
   try {
     assert.ok((await m.save()).ok);
-    const gates = [['approved', ['u-ua', 'u-pl'], 'Approved'], ['production', ['u-vl'], 'In production'], ['final', ['u-pl'], 'Final cut approved'], ['live', ['u-ua'], 'Live']];
+    const gates = [['approved', ['u-ua', 'u-pl'], 'In production'], ['final', ['u-pl'], 'Final cut approved'], ['live', ['u-ua'], 'Live']];
     for (const [gate, approvers, to] of gates) {
-      const early = gate === 'approved' ? { ok: true } : await m.cli('briefs-propose', 'harudoku', '--gate', gate === 'live' ? 'production' : 'live');
-      if (gate !== 'approved') { assert.equal(early.ok, false); assert.match(early.err, /No brief is/); }
+      const early = gate === 'approved' || gate === 'live' ? { ok: true } : await m.cli('briefs-propose', 'harudoku', '--gate', 'live');
+      if (gate === 'final') { assert.equal(early.ok, false); assert.match(early.err, /No brief is/); }
       if (gate === 'final') {
         const unchecked = await m.cli('briefs-propose', 'harudoku', '--gate', 'final');
         assert.equal(unchecked.ok, false); assert.match(unchecked.err, /Run ci final-check .* not checked: hda_vid_gameplay_catsolve_cute_wincta_15s_v1/);

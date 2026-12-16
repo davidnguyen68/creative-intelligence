@@ -23,16 +23,16 @@ import { STANDARD_TOP, aggregate, parseTeardownSettings, sameCreative, patternsB
 import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
 import { compareAndVerify, evidenceDir, fetchAndMeasure, fetchAndMeasureAll, measureCut, parallelLimit } from '../lib/reav.mjs';
 import { checkLine, judgeCut, overallOf, readChecks, recordCheck } from '../lib/finalcheck.mjs';
-import { NOTION_FILE_HOSTS, TEARDOWN_FILE, YOUTUBE_HOSTS } from '../lib/media.mjs';
+import { NOTION_FILE_HOSTS, TEARDOWN_FILE, YOUTUBE_HOSTS, assertAdKey } from '../lib/media.mjs';
 import { DEFAULTS, competitorHeading, digest, normalizeVideos, parseResults, parseWinnersSettings, rankWinners, renderWinners, resultsLine, validateHooks, winnersBlocks, winnersSettings, youtubeUrl } from '../lib/winners.mjs';
 import { readCreativeLists } from '../lib/winners-store.mjs';
 import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGateSettings, slugOf, validateBrief, ROLE_LABELS } from '../lib/briefs.mjs';
 import { briefRows, briefsDir, ensureBriefsDatabase, readBriefs, setBriefStatus, writeBriefFiles, writeBriefRow } from '../lib/briefs-store.mjs';
 import { DECISIONS, actionText, parseExport, parseReviewSettings, proposals, renderScorecard, reviewSettings, scoreWeek, validateReadings, variantProperties } from '../lib/review.mjs';
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
-import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
+import { ACTIONS, SOURCES, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.9.0';
+const version = '1.10.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -64,7 +64,7 @@ function item(page, bodySettings = null) {
   const approvers = (p.Approver?.people || []).map(person => person.id);
   const editor = page.last_edited_by?.id;
   const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
-  const step = { verified, approvers, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: bodySettings ?? rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  const step = { verified, approvers, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: bodySettings ?? rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
   return { ...step, snapshot: snapshot(step) };
 }
 async function blocksOf(id) {
@@ -92,7 +92,7 @@ async function logRun(s, app, phase, outcome) {
 async function runningStep(s, app, pageId, action, role = 'ua_manager', roleLabel = 'UA Manager') {
   const page = await notion(`pages/${encodeURIComponent(pageId)}`);
   const step = await itemOf(page);
-  checkStep({ step, page, app, roleLabel, database: await nextStepsDatabase(s, app), approverId: s.approvers[role], botId: (await notion('users/me')).id, action, confirmed: /^confirmed ([0-9a-f]{16})$/.exec(step.result)?.[1] });
+  checkStep({ step, page, app, roleLabel, database: await nextStepsDatabase(s, app), approverId: s.approvers[role], botId: (await notion('users/me')).id, action, confirmed: /^confirmed-notion ([0-9a-f]{16})$/.exec(step.result)?.[1] });
   return step;
 }
 // The Next steps of one app, read without their bodies; the briefs commands need only status, action and approver.
@@ -146,6 +146,9 @@ async function savedTeardownList(s, app) {
   for (const name of (await readdir(dir).catch(() => [])).filter(n => TEARDOWN_FILE.test(n)).sort()) { const t = JSON.parse(await readFile(join(dir, name), 'utf8')); if (!t.sameAs) saved.push(t); }
   return saved;
 }
+async function patternsContentDigest(s, app, made) {
+  return digest(JSON.stringify([made, await readJson(s, app, 'own-winners.json'), await savedTeardownList(s, app), (await keptWins(projectDir(s, app))).blocks]));
+}
 // A winner may be fetched, saved or written up only when it is on the exact approved step, whose results are the ones that were ranked.
 async function approvedWinners(s, app, stepId) {
   const step = await runningStep(s, app, stepId, ACTIONS.winners);
@@ -194,7 +197,7 @@ async function main() {
   const s = await settings();
   if (command === 'init') {
     if (!args[0]) throw Error('Parent page ID required');
-    const data = await notion('databases', 'POST', { parent: { type: 'page_id', page_id: args[0] }, title: text('Next steps'), properties: { Name: { title: {} }, App: { rich_text: {} }, Status: { select: { options: ['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed'].map(name => ({ name })) } }, 'Approval source': { select: { options: [{ name: 'Approved in chat' }] } }, Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } } });
+    const data = await notion('databases', 'POST', { parent: { type: 'page_id', page_id: args[0] }, title: text('Next steps'), properties: { Name: { title: {} }, App: { rich_text: {} }, Status: { select: { options: ['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed'].map(name => ({ name })) } }, Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } } });
     console.log(JSON.stringify({ id: data.id, url: data.url }, null, 2));
     return;
   }
@@ -221,28 +224,12 @@ async function main() {
     const current = await itemOf(await notion(`pages/${encodeURIComponent(args[0])}`));
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);
-    if (args[1] === 'Approved') {
-      const words = args[3]?.trim();
-      if (args[2] !== '--chat' || !words) throw Error('Chat approval requires --chat and the approver\'s exact words');
-      // The integration cannot prove who typed in the chat, so a chat approval is
-      // accepted only for the step's single named approver on the machine set up
-      // for that person's role, and their words go on the item before the status
-      // changes, where the team can read them in Notion.
-      const own = s.approvers[s.role];
-      if (!own || current.approvers.length !== 1 || current.approver !== own) throw Error(`Chat approval is limited to the step's named approver on the machine set up for their role (${s.role}); the approver can approve in Notion instead`);
-      await notion(`blocks/${encodeURIComponent(args[0])}/children`, 'PATCH', { children: [{ object: 'block', type: 'quote', quote: { rich_text: text(`Approved in chat by the named approver (${s.role}) at ${new Date().toISOString()}: "${words}"`) } }] });
-    }
-    // Running is the point a person's approval is bound to exact words: the caller must repeat the snapshot it showed them.
-    if (args[1] === 'Running' && args[2] !== '--confirm') throw Error(`Moving to Running needs --confirm <snapshot>; the step's snapshot is ${current.snapshot}`);
+    if (args[1] === 'Approved') throw Error('The named approver must set Approved in Notion');
+    if (args[1] === 'Running' && args[2] !== '--confirm') throw Error('Moving to Running needs --confirm <snapshot>; read and show the step first');
     if (args[1] === 'Running' && args[3] !== current.snapshot) throw Error('The step changed since it was shown; read it again and confirm the new snapshot');
-    if (args[1] === 'Running' && !current.verified) {
-      const bot = await notion('users/me');
-      if (current.approval_source !== 'Approved in chat' || current.last_edited_by !== bot.id) throw Error('Approval is not attributable to the approver or the recording integration');
-    }
+    if (args[1] === 'Running' && !current.verified) throw Error('The named approver must be the last editor of the Approved step');
     const properties = { Status: { select: { name: args[1] } } };
-    if (args[1] === 'Approved') properties['Approval source'] = { select: { name: 'Approved in chat' } };
-    if (args[1] === 'Edit') properties['Approval source'] = { select: null };
-    if (args[1] === 'Running') properties.Result = { rich_text: text(`confirmed ${current.snapshot}`) };
+    if (args[1] === 'Running') properties.Result = { rich_text: text(`confirmed-notion ${current.snapshot}`) };
     else if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
     console.log(JSON.stringify(await itemOf(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
   } else if (command === 'setup') {
@@ -361,79 +348,73 @@ async function main() {
     await logRun(s, app, 'store', JSON.stringify(result));
     console.log(JSON.stringify(result));
   } else if (command === 'teardown-propose') {
-    const [app] = positionals(); const o = parse({ again: { type: 'boolean' }, depth: { type: 'string', default: 'quick' }, standard: { type: 'string', default: String(STANDARD_TOP) } });
-    needVideoHome(s);
-    if (!['quick', 'standard'].includes(o.depth)) throw Error('--depth must be quick or standard');
-    const st = await hub(s, app);
-    await ensureTeardownFields(st.ads.dataSourceId);
-    const rows = (await adRows(st.ads.dataSourceId)).filter(r => r.send && r.video && (o.again || !r.torn))
-      .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || (b.copies ?? 0) - (a.copies ?? 0)).slice(0, 20);
-    if (!rows.length) throw Error('No ad is ticked Send to analysis with a readable video (its MP4 in Notion, or a YouTube link on a Google ad) and no teardown yet (use --again to redo one)');
-    const settings = teardownSettings(rows, o.depth, o.depth === 'quick' ? rows.slice(0, Math.max(0, Number(o.standard) || 0)).map(r => r.libraryId) : []); parseTeardownSettings(settings);
-    const card = await propose(s, { app, title: `Analyse ${rows.length} ads for ${app} with reav`, action: ACTIONS.teardown, settings, approver: 'ua_manager' });
-    console.log(JSON.stringify({ card: card.url, ads: rows.length }, null, 2));
-  } else if (command === 'fetch') {
-    const [app, stepId, libraryId] = positionals(); needVideoHome(s);
-    const step = await runningStep(s, app, stepId, ACTIONS.teardown);
-    const approved = parseTeardownSettings(step.settings);
-    if (!approved.ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
-    const row = (await adRows((await hub(s, app)).ads.dataSourceId)).find(r => r.libraryId === libraryId);
-    if (!row?.video) throw Error(`${libraryId} has no readable video (no MP4 in Notion, and no YouTube link on a Google ad)`);
-    const done = await fetchAndMeasure({ settings: s, app, libraryId, ...reavTarget(row.video) });
-    console.log(JSON.stringify({ evidence: done.dir, summary: join(done.dir, 'summary.md'), reused: done.reused, depth: approved.depthOf(libraryId) }, null, 2));
-  } else if (command === 'fetch-all') {
-    // One call for the whole approved step: every ad is fetched and measured by reav, a few at a time, and the answer says
-    // which ads are the same creative as an earlier one so they are read once.
-    const [app, stepId] = positionals(); needVideoHome(s); const o = parse({ parallel: { type: 'string' } });
-    const step = await runningStep(s, app, stepId, ACTIONS.teardown);
-    const approved = parseTeardownSettings(step.settings);
-    const rows = new Map((await adRows((await hub(s, app)).ads.dataSourceId)).map(r => [r.libraryId, r]));
-    const parallel = Number(o.parallel ?? s.reav_parallel) || undefined;
-    const jobs = approved.ids.filter(id => rows.get(id)?.video).map(libraryId => ({ libraryId, ...reavTarget(rows.get(libraryId).video) }));
-    const done = await fetchAndMeasureAll({ jobs, parallel, settings: s, app });
-    const seen = []; const ads = [];
-    for (const libraryId of approved.ids) {
-      const r = done.find(d => d.libraryId === libraryId);
-      if (!r) { ads.push({ libraryId, error: 'no readable video (no MP4 in Notion, and no YouTube link on a Google ad)' }); continue; }
-      if (r.error) { ads.push({ libraryId, error: r.error }); continue; }
-      const ad = { libraryId, evidence: r.dir, summary: join(r.dir, 'summary.md'), reused: r.reused, depth: approved.depthOf(libraryId) };
-      try {
-        const m = await readMeasured(r.dir); const twin = seen.find(x => sameCreative(x.m, m));
-        if (twin) ad.duplicateOf = twin.id; else seen.push({ id: libraryId, m });
-      } catch (error) { ad.error = error.message; }
-      ads.push(ad);
+    throw Error('Analysis is approved on the collect step; use its step ID for fetch, fetch-all and teardown-save');
+  } else if (command === 'fetch' || command === 'fetch-all' || command === 'teardown-save') {
+    const [app, stepId, libraryId, file] = positionals(); needVideoHome(s);
+    const o = parse({ parallel: { type: 'string' }, 'same-as': { type: 'string' } });
+    if (command !== 'fetch-all') assertAdKey(libraryId);
+    const step = await runningStep(s, app, stepId, ACTIONS.collect);
+    const list = await readJson(s, app, 'shortlist.json');
+    const ads = await readJson(s, app, 'ads.json');
+    if (!list || !ads) throw Error('The video home needs this collect step’s projects/<app>/shortlist.json and ads.json; copy the approved run records before analysis');
+    checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
+    const { studios, max, sources, tiktok, analysisTop } = parseCollect(step.settings, list);
+    const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
+    validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
+    const allowed = new Set(batch.map(ad => ad.libraryId));
+    const st = await hub(s, app); await ensureTeardownFields(st.ads.dataSourceId);
+    const rows = (await adRows(st.ads.dataSourceId)).filter(r => allowed.has(r.libraryId) && r.video)
+      .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || (b.copies ?? 0) - (a.copies ?? 0) || a.libraryId.localeCompare(b.libraryId));
+    const selectionFile = `analysis-${digest(stepId)}.json`;
+    let selection = await readJson(s, app, selectionFile);
+    if (!selection) {
+      selection = { stepId, snapshot: step.snapshot, ids: rows.filter(r => !r.torn).slice(0, analysisTop).map(r => r.libraryId) };
+      await writeJson(s, app, selectionFile, selection);
     }
-    console.log(JSON.stringify({ parallel: parallelLimit(parallel), ads, read: ads.filter(a => !a.error && !a.duplicateOf).map(a => a.libraryId), duplicates: ads.filter(a => a.duplicateOf).map(a => ({ libraryId: a.libraryId, sameAs: a.duplicateOf })), failed: ads.filter(a => a.error).map(a => a.libraryId) }, null, 2));
-    if (ads.some(a => a.error)) process.exitCode = 1;
-  } else if (command === 'teardown-save') {
-    const [app, stepId, libraryId, file] = positionals(); needVideoHome(s); const o = parse({ 'same-as': { type: 'string' } });
-    const step = await runningStep(s, app, stepId, ACTIONS.teardown);
-    const approved = parseTeardownSettings(step.settings);
-    if (!approved.ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
-    const row = (await adRows((await hub(s, app)).ads.dataSourceId)).find(r => r.libraryId === libraryId);
-    if (!row) throw Error(`${libraryId} has no row on the board`);
-    const measured = await readMeasured(evidenceDir(s, app, libraryId));
-    let td; let note = null;
-    if (o['same-as']) {
-      // A duplicate reuses the teardown already saved for its twin; reav's own measurements must show they are the same creative.
-      const twin = o['same-as'];
-      if (!approved.ids.includes(twin) || twin === libraryId) throw Error(`${twin} is not another ad on the approved step`);
-      const saved = await readJson(s, app, `teardowns/${twin}.json`);
-      if (!saved) throw Error(`${twin} has no saved teardown yet; save it first`);
-      if (!sameCreative(measured, await readMeasured(evidenceDir(s, app, twin)))) throw Error(`reav measured ${libraryId} and ${twin} as different videos (length and cuts); read ${libraryId} on its own`);
-      td = { ...saved.teardown, pace: { shots: measured.shots, average_shot_seconds: measured.averageShotSeconds, duration_seconds: measured.duration, aspect: measured.aspect } };
-      note = `Same creative as ${twin} (same length and cuts measured by reav); its teardown is reused.`;
+    if (selection.stepId !== stepId || selection.snapshot !== step.snapshot || selection.ids.length > analysisTop || selection.ids.some(id => !allowed.has(id))) throw Error('Analysis selection does not match this approved collect step');
+    const selected = selection.ids.map(id => rows.find(r => r.libraryId === id)).filter(Boolean);
+    const depthOf = id => selection.ids.indexOf(id) < STANDARD_TOP ? 'standard' : 'quick';
+    if (command === 'fetch-all') {
+      const parallel = Number(o.parallel ?? s.reav_parallel) || undefined;
+      const done = await fetchAndMeasureAll({ jobs: selected.map(row => ({ libraryId: row.libraryId, ...reavTarget(row.video) })), parallel, settings: s, app });
+      const seen = []; const results = [];
+      for (const id of selection.ids) {
+        const r = done.find(d => d.libraryId === id);
+        if (!r || r.error) { results.push({ libraryId: id, error: r?.error ?? 'no readable video' }); continue; }
+        const ad = { libraryId: id, evidence: r.dir, summary: join(r.dir, 'summary.md'), reused: r.reused, depth: depthOf(id) };
+        try { const m = await readMeasured(r.dir); const twin = seen.find(x => sameCreative(x.m, m)); if (twin) ad.duplicateOf = twin.id; else seen.push({ id, m }); } catch (error) { ad.error = error.message; }
+        results.push(ad);
+      }
+      console.log(JSON.stringify({ parallel: parallelLimit(parallel), ads: results, read: results.filter(a => !a.error && !a.duplicateOf).map(a => a.libraryId), duplicates: results.filter(a => a.duplicateOf).map(a => ({ libraryId: a.libraryId, sameAs: a.duplicateOf })), failed: results.filter(a => a.error).map(a => a.libraryId) }, null, 2));
+      if (results.some(a => a.error)) process.exitCode = 1;
     } else {
-      if (!file) throw Error('Pass the teardown JSON file, or --same-as <ad key> for a duplicate');
-      td = validateTeardown(await readSmallJson(file), measured);
+      const row = selected.find(r => r.libraryId === libraryId);
+      if (!row) throw Error(`${libraryId} is not among the approved top ${analysisTop} eligible collected ads`);
+      if (command === 'fetch') {
+        const done = await fetchAndMeasure({ settings: s, app, libraryId, ...reavTarget(row.video) });
+        console.log(JSON.stringify({ evidence: done.dir, summary: join(done.dir, 'summary.md'), reused: done.reused, depth: depthOf(libraryId) }, null, 2));
+      } else {
+        const measured = await readMeasured(evidenceDir(s, app, libraryId)); let td; let note = null;
+        if (o['same-as']) {
+          const twin = assertAdKey(o['same-as']);
+          if (!selection.ids.includes(twin) || twin === libraryId) throw Error(`${twin} is not another ad on the approved step`);
+          const saved = await readJson(s, app, `teardowns/${twin}.json`);
+          if (!saved) throw Error(`${twin} has no saved teardown yet; save it first`);
+          if (!sameCreative(measured, await readMeasured(evidenceDir(s, app, twin)))) throw Error(`reav measured ${libraryId} and ${twin} as different videos (length and cuts); read ${libraryId} on its own`);
+          td = { ...saved.teardown, pace: { shots: measured.shots, average_shot_seconds: measured.averageShotSeconds, duration_seconds: measured.duration, aspect: measured.aspect } };
+          note = `Same creative as ${twin} (same length and cuts measured by reav); its teardown is reused.`;
+        } else {
+          if (!file) throw Error('Pass the teardown JSON file, or --same-as <ad key> for a duplicate');
+          td = validateTeardown(await readSmallJson(file), measured);
+        }
+        const dir = join(projectDir(s, app), 'teardowns'); await mkdir(dir, { recursive: true });
+        const facts = [`Studio: ${row.studio}`, `Ad Library signals: ${ranFor(row.daysRunning, row.copies)}`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : []), ...(note ? [note] : [])];
+        await writeFile(join(dir, `${libraryId}.md`), renderMarkdown(td, { title: libraryId, facts }));
+        await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, days_running: row.daysRunning, ...(note ? { sameAs: o['same-as'] } : {}), teardown: td }, null, 2) + '\n');
+        await writeTeardown(row.pageId, td); await logRun(s, app, 'teardown', libraryId);
+        console.log(`Teardown for ${libraryId} saved to its Notion row and projects/${app}/teardowns/${libraryId}.md`);
+      }
     }
-    const dir = join(projectDir(s, app), 'teardowns'); await mkdir(dir, { recursive: true });
-    const facts = [`Studio: ${row.studio}`, `Ad Library signals: ${ranFor(row.daysRunning, row.copies)}`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : []), ...(note ? [note] : [])];
-    await writeFile(join(dir, `${libraryId}.md`), renderMarkdown(td, { title: libraryId, facts }));
-    await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, days_running: row.daysRunning, ...(note ? { sameAs: o['same-as'] } : {}), teardown: td }, null, 2) + '\n');
-    await writeTeardown(row.pageId, td);
-    await logRun(s, app, 'teardown', libraryId);
-    console.log(`Teardown for ${libraryId} saved to its Notion row and projects/${app}/teardowns/${libraryId}.md`);
   } else if (command === 'patterns') {
     const [app, file] = positionals(); const st = await hub(s, app);
     const saved = await savedTeardownList(s, app);
@@ -449,7 +430,8 @@ async function main() {
   } else if (command === 'patterns-propose') {
     const [app] = positionals(); const made = await readJson(s, app, 'patterns.json');
     if (!made) throw Error(`Run ci patterns ${app} first`);
-    const card = await propose(s, { app, title: `Approve the patterns for ${app}`, action: ACTIONS.patterns, settings: `Patterns page: ${made.page}\nTeardowns: ${made.teardowns}`, approver: 'video_lead' });
+    const contentDigest = await patternsContentDigest(s, app, made);
+    const card = await propose(s, { app, title: `Approve the patterns and our winners for ${app}`, action: ACTIONS.patterns, settings: `Patterns page: ${made.page}\nTeardowns: ${made.teardowns}\nContent digest: ${contentDigest}`, approver: 'video_lead' });
     console.log(JSON.stringify({ card: card.url }, null, 2));
   } else if (command === 'winners-propose') {
     const [app] = positionals(); needVideoHome(s);
@@ -505,14 +487,13 @@ async function main() {
     await writeFile(join(projectDir(s, app), 'own-winners.md'), renderWinners(app, section));
     const page = await upsertPatternsPage(st.hub_page_id, app, await patternsPageBlocks(s, app));
     await logRun(s, app, 'own-winners', `${winners.length} of ${approved.ids.length} winners on the Patterns page`);
-    const card = await propose(s, { app, title: `Approve our winners section for ${app}`, action: ACTIONS.winnersSection, settings: `Patterns page: ${page.url}\nWinners analysed: ${winners.length} of ${approved.ids.length}`, approver: 'video_lead' });
-    console.log(JSON.stringify({ page: page.url, card: card.url, winners: winners.length }, null, 2));
+    console.log(JSON.stringify({ page: page.url, winners: winners.length }, null, 2));
   } else if (command === 'briefs-save') {
     const [app, file] = positionals(); const st = await hub(s, app);
     const made = await readJson(s, app, 'patterns.json');
     if (!made?.patterns) throw Error(`Run ci patterns ${app} first; briefs are drawn from the patterns it saves`);
-    const bot = (await notion('users/me')).id;
-    if (!(await stepsOf(s, app)).some(x => x.action === ACTIONS.patterns && x.approver === s.approvers.video_lead && isApproved(x, bot))) throw Error('The Video Lead has not approved the patterns yet; briefs start after that approval');
+    const contentDigest = await patternsContentDigest(s, app, made);
+    if (!(await stepsOf(s, app)).some(x => x.action === ACTIONS.patterns && x.approver === s.approvers.video_lead && x.status === 'Approved' && x.verified && x.settings.split('\n').includes(`Content digest: ${contentDigest}`))) throw Error('The Video Lead has not approved the patterns yet; briefs start after that approval');
     const input = await readSmallJson(file);
     const naming = await readJson(s, app, 'naming.json');
     const game = input.game_code ?? naming?.game_code;

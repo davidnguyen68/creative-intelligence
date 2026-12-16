@@ -2,6 +2,7 @@
 import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { api, queryAll, plain } from './notion.mjs';
+import { replaceGeneratedSection } from './generated-section.mjs';
 import { briefsSchema, briefBlocks, briefDigest, briefProperties, renderBrief } from './briefs.mjs';
 
 const children = async id => {
@@ -31,12 +32,12 @@ export async function writeBriefRow({ dataSourceId, existingId, brief, refPageId
   const properties = briefProperties(brief, { refPageIds, patternsPage, file });
   const blocks = briefBlocks(brief, { patternsPage });
   if (!existingId) {
-    const page = await api('pages', 'POST', { parent: { type: 'data_source_id', data_source_id: dataSourceId }, properties, children: blocks });
+    const page = await api('pages', 'POST', { parent: { type: 'data_source_id', data_source_id: dataSourceId }, properties });
+    await replaceGeneratedSection(page.id, blocks);
     return { id: page.id, url: page.url, created: true };
   }
   await api(`pages/${existingId}`, 'PATCH', { properties });
-  for (const b of await children(existingId)) await api(`blocks/${b.id}`, 'DELETE');
-  await api(`blocks/${existingId}/children`, 'PATCH', { children: blocks });
+  await replaceGeneratedSection(existingId, blocks);
   return { id: existingId, url: (await api(`pages/${existingId}`)).url, created: false };
 }
 

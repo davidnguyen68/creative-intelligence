@@ -8,15 +8,15 @@ export { SOURCES };
 export const ACTIONS = {
   shortlist: 'Approve the search words and the shortlist of competitor apps. Phase 2 then reads each studio\'s ads from the public Ad Library.',
   teardown: 'Break down the listed competitor ads with reav on the video home computer: take each MP4 from its Notion row, measure and read it locally, and write the eight teardown fields back to the row. Videos and frames stay on that computer.',
-  patterns: 'Approve the patterns drawn from the teardowns. Phase 4 then drafts ad briefs from them.',
+  patterns: 'Approve the Patterns page, including our winners and competitor patterns. Phase 4 then drafts ad briefs from it.',
   winners: 'Rank our own past videos by their Google and Meta results, take the top ones for this app, and break each down with reav on the video home computer: read it from its public YouTube page, measure and read it locally, and add an Our winners section to the app\'s Patterns page. Read-only on campaigns: no ad account, budget or campaign is touched. Videos and frames stay on that computer.',
   winnersSection: 'Approve the Our winners section of the Patterns page. Briefs then draw on these proven hooks of our own before competitors\'.',
-  briefs_approved: 'Approve the listed ad briefs and their variants. Approval lets the Video Team be handed the briefs; nothing is produced or launched by it.',
+  briefs_approved: 'Approve the listed ad briefs and their variants. Approval hands the briefs to the Video Team to produce from our own footage; nothing is launched by it.',
   briefs_production: 'Hand the listed approved ad briefs to the Video Team to produce, from our own footage only.',
   briefs_final: 'Approve the finished cuts of the listed briefs: every variant in 9:16, 4:5 and 1:1, named exactly as in its brief.',
   briefs_live: 'Record that the listed briefs are live in Meta, each ad named exactly as its variant name. This records the launch; it launches nothing and moves no budget.',
   review: 'Record the Product Lead\'s decision on each listed live ad variant from the weekly review. A decision changes no campaign: the UA Manager makes every change in Meta, and a fresh variant is launched only inside Meta\'s creative test, never as a new ad set.',
-  collect: 'Collect and store competitor ads: read the public ad libraries named in the settings (Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center; logged out, no paid service) for the listed studios and filters, and write one Notion row per ad with its MP4 where the library serves a file.'
+  collect: 'Collect and store competitor ads: read the public ad libraries named in the settings (Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center; logged out, no paid service) for the listed studios and filters, write one Notion row per ad with its MP4 where the library serves a file, and analyse the top eligible collected ads by days running and copies on the video home computer.'
 };
 const dashless = id => String(id ?? '').replace(/-/g, '');
 const sha = value => createHash('sha256').update(value).digest('hex').slice(0, 16);
@@ -42,7 +42,7 @@ export const shortlistDigest = list => sha(JSON.stringify(list.apps.map(a => [a.
 export function collectSettings(list, studios, max, more = {}) {
   const sources = more.sources ?? ['meta'];
   const tiktok = sources.includes('tiktok') ? more.tiktok : null;
-  return [`Max ads per studio: ${max}`, `Shortlist: ${shortlistDigest(list)}`, `Sources: ${sources.map(s => SOURCES[s]).join(', ')}`,
+  return [`Max ads per studio: ${max}`, `Shortlist: ${shortlistDigest(list)}`, `Analysis top: ${more.analysisTop ?? 10}`, `Sources: ${sources.map(s => SOURCES[s]).join(', ')}`,
     ...(tiktok ? [...(tiktok.industry ? [`TikTok industry: ${tiktok.industry}`] : []), `TikTok region: ${tiktok.region}`, `TikTok period: ${tiktok.period}`, `TikTok max: ${tiktok.max}`, `TikTok keep: ${tiktok.keep ?? 'all'}`] : []),
     ...studios.map(s => `Studio: ${s}`)].join('\n');
 }
@@ -53,6 +53,8 @@ export function parseCollect(settings, list) {
   const lines = settings.split('\n').map(s => s.trim()).filter(Boolean);
   const value = key => lines.find(l => l.startsWith(`${key}:`))?.slice(key.length + 1).trim();
   const max = Number(value('Max ads per studio'));
+  const analysisTop = Number(value('Analysis top'));
+  if (!Number.isInteger(analysisTop) || analysisTop < 1 || analysisTop > 20) throw Error('Analysis top must be 1-20');
   if (!Number.isInteger(max) || max < 1 || max > 50) throw Error('Max ads per studio must be 1-50');
   if (value('Shortlist') !== shortlistDigest(list)) throw Error('The shortlist changed after this step was proposed');
   const known = new Set(list.apps.map(a => a.studio));
@@ -70,7 +72,7 @@ export function parseCollect(settings, list) {
     if (!Number.isInteger(tiktok.max) || tiktok.max < 1 || tiktok.max > 50) throw Error('TikTok max must be 1-50');
     if (!['all', 'matched'].includes(tiktok.keep)) throw Error('TikTok keep must be all or matched');
   }
-  return { studios, max, sources, tiktok };
+  return { studios, max, sources, tiktok, analysisTop };
 }
 
 // Stored ads must come from this exact collect step, run against the shortlist that is still the approved one.
@@ -122,6 +124,5 @@ function validateTikTok(ad, list, tiktok) {
   if (!ad.packageName && tiktok.keep === 'matched') throw Error(`Ad ${ad.libraryId} matches no shortlisted app, and the card keeps matches only`);
 }
 
-// Moving a step to Running already needed an attributable approval; an Approved step is accepted when it is attributable
-// the same way (the approver was its last editor, or the integration recorded their words in chat).
-export const isApproved = (step, botId) => ['Running', 'Done'].includes(step.status) || (step.status === 'Approved' && (step.verified || (step.approval_source === 'Approved in chat' && step.last_edited_by === botId)));
+// An approval is attributable only while its sole approver is its last editor.
+export const isApproved = step => step.status === 'Approved' && step.verified;

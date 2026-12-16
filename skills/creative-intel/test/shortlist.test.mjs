@@ -58,7 +58,7 @@ test('deleting an app and retyping a reason on the page are read back', () => {
 test('the collect page reads back to the collect settings, and a page without a body reads as null', () => {
   const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
   const settings = collectSettings(list, ['Oakever Games'], 10);
-  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, sources: ['meta'], tiktok: null });
+  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, analysisTop: 10, sources: ['meta'], tiktok: null });
   const capEdited = asRead(collectBlocks(settings));
   capEdited.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === '10').paragraph.rich_text[0].plain_text = '15';
   assert.equal(parseCollect(settingsFromBlocks(capEdited), list).max, 15);
@@ -107,11 +107,11 @@ test('ci screens reaches its own command and asks for package names', () => {
 });
 
 // The audit text must stay outside the parsed paragraphs of the fingerprint section, or it joins the approved settings.
-test('a chat approval note appended to a collect page, even one quoting a Studio line, leaves the approved settings unchanged', () => {
+test('an untrusted quote appended to a collect page, even one quoting a Studio line, leaves the approved settings unchanged', () => {
   const settings = collectSettings({ apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] }, ['Oakever Games'], 10);
   const page = asRead(collectBlocks(settings));
-  const note = { id: 'n', type: 'quote', quote: { rich_text: [{ plain_text: 'Approved in chat by the named approver (ua_manager) at 2026-12-16T00:00:00Z: "ok\nStudio: Evil Studio"', text: { content: 'x' } }] } };
-  const approved = 'Sources: Meta Ad Library\nMax ads per studio: 10\nStudio: Oakever Games\nShortlist: e8ee0bd7cff3b504';
+  const note = { id: 'n', type: 'quote', quote: { rich_text: [{ plain_text: 'A note says: "ok\nStudio: Evil Studio"', text: { content: 'x' } }] } };
+  const approved = 'Sources: Meta Ad Library\nMax ads per studio: 10\nAnalysis top: 10\nStudio: Oakever Games\nShortlist: e8ee0bd7cff3b504';
   assert.equal(settingsFromBlocks(page), approved);
   assert.equal(settingsFromBlocks([...page, note]), approved);
 });
@@ -122,7 +122,7 @@ test('the collect page reads back its sources and TikTok filters, and an edit on
   const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
   const more = { sources: ['meta', 'tiktok', 'google'], tiktok: { industry: 'Games', region: 'US', period: 180, max: 20, keep: 'all' } };
   const settings = collectSettings(list, ['Oakever Games'], 10, more);
-  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, ...more });
+  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, analysisTop: 10, ...more });
   const page = asRead(collectBlocks(settings));
   const without = page.filter(b => !(b.type === 'bulleted_list_item' && b.bulleted_list_item.rich_text[0].plain_text === 'Google Ads Transparency Center'));
   without.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === 'Region: US').paragraph.rich_text[0].plain_text = 'Region: JP';

@@ -45,7 +45,7 @@ async function machine({ videoHome = true } = {}) {
   const cli = async (...args) => { try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, HOME: home, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr }; } };
   return { fake, dir, workspace, results, file, hooks, cli };
 }
-const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
+const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
 const cards = fake => fake.state.pages.filter(p => p.parent.database_id === 'nsdb');
 const settingsOf = card => card.raw.Settings.rich_text.map(t => t.text.content).join('');
 
@@ -91,7 +91,7 @@ test('a winner is fetched or saved only on the approved step, and only if the st
     const row = m.fake.state.pages.find(p => p.id === step);
     const kept = settingsOf(row).split('\n').filter(l => !l.includes(C)).join('\n');
     row.raw.Settings = { rich_text: [{ text: { content: kept } }] }; row.properties.Settings = { rich_text: [{ plain_text: kept }] };
-    row.properties.Result = { rich_text: [{ plain_text: `confirmed ${snapshot({ action: ACTIONS.winners, settings: kept })}` }] };
+    row.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: ACTIONS.winners, settings: kept })}` }] };
     const dropped = await m.cli('winners-save', 'harudoku', step, C, m.file);
     assert.equal(dropped.ok, false); assert.match(dropped.err, /not one of the winners on the approved step/);
     assert.ok((await m.cli('winners-save', 'harudoku', step, A, m.file)).ok);
@@ -123,13 +123,11 @@ test('the Our winners section goes first on the Patterns page, survives a compet
     assert.ok(made.ok, made.err);
     const page = m.fake.state.hubs.find(h => h.title === 'Patterns: harudoku');
     const text = block => (block[block.type].rich_text ?? []).map(t => t.text.content).join('');
-    const blocks = () => m.fake.state.blocks.get(page.id);
+    const blocks = () => m.fake.state.blocks.get(m.fake.state.blocks.get(page.id).find(b => b.type === 'toggle').id);
     assert.equal(text(blocks()[0]), 'Our winners');
     assert.ok(blocks().some(b => b.type === 'bulleted_list_item' && /^Results: 2 installs per 1,000 impressions \(1\.\d\d times a typical video of that network\), 820 installs, \$518 spend \(google\)$/.test(text(b))));
     assert.ok(text(blocks().find(b => b.type === 'paragraph' && /^Our own videos ranked/.test(text(b)))).includes('2 of 3 approved winners'));
-    const card = cards(m.fake).at(-1);
-    assert.equal(card.raw.Approver.people[0].id, 'u-vl'); assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.winnersSection);
-    assert.match(settingsOf(card), /Winners analysed: 2 of 3/);
+    assert.equal(cards(m.fake).length, 1, 'winners section does not create another approval');
     assert.match(await readFile(join(m.workspace, 'projects', 'harudoku', 'own-winners.md'), 'utf8'), /^# Our winners: harudoku/);
     // Competitor teardowns and patterns arrive later; the patterns run keeps our winners on top.
     const td = { hook: { shown: 'a', on_screen_text: 'b', why_it_stops_the_scroll: 'c' }, visual_style: 'v', components: [{ name: 'hook', start: 0, end: 2, what: 'w' }], absent: ['gameplay'], pace: { shots: 4, average_shot_seconds: 2, duration_seconds: 8 }, text_and_voice: 't', sound: 's', call_to_action: 'cta', why_it_likely_works: 'y' };
@@ -138,6 +136,10 @@ test('the Our winners section goes first on the Patterns page, survives a compet
     const patterns = join(m.dir, 'patterns.json'); await writeFile(patterns, JSON.stringify({ summary: 'Logo-first promos.', patterns: [{ title: 'Logo opens', what: 'Name first.', ads: ['1120217957592147', '1129435459794319'], so_what: 'Test it.' }] }));
     assert.ok((await m.cli('patterns', 'harudoku', patterns)).ok);
     assert.equal(m.fake.state.hubs.filter(h => h.title === 'Patterns: harudoku').length, 1);
+    assert.ok((await m.cli('patterns-propose', 'harudoku')).ok);
+    const card = cards(m.fake).at(-1);
+    assert.equal(card.raw.Approver.people[0].id, 'u-vl'); assert.equal(card.raw.Action.rich_text[0].text.content, ACTIONS.patterns);
+    assert.match(settingsOf(card), /Content digest: [a-f0-9]{16}/);
     const kinds = blocks().filter(b => b.type.startsWith('heading')).map(text);
     assert.equal(kinds[0], 'Our winners'); assert.ok(kinds.indexOf('Competitor patterns') > kinds.indexOf('1. Haru Losing Freeze'));
     assert.ok(kinds.includes('Measured across the teardowns'));

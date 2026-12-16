@@ -34,12 +34,11 @@ The name is the guide's filename without `.mp4`: `game_vid_theme_recipe_intro_ou
 
 ## Hand-offs
 
-Each hand-off is a Next step with Approve and Edit. `bin/ci briefs-propose <app> [--gate approved|production|final|live] [--brief <id>]` posts one step per approver; `bin/ci briefs-advance <app> <gate> <step-id>...` moves the brief after every approver's step is Running (ids in approver order). Follow the creative-intel approval rules for each approver.
+Each hand-off is a Next step with Approve and Edit. `bin/ci briefs-propose <app> [--gate approved|final|live] [--brief <id>]` posts one step per approver; `bin/ci briefs-advance <app> <gate> <step-id>...` moves the brief after every approver's step is Running (ids in approver order). Follow the creative-intel approval rules for each approver.
 
 | Gate | From to | Approvers |
 | --- | --- | --- |
-| approved | Draft to Approved | UA Manager, Product Lead |
-| production | Approved to In production | Video Lead |
+| approved | Draft to In production, including the production hand-off | UA Manager and Product Lead |
 | final | In production to Final cut approved | Product Lead |
 | live | Final cut approved to Live | UA Manager |
 

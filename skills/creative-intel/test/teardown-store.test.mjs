@@ -52,10 +52,14 @@ test('the Patterns page is created once and replaced in place on a rerun', async
     const hub = await api('pages', 'POST', { parent: { type: 'page_id', page_id: 'root' }, properties: { title: { title: [{ text: { content: 'HaruDoku creative research' } }] } } });
     const first = await upsertPatternsPage(hub.id, 'harudoku', [para('first run')]);
     assert.equal(first.created, true);
+    fake.state.blocks.get(first.id).push({ ...para('Team note: check the opening'), id: 'team-note' });
     const second = await upsertPatternsPage(hub.id, 'harudoku', [para('second run'), para('more')]);
     assert.equal(second.created, false); assert.equal(second.id, first.id);
     assert.equal(fake.state.hubs.filter(h => h.title === 'Patterns: harudoku').length, 1);
-    assert.deepEqual(fake.state.blocks.get(first.id).map(b => b.paragraph.rich_text[0].text.content), ['second run', 'more']);
+    const pageBlocks = fake.state.blocks.get(first.id);
+    assert.equal(pageBlocks.find(b => b.id === 'team-note').paragraph.rich_text[0].text.content, 'Team note: check the opening');
+    const generated = pageBlocks.find(b => b.type === 'toggle');
+    assert.deepEqual(fake.state.blocks.get(generated.id).map(b => b.paragraph.rich_text[0].text.content), ['second run', 'more']);
   } finally { await fake.close(); }
 });
 
@@ -66,11 +70,11 @@ test('a Patterns page longer than Notion\'s 100 blocks per request is written in
     const many = n => Array.from({ length: n }, (_, i) => para(`block ${i}`));
     const sizes = () => fake.state.requests.filter(r => r.body?.children).map(r => r.body.children.length);
     const made = await upsertPatternsPage(hub.id, 'harudoku', many(230));
-    assert.deepEqual(sizes(), [100, 100, 30]);
-    assert.deepEqual(fake.state.blocks.get(made.id).map(b => b.paragraph.rich_text[0].text.content), many(230).map(b => b.paragraph.rich_text[0].text.content));
+    assert.deepEqual(sizes(), [1, 100, 100, 30]);
+    assert.deepEqual(fake.state.blocks.get(fake.state.blocks.get(made.id)[0].id).map(b => b.paragraph.rich_text[0].text.content), many(230).map(b => b.paragraph.rich_text[0].text.content));
     fake.state.requests.length = 0;
     await upsertPatternsPage(hub.id, 'harudoku', many(120));
-    assert.deepEqual(sizes(), [100, 20]);
-    assert.equal(fake.state.blocks.get(made.id).length, 120);
+    assert.deepEqual(sizes(), [1, 100, 20]);
+    assert.equal(fake.state.blocks.get(fake.state.blocks.get(made.id)[0].id).length, 120);
   } finally { await fake.close(); }
 });

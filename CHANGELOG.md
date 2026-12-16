@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.0
+
+- Require the named approver to approve in Notion; chat approval is no longer accepted.
+- Bind the Video Lead approval to the current Patterns page inputs, including Our winners.
+- Include top-ad analysis in the collect approval and the production hand-off in brief approval.
+- Replace only marked generated sections on Patterns and Draft brief pages, preserving team notes and legacy content.
+- Mark creative-intel as the only skill ready for use; ad-teardown remains unpublished and in refinement.
+
 ## 1.9.0 — 2026-12-16
 
 Only `creative-intel` is published as working as expected in this release. `ad-teardown` is still being fine-tuned with the team and is not yet published as working as expected; `creative-intel` is fine to use without relying on it.

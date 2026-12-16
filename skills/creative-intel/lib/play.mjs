@@ -1,6 +1,6 @@
 // Phase 1 reader: Google Play search and "Similar games" in a fresh logged-out Chrome.
 import { launch, sleep } from './browser.mjs';
-import { readDetail } from './gplay.mjs';
+import { readDetail, chooseDetailReads } from './gplay.mjs';
 
 const PAUSE = 3000;
 const MAX_DETAIL_PAGES = 80; // keeps a run to a few minutes at the polite pace
@@ -42,8 +42,12 @@ export async function findCandidates({ words, seedCount = 15 }) {
         candidates.set(card.id, known);
       }
     }
-    // The installs and update date sit on each app's own page, so every candidate page is read once.
-    for (const app of [...candidates.values()].slice(0, MAX_DETAIL_PAGES)) {
+    // The installs and update date sit on each app's own page. Pages are read within a budget split between
+    // search hits and Similar-only apps; any candidate left unread is marked so nothing is silently skipped.
+    const chosen = new Set(chooseDetailReads([...candidates.values()], MAX_DETAIL_PAGES).map(a => a.id));
+    for (const app of candidates.values()) {
+      app.examined = chosen.has(app.id);
+      if (!app.examined) continue;
       await navigate(app.url);
       Object.assign(app, readDetail(await page.locator('body').innerText()));
     }

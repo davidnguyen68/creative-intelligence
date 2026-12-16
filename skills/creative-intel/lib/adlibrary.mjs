@@ -1,7 +1,7 @@
 // Phase 2 reader: running video ads from the public Meta Ad Library in a fresh, logged-out Chrome.
 // No Facebook sign-in, no Meta API, no paid service. It stops, without retry, on a login wall or checkpoint.
 import { launch, sleep } from './browser.mjs';
-import { matchApp, parseStarted, daysRunning, parseEuReach, platformName } from './ads.mjs';
+import { matchApp, parseStarted, daysRunning, parseEuReach, platformName, detectWall } from './ads.mjs';
 
 const MAX_SEEN = 300;       // ads read per search, so a run stays slow and small
 const STUDIO_BUDGET_MS = 7 * 60 * 1000;
@@ -40,24 +40,29 @@ function readAds() {
 }
 
 function judge(text, url, hasAds, total, status) {
-  if (/checkpoint|captcha|security check|confirm (?:your identity|you are human)/i.test(url + ' ' + text) && !hasAds) return 'Meta showed a checkpoint or captcha';
-  if ((/\/login(?:\/|\?|$)/i.test(url) || /log in to continue|you must log in/i.test(text)) && !hasAds) return 'Meta showed a login wall';
+  const wall = detectWall(url, text);
+  if (wall) return wall;
   if (!hasAds && total === null && !/No ads match|0 results/i.test(text)) return `Meta showed neither ads nor a result count (HTTP ${status})`;
   return null;
 }
 
+const wallOf = async page => detectWall(page.url(), await page.locator('body').innerText().catch(() => ''));
+
 // Reach is only in the ad details of ads shown in the EU, so the dialog is opened for kept ads alone.
+// A missing dialog means no reach; a wall behind it is returned so the run stops.
 async function euReach(page, libraryId) {
+  let reach = null;
   try {
     const card = page.getByText(`Library ID: ${libraryId}`, { exact: true }).first();
     const details = card.locator('xpath=ancestor::*[.//text()[contains(., "See ad details")]][1]').getByText('See ad details').first();
     await details.click({ timeout: 5000 });
     await sleep(2500);
     const text = await page.locator('[role=dialog]').filter({ hasText: 'Ad details' }).first().innerText({ timeout: 5000 });
+    reach = parseEuReach(text);
     await page.keyboard.press('Escape');
     await sleep(500);
-    return parseEuReach(text);
-  } catch { return null; }
+  } catch { /* no details dialog for this ad */ }
+  return { reach, wall: await wallOf(page) };
 }
 
 // Collects one studio's ads: its exact name first, then each shortlisted app's exact name for apps still unmatched.
@@ -70,7 +75,7 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
     const queries = [studio, ...apps.map(a => a.title)];
     for (const q of queries) {
       if (q !== studio && apps.every(a => matchedIds().has(a.id))) break;
-      if (Date.now() - started > STUDIO_BUDGET_MS) { report.stopped = 'Time budget for this studio used up'; break; }
+      if (Date.now() - started > STUDIO_BUDGET_MS) { report.timeBudgetUsed = true; break; }
       const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1400, height: 1000 } });
       const page = await context.newPage();
       const url = libraryUrl(q);
@@ -93,6 +98,8 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
           const before = byId.size;
           for (const ad of await page.evaluate(readAds)) byId.set(ad.libraryId, ad);
           attempt.seen = byId.size;
+          report.stopped = await wallOf(page);
+          if (report.stopped) break;
           const kept = [...byId.values()].filter(ad => ad.videoUrl && matchApp(ad.storeLinks, apps)).length;
           if (kept >= max || (attempt.total !== null && byId.size >= attempt.total)) break;
           stale = byId.size === before ? stale + 1 : 0;
@@ -115,10 +122,16 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
             storeLink: m.link, videoUrl: ad.videoUrl, posterUrl: ad.posterUrl, foundByQuery: q, euReach: null
           });
         }
-        for (const ad of report.ads.filter(a => a.foundByQuery === q)) ad.euReach = await euReach(page, ad.libraryId);
+        for (const ad of report.ads.filter(a => a.foundByQuery === q)) {
+          if (report.stopped) break;
+          const result = await euReach(page, ad.libraryId);
+          ad.euReach = result.reach;
+          report.stopped = result.wall;
+        }
         attempt.kept = report.ads.filter(a => a.foundByQuery === q).length;
         log(`${studio}: "${q}" seen ${attempt.seen}, kept ${attempt.kept}`);
       } finally { await context.close(); }
+      if (report.stopped) break;
       await sleep(PAUSE);
     }
   } finally { await browser.close(); }

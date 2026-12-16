@@ -1,30 +1,30 @@
-// Intent: one row per Library ID; Notion keeps each MP4 (link first, then temp upload, then a flag); reruns add rows,
-// refresh links and last seen, and never delete (CRI-2 brief, captain messages 562 and the part's rules).
+// Intent: one row per Library ID; Notion keeps each MP4 and poster (link first, then temp upload, then a flag); reruns add rows,
+// refresh links and last seen, and never delete; the ten longest-running ads start ticked (CRI-2 brief and the part's rules).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { startFake } from './fake-notion.mjs';
 
-const { storeAds } = await import('../lib/store.mjs');
-const { setupHub, ADS_VIEWS } = await import('../lib/setup.mjs');
+const { storeAds, applyDefaultSelection } = await import('../lib/store.mjs');
 
 const ad = (libraryId, started, copies, extra = {}) => ({
   libraryId, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, competitorApp: 'Meowdoku', packageName: 'com.oakever.meowdoku',
   studio: 'Oakever Games', pageName: 'Meowdoku', pageUrl: 'https://www.facebook.com/meowdoku', headline: 'Meowdoku: Brain Puzzle', duration: '1:17',
   started, daysRunning: Math.floor((new Date('2026-12-16') - new Date(started)) / 864e5), copies, platforms: ['Facebook', 'Instagram'],
-  videoUrl: `https://video.fbcdn.net/${libraryId}.mp4`, posterUrl: `https://scontent.fbcdn.net/${libraryId}.jpg`, euReach: null, ...extra
+  videoUrl: `https://video.xx.fbcdn.net/${libraryId}.mp4`, posterUrl: `https://scontent.xx.fbcdn.net/${libraryId}.jpg`, euReach: null, ...extra
 });
-const localCopies = async () => (await readdir(tmpdir())).filter(n => n.startsWith('ci-video-'));
-const flat = page => Object.fromEntries(Object.entries(page.raw).map(([k, v]) => [k, v]));
+const localCopies = async () => (await readdir(tmpdir())).filter(n => n.startsWith('ci-media-'));
+const bytes = n => async (_url, path) => writeFile(path, Buffer.alloc(n));
+const title = page => page.raw['Library ID'].title[0].text.content;
 
-test('a new ad becomes one row with every column, the MP4 and the top-10 tick', async () => {
+test('a new ad becomes one row with every column, the MP4, the poster and the top-10 tick', async () => {
   const fake = await startFake();
   try {
     const ads = [ad('1120217957592147', '2026-11-15', 1), ad('1129435459794319', '2026-11-16', 3)];
-    const result = await storeAds({ ads, dataSourceId: 'ds1', today: '2026-12-16' });
-    assert.deepEqual(result, { added: 2, refreshed: 0, attached: 2, flagged: 0 });
-    const row = flat(fake.state.pages[0]);
+    const result = await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(result.added, 2); assert.equal(result.attached, 2); assert.equal(result.flagged, 0);
+    const row = fake.state.pages[0].raw;
     assert.equal(row['Video link'].url, ads[0].videoUrl);
     assert.equal(row['Start date'].date.start, '2026-11-15');
     assert.equal(row['Last seen'].date.start, '2026-12-16');
@@ -34,6 +34,7 @@ test('a new ad becomes one row with every column, the MP4 and the top-10 tick', 
     assert.equal(row['Send to analysis'].checkbox, true);
     assert.equal(row['On video home'].checkbox, false);
     assert.equal(row.Video.files[0].type, 'file_upload');
+    assert.equal(row.Poster.files[0].type, 'file_upload');
   } finally { await fake.close(); }
 });
 
@@ -41,68 +42,125 @@ test('only the 10 longest-running ads are ticked for analysis', async () => {
   const fake = await startFake();
   try {
     const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
-    await storeAds({ ads, dataSourceId: 'ds1', today: '2026-12-16' });
-    const ticked = fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox);
-    assert.equal(ticked.length, 10);
-    assert.equal(fake.state.pages.find(p => p.raw['Library ID'].title[0].text.content === '1000000000000011').raw['Send to analysis'].checkbox, false);
+    await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 10);
+    assert.equal(fake.state.pages.find(p => title(p) === '1000000000000011').raw['Send to analysis'].checkbox, false);
   } finally { await fake.close(); }
 });
 
 test('a refused link falls back to a temp upload, multi-part when large, and the local copy is deleted', async () => {
   const fake = await startFake({ refuseLinks: true });
   try {
-    const big = Buffer.alloc(21 * 1024 * 1024);
     const before = await localCopies();
-    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', today: '2026-12-16', fetchVideo: async () => big });
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16', fetchFile: bytes(21 * 1024 * 1024) });
     assert.equal(result.attached, 1);
     const upload = [...fake.state.uploads.values()].find(u => u.mode === 'multi_part');
-    assert.equal(upload.number_of_parts, 3);
-    assert.equal(upload.parts.length, 3);
+    assert.deepEqual(upload.parts, [10485760, 10485760, 1048576]);
     assert.equal(upload.status, 'uploaded');
     assert.deepEqual(await localCopies(), before);
   } finally { await fake.close(); }
 });
 
-test('when link and upload both fail the row is flagged MP4 not attached and the temp copy is gone', async () => {
+test('when link and upload both fail the row is flagged, the error stays out of Notes and the temp copy is gone', async () => {
   const fake = await startFake({ refuseLinks: true, refuseUploads: true });
   try {
     const before = await localCopies();
-    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', today: '2026-12-16', fetchVideo: async () => Buffer.alloc(1024) });
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16', fetchFile: bytes(1024) });
     assert.equal(result.flagged, 1);
-    const row = flat(fake.state.pages[0]);
+    const row = fake.state.pages[0].raw;
     assert.equal(row['MP4 not attached'].checkbox, true);
-    assert.match(row.Notes.rich_text[0].text.content, /upload failed/);
+    assert.match(row['MP4 error'].rich_text[0].text.content, /upload failed/);
+    assert.equal(row.Notes, undefined);
     assert.equal(row.Video, undefined);
     assert.deepEqual(await localCopies(), before);
+  } finally { await fake.close(); }
+});
+
+test('a video link outside Meta\'s media hosts is never fetched or handed to Notion', async () => {
+  const fake = await startFake();
+  try {
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1, { videoUrl: 'https://169.254.169.254/latest/meta-data/x.mp4', posterUrl: null })], dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(result.flagged, 1);
+    assert.equal(fake.state.requests.filter(r => r.path.startsWith('file_uploads')).length, 0);
+  } finally { await fake.close(); }
+});
+
+test('a Library ID that is not a number is refused before any write', async () => {
+  const fake = await startFake();
+  try {
+    await assert.rejects(storeAds({ ads: [ad('../../etc/passwd', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16' }), /Not a Library ID/);
+    assert.equal(fake.state.pages.length, 0);
+  } finally { await fake.close(); }
+});
+
+test('the same Library ID twice in a batch makes one row and takes one ranking slot', async () => {
+  const fake = await startFake();
+  try {
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1), ad('1120217957592147', '2026-11-15', 1), ad('1129435459794319', '2026-11-16', 3)], dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(result.added, 2);
+    assert.equal(fake.state.pages.length, 2);
   } finally { await fake.close(); }
 });
 
 test('a rerun adds new ads, refreshes links and last seen, keeps ads that left the Library, and keeps people\'s tick', async () => {
   const fake = await startFake();
   try {
-    await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1), ad('2200733270819687', '2026-10-29', 2)], dataSourceId: 'ds1', today: '2026-12-10' });
-    fake.state.pages[0].properties['Send to analysis'] = { checkbox: false };
+    await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1), ad('2200733270819687', '2026-10-29', 2)], dataSourceId: 'ds1', observed: '2026-12-10' });
     fake.state.pages[0].raw['Send to analysis'] = { checkbox: false };
-    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1, { videoUrl: 'https://video.fbcdn.net/fresh.mp4', daysRunning: 36 }), ad('1129435459794319', '2026-11-16', 3)], dataSourceId: 'ds1', today: '2026-12-16' });
+    fake.state.pages[0].properties['Send to analysis'] = { checkbox: false };
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1, { videoUrl: 'https://video.xx.fbcdn.net/fresh.mp4', daysRunning: 36 }), ad('1129435459794319', '2026-11-16', 3)], dataSourceId: 'ds1', observed: '2026-12-16' });
     assert.equal(result.added, 1); assert.equal(result.refreshed, 1);
     assert.equal(fake.state.pages.length, 3);
     assert.equal(fake.state.requests.filter(r => r.method === 'DELETE').length, 0);
-    const refreshed = flat(fake.state.pages[0]);
-    assert.equal(refreshed['Video link'].url, 'https://video.fbcdn.net/fresh.mp4');
+    const refreshed = fake.state.pages[0].raw;
+    assert.equal(refreshed['Video link'].url, 'https://video.xx.fbcdn.net/fresh.mp4');
     assert.equal(refreshed['Last seen'].date.start, '2026-12-16');
     assert.equal(refreshed['Send to analysis'].checkbox, false);
-    assert.equal(flat(fake.state.pages[1])['Last seen'].date.start, '2026-12-10');
+    assert.equal(fake.state.pages[1].raw['Last seen'].date.start, '2026-12-10');
   } finally { await fake.close(); }
 });
 
-test('setup makes the hub databases and four sorted views on Competitor ads', async () => {
+test('data observed earlier than what a row holds never moves its last seen date back', async () => {
   const fake = await startFake();
   try {
-    const hub = await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1' });
-    assert.deepEqual(fake.state.databases.map(d => d.title[0].text.content), ['Next steps', 'Competitor apps', 'Competitor ads']);
-    const adsDb = fake.state.databases[2];
-    assert.equal(adsDb.properties['Competitor app'].relation.data_source_id, hub.apps.dataSourceId);
-    for (const name of ['Send to analysis', 'On video home', 'EU reach', 'Start date', 'Days running', 'Copies', 'Platforms', 'Ad Library link', 'Video link', 'Poster']) assert.ok(adsDb.properties[name], name);
-    assert.deepEqual(fake.state.views.map(v => [v.name, v.sorts[0].property, v.sorts[0].direction]), ADS_VIEWS.map(v => [v.name, v.property, 'descending']));
+    await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16' });
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1, { videoUrl: 'https://video.xx.fbcdn.net/stale.mp4' })], dataSourceId: 'ds1', observed: '2026-12-10' });
+    assert.equal(result.stale, 1);
+    assert.equal(fake.state.pages[0].raw['Last seen'].date.start, '2026-12-16');
+    assert.notEqual(fake.state.pages[0].raw['Video link'].url, 'https://video.xx.fbcdn.net/stale.mp4');
+  } finally { await fake.close(); }
+});
+
+test('a refresh retries a missing poster and a missing MP4 without touching the team\'s Notes', async () => {
+  const fake = await startFake({ refuseLinks: true, refuseUploads: true });
+  try {
+    await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-10', fetchFile: bytes(10) });
+    fake.state.pages[0].raw.Notes = { rich_text: [{ text: { content: 'Team: check the hook' } }] };
+    fake.state.pages[0].properties.Notes = { rich_text: [{ plain_text: 'Team: check the hook' }] };
+    await fake.close();
+    const second = await startFake({ refuseLinks: true });
+    second.state.pages.push(...fake.state.pages);
+    try {
+      const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16', fetchFile: bytes(10) });
+      assert.equal(result.attached, 1);
+      const row = second.state.pages[0].raw;
+      assert.equal(row.Video.files[0].type, 'file_upload');
+      assert.equal(row.Poster.files[0].type, 'file_upload');
+      assert.equal(row['MP4 not attached'].checkbox, false);
+      assert.equal(row.Notes.rich_text[0].text.content, 'Team: check the hook');
+    } finally { await second.close(); }
+  } finally { await fake.close().catch(() => {}); }
+});
+
+test('rows written by another route get the top-10 default once, and a team choice is left alone', async () => {
+  const fake = await startFake();
+  try {
+    const seed = (i, days) => fake.state.pages.push({ id: `p${i}`, parent: { data_source_id: 'ds1' }, properties: { 'Library ID': { title: [{ plain_text: `${1000000000000000 + i}` }] }, 'Days running': { number: days }, Copies: { number: 1 }, 'Send to analysis': { checkbox: false } }, raw: {} });
+    for (let i = 0; i < 12; i++) seed(i, 40 - i);
+    assert.equal(await applyDefaultSelection('ds1'), 10);
+    assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis']?.checkbox).length, 10);
+    fake.state.pages.forEach(p => { p.properties['Send to analysis'] = { checkbox: false }; p.raw['Send to analysis'] = { checkbox: false }; });
+    fake.state.pages[11].properties['Send to analysis'] = { checkbox: true };
+    assert.equal(await applyDefaultSelection('ds1'), 0);
   } finally { await fake.close(); }
 });

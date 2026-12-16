@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readDetail, qualifies, parseInstalls, checkPicks } from '../lib/gplay.mjs';
+import { readDetail, qualifies, parseInstalls, checkPicks, chooseDetailReads } from '../lib/gplay.mjs';
 
 const page = readFileSync(new URL('./fixtures/meowdoku-play.txt', import.meta.url), 'utf8');
 
@@ -33,4 +33,13 @@ test('a shortlist needs 10-15 qualifying apps with a reason', () => {
   assert.throws(() => checkPicks([...picks.slice(0, 11), { id: 'com.x.a11', why: ' ' }], cands, now), /why/);
   cands[3].installs = '100K+';
   assert.throws(() => checkPicks(picks, cands, now), /1M installs/);
+});
+
+test('detail reads are shared between search hits and Similar-only apps, so neither starves the other', () => {
+  const hits = Array.from({ length: 10 }, (_, i) => ({ id: `hit${i}`, foundBy: ['cat sudoku'], similarTo: [] }));
+  const similar = Array.from({ length: 10 }, (_, i) => ({ id: `sim${i}`, foundBy: [], similarTo: ['hit0'] }));
+  const chosen = chooseDetailReads([...hits, ...similar], 8).map(a => a.id);
+  assert.equal(chosen.length, 8);
+  assert.equal(chosen.filter(id => id.startsWith('sim')).length, 4);
+  assert.equal(chooseDetailReads([...hits.slice(0, 2), ...similar], 8).filter(a => a.id.startsWith('sim')).length, 6);
 });

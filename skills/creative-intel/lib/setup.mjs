@@ -19,7 +19,7 @@ export const adsSchema = appsDataSourceId => ({
   Platforms: { multi_select: { options: ['Facebook', 'Instagram', 'Threads', 'Audience Network', 'Messenger', 'WhatsApp', 'Other'].map(name => ({ name })) } },
   'EU reach': { number: {} }, Page: { rich_text: {} }, Headline: { rich_text: {} }, Length: { rich_text: {} },
   Status: select(['Active', 'Not seen']), 'On video home': { checkbox: {} }, 'Send to analysis': { checkbox: {} },
-  'MP4 not attached': { checkbox: {} }, Notes: { rich_text: {} }
+  'MP4 not attached': { checkbox: {} }, 'MP4 error': { rich_text: {} }, Notes: { rich_text: {} }
 });
 
 export const ADS_VIEWS = [
@@ -29,34 +29,56 @@ export const ADS_VIEWS = [
   { name: 'By EU reach', property: 'EU reach' }
 ];
 
-async function makeDatabase(parent, title, properties) {
-  const db = await api('databases', 'POST', { parent: { type: 'page_id', page_id: parent }, title: text(title), initial_data_source: { properties } });
+async function children(blockId) {
+  const all = []; let cursor;
+  do {
+    const page = await api(`blocks/${blockId}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`);
+    all.push(...page.results);
+    cursor = page.has_more ? page.next_cursor : null;
+  } while (cursor);
+  return all;
+}
+
+// A database that already sits under the hub is reused, so a rerun after a failure, or from another machine,
+// resumes instead of creating a second copy.
+async function ensureDatabase(hubId, title, properties, kids) {
+  const found = kids.find(k => k.type === 'child_database' && k.child_database?.title === title);
+  if (found) {
+    const db = await api(`databases/${found.id}`);
+    return { id: db.id, dataSourceId: db.data_sources?.[0]?.id, url: db.url };
+  }
+  const db = await api('databases', 'POST', { parent: { type: 'page_id', page_id: hubId }, title: text(title), initial_data_source: { properties } });
   const dataSourceId = db.data_sources?.[0]?.id;
   if (!dataSourceId) throw Error(`Notion returned no data source for ${title}`);
   return { id: db.id, dataSourceId, url: db.url };
 }
 
-// Every view is a table of the whole database; only the sort differs, newest or largest first.
-async function makeAdsViews(ads) {
-  const { results } = await api(`views?database_id=${ads.id}`);
-  const first = results?.[0];
-  const viewId = first && (first.id ?? first);
-  for (const [index, view] of ADS_VIEWS.entries()) {
+// Every view is a table of the whole database; only the sort differs, largest or newest first.
+async function ensureAdsViews(ads) {
+  const listed = (await api(`views?database_id=${ads.id}`)).results ?? [];
+  const views = [];
+  for (const v of listed) views.push(v.name ? v : await api(`views/${v.id}`));
+  const names = new Set(views.map(v => v.name));
+  let spare = views.find(v => !ADS_VIEWS.some(a => a.name === v.name));
+  for (const view of ADS_VIEWS) {
+    if (names.has(view.name)) continue;
     const sorts = [{ property: view.property, direction: 'descending' }];
-    if (index === 0 && viewId) await api(`views/${viewId}`, 'PATCH', { name: view.name, sorts });
+    if (spare) { await api(`views/${spare.id}`, 'PATCH', { name: view.name, sorts }); spare = null; }
     else await api('views', 'POST', { database_id: ads.id, data_source_id: ads.dataSourceId, name: view.name, type: 'table', sorts });
   }
 }
 
 export async function setupHub({ app, title, parentPageId }) {
-  const hub = await api('pages', 'POST', {
+  let hub = (await children(parentPageId)).find(k => k.type === 'child_page' && k.child_page?.title === title);
+  if (!hub) hub = await api('pages', 'POST', {
     parent: { type: 'page_id', page_id: parentPageId },
     properties: { title: { title: text(title) } },
     children: [{ object: 'block', type: 'paragraph', paragraph: { rich_text: text(`Competitor creative research for ${app}. Approve or edit each Next step card; the agent continues from there. Ads are listed by Library ID; sort them with the views on Competitor ads.`) } }]
   });
-  const nextSteps = await makeDatabase(hub.id, 'Next steps', NEXT_STEPS);
-  const apps = await makeDatabase(hub.id, 'Competitor apps', APPS);
-  const ads = await makeDatabase(hub.id, 'Competitor ads', adsSchema(apps.dataSourceId));
-  await makeAdsViews(ads);
-  return { hub_page_id: hub.id, hub_url: hub.url, next_steps: nextSteps, apps, ads };
+  const kids = await children(hub.id);
+  const nextSteps = await ensureDatabase(hub.id, 'Next steps', NEXT_STEPS, kids);
+  const apps = await ensureDatabase(hub.id, 'Competitor apps', APPS, kids);
+  const ads = await ensureDatabase(hub.id, 'Competitor ads', adsSchema(apps.dataSourceId), kids);
+  await ensureAdsViews(ads);
+  return { hub_page_id: hub.id, hub_url: hub.url ?? (await api(`pages/${hub.id}`)).url, next_steps: nextSteps, apps, ads };
 }

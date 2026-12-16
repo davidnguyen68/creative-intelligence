@@ -35,17 +35,37 @@ export function parseEuReach(detailText) {
   return Math.round(n * ({ k: 1e3, m: 1e6 }[m[2]?.toLowerCase()] ?? 1));
 }
 
-// An ad's store link is a Play package id, or an App Store id on iOS ads.
+// An ad's store link is a Play details page with the package id, or an App Store page with the numeric id.
+// Hosts and paths are parsed, so an unrelated site carrying the same id in its query never matches.
+export function storeTarget(link) {
+  let u;
+  try { u = new URL(link); } catch { return null; }
+  if (u.protocol !== 'https:') return null;
+  if (u.hostname === 'play.google.com' && u.pathname === '/store/apps/details') return { store: 'play', id: u.searchParams.get('id') };
+  if (u.hostname === 'apps.apple.com' || u.hostname === 'itunes.apple.com') { const m = u.pathname.match(/\/id(\d+)(?:\/|$)/); if (m) return { store: 'apple', id: m[1] }; }
+  return null;
+}
+
 export function matchApp(storeLinks, apps) {
   for (const link of storeLinks) {
+    const target = storeTarget(link);
+    if (!target) continue;
     for (const app of apps) {
-      if (new RegExp(`[?&]id=${escapeRe(app.id)}(?:&|$)`).test(link)) return { app, link };
-      if (app.appleId && new RegExp(`/id${app.appleId}(?:\\b|$)`).test(link)) return { app, link };
+      if (target.store === 'play' && target.id === app.id) return { app, link };
+      if (target.store === 'apple' && app.appleId && target.id === String(app.appleId)) return { app, link };
     }
   }
   return null;
 }
-const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Meta may show a wall at any point of a run, with ads still visible behind it. Called with the page address
+// and text after every scroll and detail read. Ordinary page text such as the "Log in" button does not match.
+export function detectWall(url, text) {
+  if (/checkpoint|captcha/i.test(url) || /\/login(?:\/|\?|$)/i.test(url)) return 'Meta showed a login wall or checkpoint';
+  if (/security check|confirm (?:your identity|you are human)|checkpoint|captcha/i.test(text)) return 'Meta showed a checkpoint or captcha';
+  if (/log in to continue|you must log in/i.test(text)) return 'Meta showed a login wall';
+  return null;
+}
 
 // Longest-running first, then the most copies: a creative that survives and is duplicated is a working one.
 export function rankAds(ads) {

@@ -40,7 +40,18 @@ export async function attachFromUrl(url, filename, contentType) {
   return waitUploaded(upload.id);
 }
 
-// Uploads a local file; multi-part past 20 MiB. The caller deletes the file.
+async function readExact(handle, length, position) {
+  const buffer = Buffer.alloc(length);
+  for (let done = 0; done < length;) {
+    const { bytesRead } = await handle.read(buffer, done, length - done, position + done);
+    if (bytesRead === 0) throw Error('The file ended before all its bytes were read');
+    done += bytesRead;
+  }
+  return buffer;
+}
+
+// Uploads a local file: one part up to 20 MiB, multi-part beyond. The caller deletes the file.
+// Notion's own byte count is compared with the file's, so a truncated upload is never reported as attached.
 export async function uploadFile(path, filename, contentType) {
   const { size } = await stat(path);
   const multi = size > SINGLE_PART_MAX;
@@ -49,8 +60,8 @@ export async function uploadFile(path, filename, contentType) {
   const handle = await open(path);
   try {
     for (let part = 1; part <= parts; part++) {
-      const buffer = Buffer.alloc(Math.min(PART_SIZE, size - (part - 1) * PART_SIZE));
-      await handle.read(buffer, 0, buffer.length, (part - 1) * PART_SIZE);
+      const offset = multi ? (part - 1) * PART_SIZE : 0;
+      const buffer = await readExact(handle, multi ? Math.min(PART_SIZE, size - offset) : size, offset);
       const form = new FormData();
       form.append('file', new Blob([buffer], { type: contentType }), filename);
       if (multi) form.append('part_number', String(part));
@@ -58,6 +69,9 @@ export async function uploadFile(path, filename, contentType) {
     }
   } finally { await handle.close(); }
   if (multi) await api(`file_uploads/${upload.id}/complete`, 'POST', {});
+  const done = await api(`file_uploads/${upload.id}`);
+  if (done.status !== 'uploaded') throw Error(`File upload ended as ${done.status}`);
+  if (done.content_length !== undefined && done.content_length !== size) throw Error(`Notion holds ${done.content_length} of ${size} bytes`);
   return upload.id;
 }
 

@@ -46,3 +46,15 @@ export function checkPicks(picks, candidates, now = new Date()) {
     return { id: app.id, title: app.title, studio: app.studio, url: app.url, installs: app.installs, updated: app.updated, why: why.trim() };
   });
 }
+
+// Detail pages are read for both sources: half the budget for apps the search words found, half for apps only
+// the Similar games lists revealed, each pool ordered by how many seeds or words agree. Unused budget in one
+// pool goes to the other. Returns the apps to read; the rest are reported as not examined.
+export function chooseDetailReads(candidates, budget) {
+  const found = candidates.filter(c => c.foundBy.length).sort((a, b) => b.foundBy.length - a.foundBy.length);
+  const similar = candidates.filter(c => !c.foundBy.length).sort((a, b) => b.similarTo.length - a.similarTo.length);
+  const half = Math.floor(budget / 2);
+  const takeFound = Math.min(found.length, Math.max(half, budget - similar.length));
+  const takeSimilar = Math.min(similar.length, budget - takeFound);
+  return [...found.slice(0, takeFound), ...similar.slice(0, takeSimilar)];
+}

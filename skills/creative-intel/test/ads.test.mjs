@@ -2,7 +2,7 @@
 // and reads platforms and start dates the way the Library shows them (CRI-2 brief).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchApp, rankAds, topForAnalysis, parseStarted, daysRunning, platformName, parseEuReach } from '../lib/ads.mjs';
+import { matchApp, rankAds, topForAnalysis, parseStarted, daysRunning, platformName, parseEuReach, detectWall } from '../lib/ads.mjs';
 
 const apps = [{ id: 'com.oakever.meowdoku', title: 'Meowdoku', appleId: '6738000001' }];
 
@@ -10,7 +10,19 @@ test('a Play store link with the package matches, a longer package does not', ()
   assert.equal(matchApp(['https://play.google.com/store/apps/details?id=com.oakever.meowdoku&referrer=x'], apps)?.app.id, 'com.oakever.meowdoku');
   assert.equal(matchApp(['https://play.google.com/store/apps/details?id=com.oakever.meowdoku2'], apps), null);
   assert.equal(matchApp(['https://apps.apple.com/us/app/meowdoku/id6738000001'], apps)?.app.id, 'com.oakever.meowdoku');
-  assert.equal(matchApp(['https://example.com/?id=com.oakever.meowdoku.fake'], apps), null);
+  assert.equal(matchApp(['https://example.com/?id=com.oakever.meowdoku'], apps), null);
+  assert.equal(matchApp(['https://play.google.com.evil.example/store/apps/details?id=com.oakever.meowdoku'], apps), null);
+  assert.equal(matchApp(['https://play.google.com/store/search?id=com.oakever.meowdoku'], apps), null);
+  assert.equal(matchApp(['https://apps.apple.com/us/app/other/id6738000001'], [{ id: 'com.oakever.meowdoku' }]), null);
+});
+
+test('a wall is detected at any point, and the ordinary Log in button is not one', () => {
+  const ordinary = 'Meta Ad Library\nLog in\nAd Library report\nLibrary ID: 1120217957592147\nStarted running on 15 Nov 2026';
+  assert.equal(detectWall('https://www.facebook.com/ads/library/?q=x', ordinary), null);
+  assert.match(detectWall('https://www.facebook.com/ads/library/?q=x', `${ordinary}\nLog in to continue`), /login wall/);
+  assert.match(detectWall('https://www.facebook.com/login/?next=x', ordinary), /login/);
+  assert.match(detectWall('https://www.facebook.com/checkpoint/1501092823525282/', ordinary), /checkpoint/);
+  assert.match(detectWall('https://www.facebook.com/ads/library/', `${ordinary}\nConfirm you are human`), /checkpoint or captcha/);
 });
 
 test('start date and days running come from the Library text', () => {

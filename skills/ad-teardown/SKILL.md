@@ -32,6 +32,10 @@ Pace (shot count, average shot length) is never typed: `bin/ci` reads it from re
 
 Only ads on the approved step are fetched or saved. A fixed, approved list is the whole of the permission; anything else needs a new approval.
 
+## Our own winners
+
+For the studio's own past winners (a `creative-intel` step, see its `references/winners.md`), the same eight fields apply. `bin/ci winners-fetch <app> <step-id> <youtube-id>` hands the video's public YouTube page to reav, and `bin/ci winners-save <app> <step-id> <youtube-id> <file.json>` checks the fields against reav's measurements and writes `projects/<app>/own-winners/<youtube-id>.md`. Both run only for a winner on the approved step. Results come from the approved results file; take no result from the video or the page.
+
 ## Alone, on any video
 
 For a link or file from anyone, our own cuts included: run reav's own steps (fetch, measure, reading) into a new private folder outside any repository, write the same JSON, then `bin/ci teardown-render <file.json> --evidence <folder> --title <name> [--out file.md]`. It needs no Notion and no settings, checks the fields against reav's measurements and prints the markdown teardown. Only public YouTube links may be listened to remotely, and only when the person opts in; keep everything else local.

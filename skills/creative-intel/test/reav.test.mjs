@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evidenceDir, fetchAndMeasure, findReav, mediaRoot } from '../lib/reav.mjs';
+import { YOUTUBE_HOSTS } from '../lib/media.mjs';
 
 const URL_OK = 'https://prod-files-secure.s3.us-west-2.amazonaws.com/abc/1120217957592147.mp4?X-Amz-Signature=deadbeef';
 async function machine() {
@@ -60,4 +61,16 @@ test('local copies may not live inside the working copy, and reav must be instal
   assert.equal(mediaRoot(m.settings), m.settings.media_dir);
   assert.equal(await findReav(m.settings.workspace, m.roots), m.scripts);
   await assert.rejects(findReav(m.settings.workspace, [await mkdtemp(join(tmpdir(), 'ci-nothing-'))]), /reav is not installed/);
+});
+
+test('our own video is read from its public YouTube page only, and the same link is refused for a Notion file', async () => {
+  const m = await machine(); const rec = recorder();
+  const watch = 'https://www.youtube.com/watch?v=AAAAAAAAAA1';
+  const done = await fetchAndMeasure({ ...m, app: 'harudoku', libraryId: 'own-AAAAAAAAAA1', url: watch, hosts: YOUTUBE_HOSTS, run: rec.run });
+  assert.equal(done.dir, join(m.settings.media_dir, 'harudoku', 'own-AAAAAAAAAA1'));
+  assert.deepEqual(rec.calls[0].slice(1), ['run', join(m.scripts, 'fetch.py'), done.dir, '--', watch]);
+  await assert.rejects(fetchAndMeasure({ ...m, app: 'harudoku', libraryId: 'x', url: watch, run: recorder().run }), /refused/);
+  for (const url of ['https://youtu.be/AAAAAAAAAA1', 'https://www.youtube.com.evil.example/watch?v=AAAAAAAAAA1', 'http://www.youtube.com/watch?v=AAAAAAAAAA1']) {
+    await assert.rejects(fetchAndMeasure({ ...m, app: 'harudoku', libraryId: 'y', url, hosts: YOUTUBE_HOSTS, run: recorder().run }), /refused/);
+  }
 });

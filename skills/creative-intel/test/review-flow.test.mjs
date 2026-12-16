@@ -25,7 +25,12 @@ async function machine({ status = 'Live' } = {}) {
   const workspace = join(dir, 'work'); const project = join(workspace, 'projects', 'harudoku');
   await mkdir(join(project, 'briefs'), { recursive: true });
   await writeFile(join(project, 'notion.json'), JSON.stringify({ hub_page_id: 'hub1', ads: { id: 'adsdb', dataSourceId: 'ds1' }, briefs: { id: 'bdb', dataSourceId: 'bds' } }));
-  await writeFile(join(project, 'patterns.json'), JSON.stringify({ app: 'harudoku', page: 'https://notion.test/patterns', pageId: 'pp', patterns: [] }));
+  // The Patterns page is rebuilt from the saved teardowns and patterns, with real reav numbers for a public 15 s promo (8 shots).
+  const teardown = { pace: { shots: 8, average_shot_seconds: 1.881, duration_seconds: 15, aspect: '16:9' }, components: [{ name: 'hook', start: 0, end: 2.3 }, { name: 'gameplay', start: 2.3, end: 10.6 }, { name: 'win', start: 11, end: 13 }, { name: 'end_card', start: 13, end: 15 }] };
+  const ids = ['1120217957592147', '1129435459794319', '1129435459794320'];
+  await mkdir(join(project, 'teardowns'), { recursive: true });
+  for (const id of ids) await writeFile(join(project, 'teardowns', `${id}.json`), JSON.stringify({ libraryId: id, studio: 'Easybrain', teardown }));
+  await writeFile(join(project, 'patterns.json'), JSON.stringify({ app: 'harudoku', page: 'https://notion.test/patterns', pageId: 'pp', summary: 'Three Easybrain promos.', patterns: [{ title: 'Logo reveal opens', what: 'The logo fills the first second.', ads: ids.slice(0, 2), so_what: 'Spend the first second on the logo.' }] }));
   await writeFile(join(project, 'briefs', 'cat-solves-the-grid.json'), JSON.stringify(brief(status)));
   await writeFile(join(project, 'patterns.md'), '# Patterns: harudoku\n');
   const config = join(dir, 'settings.json');
@@ -40,7 +45,9 @@ const rows = fake => fake.state.pages.filter(p => p.parent.data_source_id && p.p
 const row = (fake, name) => rows(fake).find(p => plainOf(p.raw.Name.title) === name).raw;
 const steps = fake => fake.state.pages.filter(p => p.parent.database_id === 'nsdb' && plainOf(p.raw.Action?.rich_text) === ACTIONS.review);
 const approve = (fake, step) => { const r = fake.state.pages.find(p => p.id === step); const get = key => plainOf(r.properties[key].rich_text); r.raw.Status = r.properties.Status = { select: { name: 'Running' } }; r.properties.Result = { rich_text: [{ plain_text: `confirmed ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
-const wonText = fake => (fake.state.blocks.get('pp') ?? []).map(b => plainOf((b.heading_3 ?? b.bulleted_list_item).rich_text));
+const pageText = fake => (fake.state.blocks.get('pp') ?? []).map(b => plainOf(b[b.type]?.rich_text));
+// The wins are the end of the rebuilt page: the won heading and the lines after it.
+const wonText = fake => { const all = pageText(fake); return all.slice(all.findIndex(t => t.startsWith('What won in review'))); };
 
 test('only variants of a Live brief are scored, and an unknown ad name is refused', async () => {
   const draft = await machine({ status: 'Approved' });
@@ -70,8 +77,10 @@ test('scoring writes an Our variants row per variant related to its brief, a sco
     const card = JSON.parse(await readFile(join(m.project, 'results', '2026-12-14.json'), 'utf8'));
     assert.deepEqual(card.proposals.map(p => [p.variant_name, p.action]), [[NAMES[3], 'switch-off']]);
     assert.match(await readFile(join(m.project, 'results', '2026-12-14.md'), 'utf8'), /\| Variant \| Verdict \| Installs \| Hook rate \| CTR \| Cost per install \| Ad revenue ROAS \| D1 \|/);
+    assert.equal(wonText(m.fake).length, 3);
     assert.deepEqual(wonText(m.fake).map(t => t.slice(0, 120)), ['What won in review: week of 2026-12-14', `${NAMES[0]} (Winner): brief "Cat solves the grid", pattern "Logo reveal opens", the control cut. Ad revenue ROAS 28% against 2`.slice(0, 120), `${NAMES[1]} (Winner): brief "Cat solves the grid", pattern "Logo reveal opens", changed hook to The grid is almost full and one cell blinks.`.slice(0, 120)]);
     assert.match(wonText(m.fake)[2], /changed hook to The grid is almost full and one cell blinks\./);
+    assert.ok(pageText(m.fake).some(t => t.includes('Logo reveal opens'))); // the rebuilt page keeps its patterns above the wins
     assert.match(await readFile(join(m.project, 'patterns.md'), 'utf8'), /### What won in review: week of 2026-12-14/);
     assert.ok((await m.score(week1)).ok);
     assert.equal(rows(m.fake).length, 4); assert.equal(wonText(m.fake).length, 3);
@@ -163,5 +172,19 @@ test('a demo run on Haru\'s live ad names writes only a demo scorecard: no Notio
     assert.equal(m.fake.state.databases.length, 0); assert.equal(m.fake.state.pages.length, 0); assert.equal((m.fake.state.blocks.get('pp') ?? []).length, 0);
     assert.ok((await m.score({ ...demo, week_start: '2026-12-21', week_end: '2026-12-27' }, '--demo')).ok);
     assert.equal((await m.cli('review-propose', 'harudoku')).ok, false); // a demo week is never proposed
+  } finally { await m.fake.close(); }
+});
+
+test('rebuilding the Patterns page with ci patterns keeps the weeks of wins', async () => {
+  const m = await machine();
+  try {
+    assert.ok((await m.score(week1)).ok);
+    const ids = ['1120217957592147', '1129435459794319', '1129435459794320'];
+    const file = join(m.dir, 'patterns-input.json');
+    await writeFile(file, JSON.stringify({ summary: 'Three Easybrain promos.', patterns: [{ title: 'Logo reveal opens', what: 'The logo fills the first second.', ads: ids.slice(0, 2), so_what: 'Spend the first second on the logo.' }, { title: 'Grid fills on the beat', what: 'Cells fill with the music.', ads: ids.slice(1), so_what: 'Cut on the beat.' }] }));
+    const out = await m.cli('patterns', 'harudoku', file); assert.ok(out.ok, out.err);
+    assert.ok(pageText(m.fake).some(t => t.includes('Grid fills on the beat')));
+    assert.deepEqual(wonText(m.fake).filter(t => t.startsWith('What won')), ['What won in review: week of 2026-12-14']);
+    assert.match(await readFile(join(m.project, 'patterns.md'), 'utf8'), /### What won in review: week of 2026-12-14/);
   } finally { await m.fake.close(); }
 });

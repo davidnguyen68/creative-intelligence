@@ -30,8 +30,8 @@ const uvPath = async () => { const own = join(homedir(), '.local', 'bin', 'uv');
 
 // The link is a short-lived signed address Notion gave for its own copy; it goes to reav as an argument, never into a shell,
 // and is not printed. A folder reav already fetched is kept, and one whose measuring failed is measured again, never refetched.
-export async function fetchAndMeasure({ settings, app, libraryId, url, run = spawnSync, roots }) {
-  assertMediaUrl(url, NOTION_FILE_HOSTS);
+export async function fetchAndMeasure({ settings, app, libraryId, url, hosts = NOTION_FILE_HOSTS, run = spawnSync, roots }) {
+  assertMediaUrl(url, hosts);
   const scripts = await findReav(settings.workspace, roots);
   const dir = evidenceDir(settings, app, libraryId);
   const fetched = await exists(join(dir, 'manifest.json'));

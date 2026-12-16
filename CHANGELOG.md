@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 — 2026-12-16
+## 1.6.0 — 2026-12-16
 
 - Add the review stage of phase 5. `ci review-score <app> <readings.json>` takes one week of the per-ad Meta and BI readings Hyper-UA already reads (Meta ad revenue ROAS, impressions, 3-second plays, clicks, spend and installs; BI D1 retention and D3 ad revenue per install) and marks each live variant Learning, Winner, Loser or Scale. It reads nothing from Meta or BI itself.
 - Use Hyper-UA's winner rule: no verdict under 40 installs; a Winner is at or above the proven ads' average ad revenue ROAS, with D1 within 5 points and D3 ad revenue per install no more than 20% worse; Scale is a second winning week that is not falling. A winner whose ROAS or hook rate drops a tenth week on week is flagged Falling and gets a fresh-variant proposal.
@@ -8,6 +8,14 @@
 - Add the decision as a Next step: `ci review-propose` posts one step for the Product Lead listing scale, switch-off and fresh-variant proposals, which they approve or edit (delete a line or change its action to keep); `ci review-decide` records the decision on the board and scorecard only. The UA Manager launches and changes every campaign in Meta, and new variants launch inside Meta's creative test, never as a new ad set; the agent changes nothing there.
 - Add `--demo` to `ci review-score`: any ad names (such as Haru's live ads) are scored into `results/demo-<week>` only, with nothing written to Notion or the Patterns page, until an app's own variants run.
 - Settings need `approvers.product_lead` (added in 1.4.0).
+
+## 1.5.0 — 2026-12-16
+
+- Add our own winners to phase 3. `ci winners-propose` reads an app's Creative videos lists in Notion (read-only), joins them to a Google and Meta results export by YouTube link or exact title, ranks the videos (installs per 1,000 views by default, or 7-day payback; at least 100 spend and 40 installs each, top 10 by default) and posts one Next step for the UA Manager. Videos without a YouTube link are left out and counted.
+- Add `ci winners-fetch`, `ci winners-save` and `ci winners-section`. Each winner on the approved step is read by reav on the video home computer from its public YouTube page and gets the same eight-field teardown; `projects/<app>/own-winners/` holds text only. The section adds **Our winners** at the top of the app's Patterns page, before the competitor patterns, and a Next step for the Video Lead.
+- Read-only on campaigns: results come from a file the person who owns the ad accounts supplies; nothing signs in to Google Ads or Meta or changes a campaign, budget or ad.
+- `ci patterns` and the winners step rebuild the whole page from the patterns saved in `projects/<app>/patterns.json`, so a rerun of either step keeps the other. Pages longer than 100 blocks are written in chunks.
+- New setting `creative_lists` (app to the Notion page or list ids of its Creative videos lists). The skill pack tells the agent that briefs start from Our winners.
 
 ## 1.4.0 — 2026-12-16
 

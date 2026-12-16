@@ -1,6 +1,6 @@
 # Produce
 
-**Produce.** Draft multiple original variants, grounded in the analysis rather than copying competitor assets. The UA Manager and Product Lead approve briefs; the Video Team produces; the Product Lead approves final cuts. Nothing here launches a campaign or moves a budget.
+**Produce.** Draft multiple original variants, grounded in the analysis rather than copying competitor assets. Start from the app's Our winners section on its Patterns page (hooks that already worked for us) when it exists, then the competitor patterns; say which each variant draws on. The UA Manager and Product Lead approve briefs; the Video Team produces; the Product Lead approves final cuts. Nothing here launches a campaign or moves a budget.
 
 Start only after the Video Lead approved the patterns step. `bin/ci briefs-save` refuses before that.
 

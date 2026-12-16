@@ -29,15 +29,22 @@ const children = async id => {
   return out;
 };
 
+// Notion takes at most 100 blocks in one request, and a page with our winners and the competitor patterns can pass that.
+const chunks = list => { const out = []; for (let i = 0; i < list.length; i += 100) out.push(list.slice(i, i + 100)); return out; };
+
 // One Patterns page per app, replaced in place on a rerun so the team's link keeps working.
 export async function upsertPatternsPage(hubId, app, blocks) {
   const title = `Patterns: ${app}`;
   const existing = (await children(hubId)).find(b => b.type === 'child_page' && b.child_page?.title === title);
+  const [first = [], ...rest] = chunks(blocks);
+  let page;
   if (!existing) {
-    const page = await api('pages', 'POST', { parent: { type: 'page_id', page_id: hubId }, properties: { title: { title: [{ text: { content: title } }] } }, children: blocks });
-    return { id: page.id, url: page.url, created: true };
+    page = await api('pages', 'POST', { parent: { type: 'page_id', page_id: hubId }, properties: { title: { title: [{ text: { content: title } }] } }, children: first });
+  } else {
+    for (const b of await children(existing.id)) await api(`blocks/${b.id}`, 'DELETE');
+    if (first.length) await api(`blocks/${existing.id}/children`, 'PATCH', { children: first });
   }
-  for (const b of await children(existing.id)) await api(`blocks/${b.id}`, 'DELETE');
-  await api(`blocks/${existing.id}/children`, 'PATCH', { children: blocks });
-  return { id: existing.id, url: (await api(`pages/${existing.id}`)).url, created: false };
+  const id = existing?.id ?? page.id;
+  for (const more of rest) await api(`blocks/${id}/children`, 'PATCH', { children: more });
+  return { id, url: existing ? (await api(`pages/${existing.id}`)).url : page.url, created: !existing };
 }

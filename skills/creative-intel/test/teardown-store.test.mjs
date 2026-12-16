@@ -58,3 +58,19 @@ test('the Patterns page is created once and replaced in place on a rerun', async
     assert.deepEqual(fake.state.blocks.get(first.id).map(b => b.paragraph.rich_text[0].text.content), ['second run', 'more']);
   } finally { await fake.close(); }
 });
+
+test('a Patterns page longer than Notion\'s 100 blocks per request is written in order, in chunks', async () => {
+  const fake = await startFake();
+  try {
+    const hub = await api('pages', 'POST', { parent: { type: 'page_id', page_id: 'root' }, properties: { title: { title: [{ text: { content: 'HaruDoku creative research' } }] } } });
+    const many = n => Array.from({ length: n }, (_, i) => para(`block ${i}`));
+    const sizes = () => fake.state.requests.filter(r => r.body?.children).map(r => r.body.children.length);
+    const made = await upsertPatternsPage(hub.id, 'harudoku', many(230));
+    assert.deepEqual(sizes(), [100, 100, 30]);
+    assert.deepEqual(fake.state.blocks.get(made.id).map(b => b.paragraph.rich_text[0].text.content), many(230).map(b => b.paragraph.rich_text[0].text.content));
+    fake.state.requests.length = 0;
+    await upsertPatternsPage(hub.id, 'harudoku', many(120));
+    assert.deepEqual(sizes(), [100, 20]);
+    assert.equal(fake.state.blocks.get(made.id).length, 120);
+  } finally { await fake.close(); }
+});

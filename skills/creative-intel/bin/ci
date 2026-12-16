@@ -21,13 +21,16 @@ import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
 import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
 import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
+import { YOUTUBE_HOSTS } from '../lib/media.mjs';
+import { DEFAULTS, competitorHeading, digest, normalizeVideos, parseResults, parseWinnersSettings, rankWinners, renderWinners, resultsLine, validateHooks, winnersBlocks, winnersSettings, youtubeUrl } from '../lib/winners.mjs';
+import { readCreativeLists } from '../lib/winners-store.mjs';
 import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGateSettings, slugOf, validateBrief, ROLE_LABELS } from '../lib/briefs.mjs';
 import { briefRows, briefsDir, ensureBriefsDatabase, readBriefs, setBriefStatus, writeBriefFiles, writeBriefRow } from '../lib/briefs-store.mjs';
 import { DECISIONS, actionText, parseReviewSettings, proposals, renderScorecard, reviewSettings, scoreWeek, validateReadings, variantProperties } from '../lib/review.mjs';
-import { appendWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
+import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
 import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.5.0';
+const version = '1.6.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -110,6 +113,32 @@ async function savedTeardowns(s, app) {
 const needVideoHome = s => { if (!s.video_home) throw Error('Teardowns run only on a video home computer; this machine\'s settings have video_home false'); };
 const readSmallJson = async file => { if ((await stat(file)).size > 256 * 1024) throw Error('The JSON file is over 256 KB'); return JSON.parse(await readFile(file, 'utf8')); };
 const hub = async (s, app) => { const st = await readJson(s, app, 'notion.json'); if (!st) throw Error(`Run ci setup ${app} first`); return st; };
+// The Patterns page holds our winners first and the competitor patterns after, and either command rebuilds both,
+// so running one never removes the other.
+async function patternsPageBlocks(s, app, fresh = null) {
+  const blocks = []; const own = await readJson(s, app, 'own-winners.json'); const input = fresh ?? await readJson(s, app, 'patterns.json');
+  if (own) blocks.push(...winnersBlocks(own));
+  if (input?.patterns) {
+    const saved = await savedTeardownList(s, app); const stats = aggregate(saved.map(t => t.teardown)); const label = new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]));
+    if (own) blocks.push(competitorHeading());
+    blocks.push(...patternsBlocks(stats, input, label));
+  }
+  blocks.push(...(await keptWins(projectDir(s, app))).blocks);
+  return blocks;
+}
+async function savedTeardownList(s, app) {
+  const dir = join(projectDir(s, app), 'teardowns'); const saved = [];
+  for (const name of (await readdir(dir).catch(() => [])).filter(n => /^\d+\.json$/.test(n)).sort()) saved.push(JSON.parse(await readFile(join(dir, name), 'utf8')));
+  return saved;
+}
+// A winner may be fetched, saved or written up only when it is on the exact approved step, whose results are the ones that were ranked.
+async function approvedWinners(s, app, stepId) {
+  const step = await runningStep(s, app, stepId, ACTIONS.winners);
+  const approved = parseWinnersSettings(step.settings); const proposed = await readJson(s, app, 'winners.json');
+  if (!proposed || proposed.stepId !== stepId || proposed.resultsDigest !== approved.resultsDigest || approved.ids.some(id => !proposed.picks.some(p => p.id === id))) throw Error(`This step does not match the last winners proposal; run ci winners-propose ${app} again`);
+  return { approved, picks: approved.ids.map(id => proposed.picks.find(p => p.id === id)) };
+}
+const readLargeJson = async file => { if ((await stat(file)).size > 8 * 1024 * 1024) throw Error('The JSON file is over 8 MB'); return JSON.parse(await readFile(file, 'utf8')); };
 const parse = options => parseArgs({ args, allowPositionals: true, options }).values;
 const positionals = () => parseArgs({ args, allowPositionals: true, strict: false }).positionals;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -351,14 +380,12 @@ async function main() {
     console.log(`Teardown for ${libraryId} saved to its Notion row and projects/${app}/teardowns/${libraryId}.md`);
   } else if (command === 'patterns') {
     const [app, file] = positionals(); const st = await hub(s, app);
-    const dir = join(projectDir(s, app), 'teardowns');
-    const saved = []; for (const name of (await readdir(dir).catch(() => [])).filter(n => /^\d+\.json$/.test(n)).sort()) saved.push(JSON.parse(await readFile(join(dir, name), 'utf8')));
+    const saved = await savedTeardownList(s, app);
     if (saved.length < 3) throw Error(`Patterns need at least 3 saved teardowns; ${app} has ${saved.length}`);
     const patterns = validatePatterns(await readSmallJson(file), saved.map(t => t.libraryId));
     const stats = aggregate(saved.map(t => t.teardown)); const label = new Map(saved.map(t => [t.libraryId, `${t.libraryId} (${t.studio})`]));
-    const won = await keptWins(projectDir(s, app));
-    await writeFile(join(projectDir(s, app), 'patterns.md'), renderPatterns(app, stats, patterns, label) + won.markdown);
-    const page = await upsertPatternsPage(st.hub_page_id, app, [...patternsBlocks(stats, patterns, label), ...won.blocks]);
+    await writeFile(join(projectDir(s, app), 'patterns.md'), renderPatterns(app, stats, patterns, label) + (await keptWins(projectDir(s, app))).markdown);
+    const page = await upsertPatternsPage(st.hub_page_id, app, await patternsPageBlocks(s, app, patterns));
     await writeJson(s, app, 'patterns.json', { app, page: page.url, pageId: page.id, teardowns: saved.length, summary: patterns.summary, patterns: patterns.patterns, builtAt: new Date().toISOString() });
     await logRun(s, app, 'patterns', `${patterns.patterns.length} patterns from ${saved.length} teardowns`);
     console.log(JSON.stringify({ page: page.url, created: page.created, teardowns: saved.length }, null, 2));
@@ -367,6 +394,62 @@ async function main() {
     if (!made) throw Error(`Run ci patterns ${app} first`);
     const card = await propose(s, { app, title: `Approve the patterns for ${app}`, action: ACTIONS.patterns, settings: `Patterns page: ${made.page}\nTeardowns: ${made.teardowns}`, approver: 'video_lead' });
     console.log(JSON.stringify({ card: card.url }, null, 2));
+  } else if (command === 'winners-propose') {
+    const [app] = positionals(); needVideoHome(s);
+    const o = parse({ results: { type: 'string' }, 'lists-file': { type: 'string' }, 'rank-by': { type: 'string', default: DEFAULTS.rankBy }, network: { type: 'string', default: DEFAULTS.network }, 'min-spend': { type: 'string', default: String(DEFAULTS.minSpend) }, 'min-installs': { type: 'string', default: String(DEFAULTS.minInstalls) }, top: { type: 'string', default: String(DEFAULTS.top) } });
+    if (!o.results) throw Error('Pass --results <csv>: the Google and Meta results export, one row per video and network');
+    await hub(s, app);
+    const csv = await readFile(o.results, 'utf8');
+    const videos = normalizeVideos(o['lists-file'] ? await readLargeJson(o['lists-file']) : await readCreativeLists(s.creative_lists?.[app]));
+    const rule = { rankBy: o['rank-by'], network: o.network, minSpend: Number(o['min-spend']), minInstalls: Number(o['min-installs']) };
+    const ranked = rankWinners({ videos, results: parseResults(csv), ...rule, top: Number(o.top) });
+    if (!ranked.picks.length) throw Error(`No video has a YouTube link and enough results to judge (${JSON.stringify(ranked.skipped)})`);
+    const resultsDigest = digest(csv);
+    const settings = winnersSettings({ picks: ranked.picks, ...rule, resultsDigest }); parseWinnersSettings(settings);
+    const card = await propose(s, { app, title: `Analyse our top ${ranked.picks.length} past winners for ${app} with reav`, action: ACTIONS.winners, settings, approver: 'ua_manager' });
+    await writeJson(s, app, 'winners.json', { app, stepId: card.id, resultsDigest, ...rule, picks: ranked.picks.map(p => ({ ...p, url: youtubeUrl(p.id) })), skipped: ranked.skipped, eligible: ranked.eligible, proposedAt: new Date().toISOString() });
+    console.log(JSON.stringify({ card: card.url, picks: ranked.picks.length, eligible: ranked.eligible, skipped: ranked.skipped }, null, 2));
+  } else if (command === 'winners-fetch') {
+    const [app, stepId, id] = positionals(); needVideoHome(s);
+    const { approved } = await approvedWinners(s, app, stepId);
+    if (!approved.ids.includes(id)) throw Error(`${id} is not one of the winners on the approved step`);
+    const done = await fetchAndMeasure({ settings: s, app, libraryId: `own-${id}`, url: youtubeUrl(id), hosts: YOUTUBE_HOSTS });
+    console.log(JSON.stringify({ evidence: done.dir, summary: join(done.dir, 'summary.md'), reused: done.reused }, null, 2));
+  } else if (command === 'winners-save') {
+    const [app, stepId, id, file] = positionals(); needVideoHome(s);
+    const { approved, picks } = await approvedWinners(s, app, stepId);
+    if (!approved.ids.includes(id)) throw Error(`${id} is not one of the winners on the approved step`);
+    const pick = picks.find(p => p.id === id);
+    const td = validateTeardown(await readSmallJson(file), await readMeasured(evidenceDir(s, app, `own-${id}`)));
+    const dir = join(projectDir(s, app), 'own-winners'); await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${id}.md`), renderMarkdown(td, { title: pick.title, facts: [`Our winner #${pick.rank}: ${resultsLine(pick)}`, `Watch: ${pick.url}`] }));
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({ ...pick, resultsDigest: approved.resultsDigest, teardown: td }, null, 2) + '\n');
+    await logRun(s, app, 'own-winner-teardown', id);
+    console.log(`Teardown for our winner ${id} saved to projects/${app}/own-winners/${id}.md`);
+  } else if (command === 'winners-section') {
+    const [app, stepId, file] = positionals(); needVideoHome(s); const st = await hub(s, app);
+    const { approved } = await approvedWinners(s, app, stepId);
+    const winners = [];
+    for (const id of approved.ids) {
+      const saved = await readJson(s, app, `own-winners/${id}.json`);
+      if (!saved) continue;
+      if (saved.resultsDigest !== approved.resultsDigest) throw Error(`The saved teardown for ${id} is from an earlier proposal; save it again`);
+      winners.push(saved);
+    }
+    if (!winners.length) throw Error('No approved winner has a saved teardown yet');
+    winners.sort((a, b) => a.rank - b.rank);
+    // A patterns.json from release 1.2.0 has no saved patterns, so rebuilding it here would drop the competitor patterns.
+    const earlier = await readJson(s, app, 'patterns.json');
+    if (earlier && !earlier.patterns) throw Error(`The Patterns page for ${app} was made by an earlier release; run ci patterns ${app} again once, then this step`);
+    const hooks = validateHooks(await readSmallJson(file), winners.map(w => w.id));
+    const rule = { rankBy: approved.rankBy, network: approved.network, minSpend: approved.minSpend, minInstalls: approved.minInstalls, analysed: winners.length, approved: approved.ids.length };
+    const section = { app, stepId, winners: winners.map(({ resultsDigest, ...w }) => w), hooks, rule };
+    await writeJson(s, app, 'own-winners.json', section);
+    await writeFile(join(projectDir(s, app), 'own-winners.md'), renderWinners(app, section));
+    const page = await upsertPatternsPage(st.hub_page_id, app, await patternsPageBlocks(s, app));
+    await logRun(s, app, 'own-winners', `${winners.length} of ${approved.ids.length} winners on the Patterns page`);
+    const card = await propose(s, { app, title: `Approve our winners section for ${app}`, action: ACTIONS.winnersSection, settings: `Patterns page: ${page.url}\nWinners analysed: ${winners.length} of ${approved.ids.length}`, approver: 'video_lead' });
+    console.log(JSON.stringify({ page: page.url, card: card.url, winners: winners.length }, null, 2));
   } else if (command === 'briefs-save') {
     const [app, file] = positionals(); const st = await hub(s, app);
     const made = await readJson(s, app, 'patterns.json');
@@ -466,9 +549,8 @@ async function main() {
         rows++;
       }
       const wins = scores.filter(x => ['Winner', 'Scale'].includes(x.verdict)).map(x => { const { record, variant } = live.get(x.variant_name); return { variant_name: x.variant_name, verdict: x.verdict, brief: record.brief.title, pattern: record.brief.pattern, change: variant.change, value: variant.value, roas: x.metrics.roas, benchmark_roas: benchmark.roas, hook_rate: x.metrics.hook_rate, cpi: x.metrics.cpi, d1: x.metrics.d1 }; });
-      const made = await readJson(s, app, 'patterns.json');
-      if (!made?.pageId) throw Error(`Run ci patterns ${app} first: the wins are appended to its Patterns page`);
-      appended = await appendWins({ projectDir: dir, pageId: made.pageId, weekStart: readings.week_start, wins });
+      await saveWins({ projectDir: dir, weekStart: readings.week_start, wins });
+      if (wins.length || (await keptWins(dir)).blocks.length) { await upsertPatternsPage(st.hub_page_id, app, await patternsPageBlocks(s, app)); appended = wins.length > 0; }
     }
     await logRun(s, app, demo ? 'review-demo' : 'review', `${readings.week_start}: ${scores.map(x => `${x.variant_name} ${x.verdict}`).join('; ')}`);
     console.log(JSON.stringify({ scorecard, demo, rows, patterns_appended: appended, proposals: card.proposals.map(p => ({ variant: p.variant_name, action: p.action })) }, null, 2));

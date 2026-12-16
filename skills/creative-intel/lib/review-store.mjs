@@ -59,23 +59,19 @@ export async function writeScorecard(projectDir, card, markdown, { demo }) {
   return `projects/${card.app}/results/${stem}.md`;
 }
 
-// The wins go under the Patterns page's own text, once per week: a rerun of the same week adds nothing, and a rerun of
-// `ci patterns` (which rebuilds the page) restores every week from won.json.
-export async function appendWins({ projectDir, pageId, weekStart, wins }) {
+// What won, by week. The Patterns page is rebuilt from this file (with the rest of the page) so a rerun of `ci patterns`
+// or of the winners step keeps every week; a rerun of the same week replaces that week.
+export async function saveWins({ projectDir, weekStart, wins }) {
   const file = join(resultsDir(projectDir), 'won.json'); await mkdir(resultsDir(projectDir), { recursive: true });
   const kept = await readFile(file, 'utf8').then(JSON.parse, error => { if (error.code === 'ENOENT') return {}; throw error; });
   kept[weekStart] = wins;
   await writeFile(file, JSON.stringify(kept, null, 2) + '\n');
-  const heading = wonHeading(weekStart);
-  const there = (await children(pageId)).some(b => b.type === 'heading_3' && (b.heading_3?.rich_text ?? []).map(t => t.plain_text ?? t.text?.content).join('') === heading);
-  if (!there && wins.length) await api(`blocks/${pageId}/children`, 'PATCH', { children: wonBlocks(weekStart, wins) });
   const md = join(projectDir, 'patterns.md');
   const text = await readFile(md, 'utf8').catch(() => '');
-  if (wins.length && !text.includes(`### ${heading}`)) await appendFile(md, wonMarkdown(weekStart, wins));
-  return !there && wins.length > 0;
+  if (wins.length && !text.includes(`### ${wonHeading(weekStart)}`)) await appendFile(md, wonMarkdown(weekStart, wins));
 }
 
-// Blocks and markdown for every week already kept, for `ci patterns` to put back after it rebuilds the page.
+// Blocks and markdown for every week kept: the end of the Patterns page, and what `ci patterns` writes to patterns.md.
 export async function keptWins(projectDir) {
   const kept = await readFile(join(resultsDir(projectDir), 'won.json'), 'utf8').then(JSON.parse, error => { if (error.code === 'ENOENT') return {}; throw error; });
   const weeks = Object.keys(kept).filter(w => kept[w].length).sort();

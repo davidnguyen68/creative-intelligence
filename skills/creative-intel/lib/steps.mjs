@@ -9,6 +9,8 @@ export const ACTIONS = {
   shortlist: 'Approve the search words and the shortlist of competitor apps. Phase 2 then reads each studio\'s ads from the public Ad Library.',
   teardown: 'Break down the listed competitor ads with reav on the video home computer: take each MP4 from its Notion row, measure and read it locally, and write the eight teardown fields back to the row. Videos and frames stay on that computer.',
   patterns: 'Approve the patterns drawn from the teardowns. Phase 4 then drafts ad briefs from them.',
+  winners: 'Rank our own past videos by their Google and Meta results, take the top ones for this app, and break each down with reav on the video home computer: read it from its public YouTube page, measure and read it locally, and add an Our winners section to the app\'s Patterns page. Read-only on campaigns: no ad account, budget or campaign is touched. Videos and frames stay on that computer.',
+  winnersSection: 'Approve the Our winners section of the Patterns page. Briefs then draw on these proven hooks of our own before competitors\'.',
   briefs_approved: 'Approve the listed ad briefs and their variants. Approval lets the Video Team be handed the briefs; nothing is produced or launched by it.',
   briefs_production: 'Hand the listed approved ad briefs to the Video Team to produce, from our own footage only.',
   briefs_final: 'Approve the finished cuts of the listed briefs: every variant in 9:16, 4:5 and 1:1, named exactly as in its brief.',

@@ -1,20 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1120" role="img" aria-labelledby="title desc">
-<title id="title">Creative workflow from product brief to weekly learning</title><desc id="desc">Five numbered phases descend from app context through research, analysis, briefs, approved production and weekly measurement. Approval gates separate every hand-off; weekly learning loops back to analysis or testing.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" role="img" aria-labelledby="title desc">
+<title id="title">Local-first research and separate team workflow</title><desc id="desc">The default path uses an app name and optional GDD or specification to research comparable apps and record findings locally. A distinct team path uses Notion for shared collection, approvals, analysis, briefs and review.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker></defs>
-<rect width="900" height="1120" rx="24" fill="#f7f9fc"/>
-<text x="450" y="48" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#172b4d">From product context to measured learning</text>
-<text x="450" y="78" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" fill="#42526e">Every hand-off waits for the named approver</text>
+<rect width="900" height="760" rx="24" fill="#f7f9fc"/>
+<text x="450" y="48" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#172b4d">Research locally by default; collaborate separately</text>
 <g font-family="Arial,sans-serif" fill="#172b4d">
-<g><rect x="165" y="105" width="570" height="116" rx="18" fill="#e8efff" stroke="#4566a5" stroke-width="2"/><circle cx="205" cy="145" r="23" fill="#4566a5"/><text x="205" y="152" text-anchor="middle" font-size="20" font-weight="700" fill="white">1</text><text x="245" y="146" font-size="20" font-weight="700">Start with product context</text><text x="245" y="178" font-size="16">Read the app's GDD and specifications</text></g>
-<path d="M450 222v30" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<g><rect x="165" y="260" width="570" height="116" rx="18" fill="#fff4df" stroke="#b7791f" stroke-width="2"/><circle cx="205" cy="300" r="23" fill="#b7791f"/><text x="205" y="307" text-anchor="middle" font-size="20" font-weight="700" fill="white">2</text><text x="245" y="301" font-size="20" font-weight="700">Find comparable apps and public ads</text><text x="245" y="333" font-size="16">UA Manager approves shortlist and collection</text></g>
-<path d="M450 377v30" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<g><rect x="165" y="415" width="570" height="116" rx="18" fill="#edf8f2" stroke="#32805b" stroke-width="2"/><circle cx="205" cy="455" r="23" fill="#32805b"/><text x="205" y="462" text-anchor="middle" font-size="20" font-weight="700" fill="white">3</text><text x="245" y="456" font-size="20" font-weight="700">Analyse ads and our winners</text><text x="245" y="488" font-size="16">Video Lead approves cited patterns</text></g>
-<path d="M450 532v30" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<g><rect x="165" y="570" width="570" height="116" rx="18" fill="#f2edff" stroke="#7253a4" stroke-width="2"/><circle cx="205" cy="610" r="23" fill="#7253a4"/><text x="205" y="617" text-anchor="middle" font-size="20" font-weight="700" fill="white">4</text><text x="245" y="611" font-size="20" font-weight="700">Draft a control and test variants</text><text x="245" y="643" font-size="16">UA Manager and Product Lead approve the brief</text></g>
-<path d="M450 687v30" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<g><rect x="165" y="725" width="570" height="116" rx="18" fill="#e7f5f5" stroke="#287d83" stroke-width="2"/><circle cx="205" cy="765" r="23" fill="#287d83"/><text x="205" y="772" text-anchor="middle" font-size="20" font-weight="700" fill="white">5</text><text x="245" y="766" font-size="20" font-weight="700">Produce, test and score weekly</text><text x="245" y="798" font-size="16">Product Lead reviews the proposed next action</text></g>
-<path d="M450 842v25H280v40" fill="none" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/><path d="M450 867h230v28" fill="none" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/><rect x="110" y="915" width="340" height="95" rx="16" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="280" y="954" text-anchor="middle" font-size="18" font-weight="700">Next week: analyse again</text><text x="280" y="982" text-anchor="middle" font-size="15">Use measured results to refine patterns</text>
-<rect x="510" y="915" width="340" height="95" rx="16" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="680" y="954" text-anchor="middle" font-size="18" font-weight="700">Approved action: adjust test</text><text x="680" y="982" text-anchor="middle" font-size="15">UA Manager makes campaign changes</text>
-<text x="450" y="1065" text-anchor="middle" font-size="15" fill="#42526e">Competitor ads inform hypotheses; they are not production footage.</text>
+<rect x="70" y="95" width="760" height="250" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/>
+<text x="450" y="132" text-anchor="middle" font-size="21" font-weight="700">Default · local-first research</text>
+<rect x="105" y="165" width="190" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="200" y="201" text-anchor="middle" font-size="17" font-weight="700">App name</text><text x="200" y="229" text-anchor="middle" font-size="14">GDD or doc is optional</text>
+<path d="M298 215h48" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
+<rect x="355" y="165" width="200" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="455" y="201" text-anchor="middle" font-size="17" font-weight="700">Research</text><text x="455" y="229" text-anchor="middle" font-size="14">Use accessible context</text>
+<path d="M558 215h48" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
+<rect x="615" y="165" width="180" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="705" y="201" text-anchor="middle" font-size="17" font-weight="700">Local findings</text><text x="705" y="229" text-anchor="middle" font-size="14">No Notion required</text>
+<text x="450" y="388" text-anchor="middle" font-size="14" fill="#5d477f">Separate team workflow; local work does not transfer automatically</text>
+<rect x="70" y="420" width="760" height="270" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/>
+<text x="450" y="458" text-anchor="middle" font-size="21" font-weight="700">Team workflow · shared Notion approvals</text>
+<rect x="95" y="500" width="160" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="175" y="538" text-anchor="middle" font-size="16" font-weight="700">Connect</text><text x="175" y="564" text-anchor="middle" font-size="13">Team workspace</text><text x="175" y="584" text-anchor="middle" font-size="13">and app hub</text>
+<path d="M258 552h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
+<rect x="295" y="500" width="160" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="375" y="538" text-anchor="middle" font-size="16" font-weight="700">Find and collect</text><text x="375" y="568" text-anchor="middle" font-size="13">Named approvals</text>
+<path d="M458 552h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
+<rect x="495" y="500" width="160" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="575" y="538" text-anchor="middle" font-size="16" font-weight="700">Analyse and draft</text><text x="575" y="568" text-anchor="middle" font-size="13">Review gates</text>
+<path d="M658 552h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
+<rect x="695" y="500" width="110" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="750" y="538" text-anchor="middle" font-size="16" font-weight="700">Test</text><text x="750" y="568" text-anchor="middle" font-size="13">Team review</text>
+<text x="450" y="650" text-anchor="middle" font-size="14" fill="#42526e">Local research does not automatically import or sync documents to Notion.</text>
 </g></svg>

@@ -32,7 +32,7 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
     if (req.method === 'GET' && (m = path.match(/^file_uploads\/([^/]+)$/))) { const u = state.uploads.get(m[1]); return send(200, { ...u, content_length: u.content_length - shortBy }); }
     if (req.method === 'POST' && (m = path.match(/^data_sources\/([^/]+)\/query$/))) return send(200, { results: state.pages.filter(p => p.parent.data_source_id === m[1]), has_more: false });
     if (req.method === 'POST' && path === 'pages') {
-      if (body.parent.type === 'page_id') { const hub = { id: id(), url: 'https://notion.test/hub', parent: body.parent, title: body.properties.title.title[0].text.content }; state.hubs.push(hub); return send(200, hub); }
+      if (body.parent.type === 'page_id' || body.parent.page_id) { const hub = { id: id(), url: 'https://notion.test/hub', parent: body.parent, title: body.properties.title.title[0].text.content }; state.hubs.push(hub); return send(200, hub); }
       const page = { id: id(), parent: body.parent, properties: Object.fromEntries(Object.entries(body.properties).map(([k, v]) => [k, richRead(v)])), raw: body.properties };
       if (dropVideo) { delete page.properties.Video; delete page.raw.Video; }
       state.pages.push(page); return send(200, page);

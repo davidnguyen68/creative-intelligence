@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.0 — 2026-12-16
+## 1.8.0 — 2026-12-16
 
 Makes the weekly winner rule sound, following the review of 1.6.0. Only the creative-intel skill (find, collect, our winners, briefs, weekly review) is the supported part of this pack; the ad-teardown skill still needs fine-tuning and is not ready for use.
 
@@ -14,6 +14,18 @@ Makes the weekly winner rule sound, following the review of 1.6.0. Only the crea
 - Re-scoring a week rewrites that week's wins in `patterns.md` (it used to keep the first version); a week with no wins now leaves none.
 - Own winners. Google and Meta are no longer compared raw: each network's rate is divided by that network's own pooled rate, and a video's index averages those ratios over the networks it ran on. The rate is labelled installs per 1,000 impressions, and a results CSV may carry `d7_ad_revenue` instead of `d7_value` for a game that earns from ads, named 7-day ad revenue payback.
 - README and the skill pack state that only creative-intel is supported for now.
+
+## 1.7.0 — 2026-12-16
+
+Only `creative-intel` (skill 1) is published and works as expected. `ad-teardown` is experimental: its code is fixed here, but it stays unpublished and unadvertised while it is fine-tuned with the team. Install only `creative-intel` for now.
+
+- Fix the teardown step for TikTok and Google ads. `ci teardown-propose`, `ci fetch` and `ci teardown-save` accept `tiktok-<id>` and `google-<creative id>` keys as well as Meta Library IDs, and saved teardowns of those ads are found by the patterns and briefs steps. A ticked TikTok ad no longer stops the step.
+- The top-10 default ticks only ads that can be analysed: an MP4 in Notion, or on a Google Transparency ad its public YouTube link, which reav downloads as it does for our own winners. An ad with no readable video is never ticked, and the next-longest ad takes its place. One studio gets at most 3 of the 10 ticks.
+- Add `ci fetch-all <app> <step-id> [--parallel n]`: one call fetches and measures every ad on the approved step, 2 at a time by default (at most 4 and half the computer's cores; setting `reav_parallel`). One ad failing does not stop the rest.
+- Skip duplicate creatives: `fetch-all` names ads whose reav length and cuts match an earlier ad, and `ci teardown-save <app> <step-id> <ad-key> --same-as <twin>` reuses the twin's teardown with the duplicate's own measured pace, only when the measurements agree. Duplicates are left out of the patterns' measured counts.
+- Teardown depth is quick by default (reav's summary and shot sheets, no closer looks); only the top 3 ads by signal are read at standard depth (`--depth standard`, `--standard <n>`). The `ad-teardown` skill says to write the eight fields and not to run reav's claims, audit or board steps.
+- Document that Text and voice is "not transcribed" on Notion MP4s unless a local speech recogniser was installed with consent.
+- The README and skill files say that only `creative-intel` works as expected and is published.
 
 ## 1.6.0 — 2026-12-16
 

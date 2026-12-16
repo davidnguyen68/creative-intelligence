@@ -149,7 +149,7 @@ test('under 40 installs a hook rate or CTR under 80% of the proven ads flags the
 test('the scorecard shows D1 about plus or minus 15 points at 40 installs, and the interval narrows with installs', () => {
   assert.equal(Math.round(d1Margin(40) * 100), 15); assert.equal(Math.round(d1Margin(160) * 100), 8); assert.equal(d1Margin(0), null);
   const r = scoreWeek(validateReadings(week1));
-  const md = renderScorecard({ app: 'harudoku', week_start: '2026-12-14', week_end: '2026-12-20', benchmark: r.benchmark, scores: r.scores, workflow_version: '1.7.0' });
+  const md = renderScorecard({ app: 'harudoku', week_start: '2026-12-14', week_end: '2026-12-20', benchmark: r.benchmark, scores: r.scores, workflow_version: '1.8.0' });
   assert.match(md, /D1 uncertainty: with 40 installs, D1 retention is only known to about ±15 points/);
   assert.match(md, new RegExp(`\\| ${NAMES[0]} \\| Winner \\| 88 \\| 88 \\| 28% \\| 1\\.5% \\| \\$0\\.47 \\| 28% \\| 26% ±10 \\|`));
 });

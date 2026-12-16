@@ -18,10 +18,10 @@ import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
-import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
+import { STANDARD_TOP, aggregate, parseTeardownSettings, sameCreative, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
-import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
-import { YOUTUBE_HOSTS } from '../lib/media.mjs';
+import { evidenceDir, fetchAndMeasure, fetchAndMeasureAll, parallelLimit } from '../lib/reav.mjs';
+import { NOTION_FILE_HOSTS, TEARDOWN_FILE, YOUTUBE_HOSTS } from '../lib/media.mjs';
 import { DEFAULTS, competitorHeading, digest, normalizeVideos, parseResults, parseWinnersSettings, rankWinners, renderWinners, resultsLine, validateHooks, winnersBlocks, winnersSettings, youtubeUrl } from '../lib/winners.mjs';
 import { readCreativeLists } from '../lib/winners-store.mjs';
 import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGateSettings, slugOf, validateBrief, ROLE_LABELS } from '../lib/briefs.mjs';
@@ -30,7 +30,7 @@ import { DECISIONS, actionText, parseExport, parseReviewSettings, proposals, ren
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
 import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.7.0';
+const version = '1.8.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -107,9 +107,11 @@ async function stepsOf(s, app) {
 }
 async function savedTeardowns(s, app) {
   const dir = join(projectDir(s, app), 'teardowns'); const out = new Map();
-  for (const name of (await readdir(dir).catch(() => [])).filter(n => /^\d+\.json$/.test(n)).sort()) { const t = JSON.parse(await readFile(join(dir, name), 'utf8')); out.set(t.libraryId, t.teardown); }
+  for (const name of (await readdir(dir).catch(() => [])).filter(n => TEARDOWN_FILE.test(n)).sort()) { const t = JSON.parse(await readFile(join(dir, name), 'utf8')); out.set(t.libraryId, t.teardown); }
   return out;
 }
+// Where reav reads an ad from: Notion's own copy of the MP4, or a Google ad's public YouTube page.
+const reavTarget = video => ({ url: video.url, hosts: video.kind === 'youtube' ? YOUTUBE_HOSTS : NOTION_FILE_HOSTS });
 const needVideoHome = s => { if (!s.video_home) throw Error('Teardowns run only on a video home computer; this machine\'s settings have video_home false'); };
 const readSmallJson = async file => { if ((await stat(file)).size > 256 * 1024) throw Error('The JSON file is over 256 KB'); return JSON.parse(await readFile(file, 'utf8')); };
 const hub = async (s, app) => { const st = await readJson(s, app, 'notion.json'); if (!st) throw Error(`Run ci setup ${app} first`); return st; };
@@ -128,7 +130,8 @@ async function patternsPageBlocks(s, app, fresh = null) {
 }
 async function savedTeardownList(s, app) {
   const dir = join(projectDir(s, app), 'teardowns'); const saved = [];
-  for (const name of (await readdir(dir).catch(() => [])).filter(n => /^\d+\.json$/.test(n)).sort()) saved.push(JSON.parse(await readFile(join(dir, name), 'utf8')));
+  // A duplicate creative reuses its twin's teardown; counting it again would weight one ad twice in the measured medians.
+  for (const name of (await readdir(dir).catch(() => [])).filter(n => TEARDOWN_FILE.test(n)).sort()) { const t = JSON.parse(await readFile(join(dir, name), 'utf8')); if (!t.sameAs) saved.push(t); }
   return saved;
 }
 // A winner may be fetched, saved or written up only when it is on the exact approved step, whose results are the ones that were ranked.
@@ -346,35 +349,76 @@ async function main() {
     await logRun(s, app, 'store', JSON.stringify(result));
     console.log(JSON.stringify(result));
   } else if (command === 'teardown-propose') {
-    const [app] = positionals(); const o = parse({ again: { type: 'boolean' }, depth: { type: 'string', default: 'standard' } });
+    const [app] = positionals(); const o = parse({ again: { type: 'boolean' }, depth: { type: 'string', default: 'quick' }, standard: { type: 'string', default: String(STANDARD_TOP) } });
     needVideoHome(s);
+    if (!['quick', 'standard'].includes(o.depth)) throw Error('--depth must be quick or standard');
     const st = await hub(s, app);
     await ensureTeardownFields(st.ads.dataSourceId);
-    const rows = (await adRows(st.ads.dataSourceId)).filter(r => r.send && r.videoUrl && (o.again || !r.torn))
+    const rows = (await adRows(st.ads.dataSourceId)).filter(r => r.send && r.video && (o.again || !r.torn))
       .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || (b.copies ?? 0) - (a.copies ?? 0)).slice(0, 20);
-    if (!rows.length) throw Error('No ad is ticked Send to analysis with its MP4 in Notion and no teardown yet (use --again to redo one)');
-    const settings = teardownSettings(rows, o.depth); parseTeardownSettings(settings);
+    if (!rows.length) throw Error('No ad is ticked Send to analysis with a readable video (its MP4 in Notion, or a YouTube link on a Google ad) and no teardown yet (use --again to redo one)');
+    const settings = teardownSettings(rows, o.depth, o.depth === 'quick' ? rows.slice(0, Math.max(0, Number(o.standard) || 0)).map(r => r.libraryId) : []); parseTeardownSettings(settings);
     const card = await propose(s, { app, title: `Analyse ${rows.length} ads for ${app} with reav`, action: ACTIONS.teardown, settings, approver: 'ua_manager' });
     console.log(JSON.stringify({ card: card.url, ads: rows.length }, null, 2));
   } else if (command === 'fetch') {
     const [app, stepId, libraryId] = positionals(); needVideoHome(s);
     const step = await runningStep(s, app, stepId, ACTIONS.teardown);
-    if (!parseTeardownSettings(step.settings).ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
+    const approved = parseTeardownSettings(step.settings);
+    if (!approved.ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
     const row = (await adRows((await hub(s, app)).ads.dataSourceId)).find(r => r.libraryId === libraryId);
-    if (!row?.videoUrl) throw Error(`${libraryId} has no MP4 in Notion`);
-    const done = await fetchAndMeasure({ settings: s, app, libraryId, url: row.videoUrl });
-    console.log(JSON.stringify({ evidence: done.dir, summary: join(done.dir, 'summary.md'), reused: done.reused }, null, 2));
-  } else if (command === 'teardown-save') {
-    const [app, stepId, libraryId, file] = positionals(); needVideoHome(s);
+    if (!row?.video) throw Error(`${libraryId} has no readable video (no MP4 in Notion, and no YouTube link on a Google ad)`);
+    const done = await fetchAndMeasure({ settings: s, app, libraryId, ...reavTarget(row.video) });
+    console.log(JSON.stringify({ evidence: done.dir, summary: join(done.dir, 'summary.md'), reused: done.reused, depth: approved.depthOf(libraryId) }, null, 2));
+  } else if (command === 'fetch-all') {
+    // One call for the whole approved step: every ad is fetched and measured by reav, a few at a time, and the answer says
+    // which ads are the same creative as an earlier one so they are read once.
+    const [app, stepId] = positionals(); needVideoHome(s); const o = parse({ parallel: { type: 'string' } });
     const step = await runningStep(s, app, stepId, ACTIONS.teardown);
-    if (!parseTeardownSettings(step.settings).ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
+    const approved = parseTeardownSettings(step.settings);
+    const rows = new Map((await adRows((await hub(s, app)).ads.dataSourceId)).map(r => [r.libraryId, r]));
+    const parallel = Number(o.parallel ?? s.reav_parallel) || undefined;
+    const jobs = approved.ids.filter(id => rows.get(id)?.video).map(libraryId => ({ libraryId, ...reavTarget(rows.get(libraryId).video) }));
+    const done = await fetchAndMeasureAll({ jobs, parallel, settings: s, app });
+    const seen = []; const ads = [];
+    for (const libraryId of approved.ids) {
+      const r = done.find(d => d.libraryId === libraryId);
+      if (!r) { ads.push({ libraryId, error: 'no readable video (no MP4 in Notion, and no YouTube link on a Google ad)' }); continue; }
+      if (r.error) { ads.push({ libraryId, error: r.error }); continue; }
+      const ad = { libraryId, evidence: r.dir, summary: join(r.dir, 'summary.md'), reused: r.reused, depth: approved.depthOf(libraryId) };
+      try {
+        const m = await readMeasured(r.dir); const twin = seen.find(x => sameCreative(x.m, m));
+        if (twin) ad.duplicateOf = twin.id; else seen.push({ id: libraryId, m });
+      } catch (error) { ad.error = error.message; }
+      ads.push(ad);
+    }
+    console.log(JSON.stringify({ parallel: parallelLimit(parallel), ads, read: ads.filter(a => !a.error && !a.duplicateOf).map(a => a.libraryId), duplicates: ads.filter(a => a.duplicateOf).map(a => ({ libraryId: a.libraryId, sameAs: a.duplicateOf })), failed: ads.filter(a => a.error).map(a => a.libraryId) }, null, 2));
+    if (ads.some(a => a.error)) process.exitCode = 1;
+  } else if (command === 'teardown-save') {
+    const [app, stepId, libraryId, file] = positionals(); needVideoHome(s); const o = parse({ 'same-as': { type: 'string' } });
+    const step = await runningStep(s, app, stepId, ACTIONS.teardown);
+    const approved = parseTeardownSettings(step.settings);
+    if (!approved.ids.includes(libraryId)) throw Error(`${libraryId} is not one of the ads on the approved step`);
     const row = (await adRows((await hub(s, app)).ads.dataSourceId)).find(r => r.libraryId === libraryId);
     if (!row) throw Error(`${libraryId} has no row on the board`);
-    const td = validateTeardown(await readSmallJson(file), await readMeasured(evidenceDir(s, app, libraryId)));
+    const measured = await readMeasured(evidenceDir(s, app, libraryId));
+    let td; let note = null;
+    if (o['same-as']) {
+      // A duplicate reuses the teardown already saved for its twin; reav's own measurements must show they are the same creative.
+      const twin = o['same-as'];
+      if (!approved.ids.includes(twin) || twin === libraryId) throw Error(`${twin} is not another ad on the approved step`);
+      const saved = await readJson(s, app, `teardowns/${twin}.json`);
+      if (!saved) throw Error(`${twin} has no saved teardown yet; save it first`);
+      if (!sameCreative(measured, await readMeasured(evidenceDir(s, app, twin)))) throw Error(`reav measured ${libraryId} and ${twin} as different videos (length and cuts); read ${libraryId} on its own`);
+      td = { ...saved.teardown, pace: { shots: measured.shots, average_shot_seconds: measured.averageShotSeconds, duration_seconds: measured.duration, aspect: measured.aspect } };
+      note = `Same creative as ${twin} (same length and cuts measured by reav); its teardown is reused.`;
+    } else {
+      if (!file) throw Error('Pass the teardown JSON file, or --same-as <ad key> for a duplicate');
+      td = validateTeardown(await readSmallJson(file), measured);
+    }
     const dir = join(projectDir(s, app), 'teardowns'); await mkdir(dir, { recursive: true });
-    const facts = [`Studio: ${row.studio}`, `Ad Library signals: ${ranFor(row.daysRunning, row.copies)}`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : [])];
+    const facts = [`Studio: ${row.studio}`, `Ad Library signals: ${ranFor(row.daysRunning, row.copies)}`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : []), ...(note ? [note] : [])];
     await writeFile(join(dir, `${libraryId}.md`), renderMarkdown(td, { title: libraryId, facts }));
-    await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, teardown: td }, null, 2) + '\n');
+    await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, ...(note ? { sameAs: o['same-as'] } : {}), teardown: td }, null, 2) + '\n');
     await writeTeardown(row.pageId, td);
     await logRun(s, app, 'teardown', libraryId);
     console.log(`Teardown for ${libraryId} saved to its Notion row and projects/${app}/teardowns/${libraryId}.md`);

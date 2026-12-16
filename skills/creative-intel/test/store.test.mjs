@@ -43,10 +43,10 @@ test('a new ad becomes one row with every column, and the MP4 and poster', async
   } finally { await fake.close(); }
 });
 
-test('only the 10 longest-running ads are ticked for analysis', async () => {
+test('only the 10 longest-running ads are ticked for analysis (one studio each here)', async () => {
   const fake = await startFake();
   try {
-    const unique = Array.from({ length: 11 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
+    const unique = Array.from({ length: 11 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1, { studio: `Studio ${i}` }));
     const ads = [...unique, unique[0], unique[0], unique[1]];
     const result = await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
     assert.equal(result.added, 11); assert.equal(fake.state.pages.length, 11);
@@ -165,7 +165,7 @@ test('a refresh retries a missing poster and a missing MP4 without touching the 
 test('rows written by another route get the top-10 default when the caller runs it', async () => {
   const fake = await startFake();
   try {
-    const seed = (i, days) => fake.state.pages.push({ id: `p${i}`, parent: { data_source_id: 'ds1' }, properties: { 'Library ID': { title: [{ plain_text: `${1000000000000000 + i}` }] }, 'Days running': { number: days }, Copies: { number: 1 }, 'Send to analysis': { checkbox: false } }, raw: {} });
+    const seed = (i, days) => fake.state.pages.push({ id: `p${i}`, parent: { data_source_id: 'ds1' }, properties: { Studio: { rich_text: [{ plain_text: `Studio ${i}` }] }, Video: { files: [{ type: 'file', name: `${1000000000000000 + i}.mp4`, file: { url: 'https://file.notion.so/x.mp4' } }] }, 'Library ID': { title: [{ plain_text: `${1000000000000000 + i}` }] }, 'Days running': { number: days }, Copies: { number: 1 }, 'Send to analysis': { checkbox: false } }, raw: {} });
     for (let i = 0; i < 12; i++) seed(i, 40 - i);
     assert.equal(await initSelection('ds1'), 10);
     assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis']?.checkbox).length, 10);
@@ -183,7 +183,7 @@ test('the same Library ID twice in one batch is one row', async () => {
 
 const seedBoard = async fake => {
   fake.state.databases.push({ id: 'ads-db', parent: {}, data_sources: [{ id: 'ds1' }], title: [{ plain_text: 'Competitor ads' }] });
-  const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
+  const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1, { studio: `Studio ${i}` }));
   return ads;
 };
 const ticked = fake => fake.state.pages.filter(p => p.raw['Send to analysis']?.checkbox).length;
@@ -297,5 +297,21 @@ test('a Google rerun never moves Last seen back to an earlier last-shown day', a
     await storeAds({ ads: [creative], dataSourceId: 'ds1', observed: '2026-12-16' });
     await storeAds({ ads: [{ ...creative, lastShown: '2026-12-14' }], dataSourceId: 'ds1', observed: '2026-12-16' });
     assert.equal(fake.state.pages[0].raw['Last seen'].date.start, '2026-12-16');
+  } finally { await fake.close(); }
+});
+
+// Intent (CRI-22 part fix-ad-selection-teardown, item 2): on a mixed board the default ticks the ads reav can read - an MP4 in Notion,
+// or a Google ad's YouTube link - and skips a Google ad with no link and an ad whose MP4 failed, rather than wasting a tick on them.
+test('the top-10 default skips ads with no readable video and ticks Google ads that have a YouTube link', async () => {
+  const fake = await startFake();
+  try {
+    const seed = (id, studio, days, { mp4 = false, link = null }) => fake.state.pages.push({ id: `p${id}`, parent: { data_source_id: 'ds1' }, raw: {}, properties: { 'Library ID': { title: [{ plain_text: id }] }, Studio: { rich_text: [{ plain_text: studio }] }, 'Days running': { number: days }, Copies: { number: 1 }, 'Send to analysis': { checkbox: false }, Video: { files: mp4 ? [{ type: 'file', name: `${id}.mp4`, file: { url: 'https://file.notion.so/x.mp4' } }] : [] }, 'Video link': { url: link } } });
+    seed('google-CR07574878651376730113', 'Playrix', 300, { link: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
+    seed('google-CR07574878651376730999', 'Playrix', 290, {});
+    seed('1120217957592147', 'Easybrain', 280, {});
+    seed('tiktok-7157957505971716098', 'TikTok brand', 100, { mp4: true });
+    assert.equal(await initSelection('ds1'), 2);
+    const on = id => fake.state.pages.find(p => p.properties['Library ID'].title[0].plain_text === id).raw['Send to analysis']?.checkbox ?? false;
+    assert.deepEqual(['google-CR07574878651376730113', 'google-CR07574878651376730999', '1120217957592147', 'tiktok-7157957505971716098'].map(on), [true, false, false, true]);
   } finally { await fake.close(); }
 });

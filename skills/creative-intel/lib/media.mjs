@@ -29,10 +29,14 @@ export const assertLibraryId = id => {
 
 // A row's key: Meta's Library ID as it always was, TikTok's and Google's ids behind their own prefix, so no two
 // libraries can ever share a key. The key also names the MP4 file, so it is never anything but these shapes.
+const AD_KEY = String.raw`(?:\d{8,25}|tiktok-\d{8,25}|google-CR\d{10,25})`;
+export const isAdKey = key => new RegExp(`^${AD_KEY}$`).test(String(key));
 export const assertAdKey = key => {
-  if (!/^(?:\d{8,25}|tiktok-\d{8,25}|google-CR\d{10,25})$/.test(String(key))) throw Error(`Not an ad key: ${String(key).slice(0, 40)}`);
+  if (!isAdKey(key)) throw Error(`Not an ad key: ${String(key).slice(0, 40)}`);
   return String(key);
 };
+// The file a saved teardown of an ad is kept in: `<key>.json`.
+export const TEARDOWN_FILE = new RegExp(`^${AD_KEY}\\.json$`);
 export const sourceOfKey = key => key.startsWith('tiktok-') ? 'tiktok' : key.startsWith('google-') ? 'google' : 'meta';
 export const mediaHostsFor = source => source === 'tiktok' ? TIKTOK_MEDIA_HOSTS : source === 'google' ? POSTER_ONLY_HOSTS : AD_MEDIA_HOSTS;
 

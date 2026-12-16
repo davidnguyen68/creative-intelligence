@@ -2,6 +2,7 @@
 // and the three places it is written (markdown, JSON and the Notion row). Text only; no media passes through here.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isAdKey } from './media.mjs';
 
 export const COMPONENTS = ['hook', 'gameplay', 'twist_or_fail', 'win', 'call_to_action', 'end_card'];
 const LABELS = { hook: 'Hook', gameplay: 'Gameplay', twist_or_fail: 'Twist or fail', win: 'Win', call_to_action: 'Call to action', end_card: 'End card' };
@@ -27,7 +28,17 @@ export async function readMeasured(evidenceDir) {
   }
   const duration = Number(manifest.facts?.duration);
   if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(shots) || !shots.length) throw Error('The reav measurements are empty or unreadable');
-  return { duration: round1(duration), shots: shots.length, averageShotSeconds: Math.round((duration / shots.length) * 1000) / 1000, aspect: manifest.facts?.aspect ?? null };
+  const cuts = shots.map(shot => Number(shot?.start_time));
+  return { duration: round1(duration), shots: shots.length, averageShotSeconds: Math.round((duration / shots.length) * 1000) / 1000, aspect: manifest.facts?.aspect ?? null, cuts: cuts.every(Number.isFinite) ? cuts : null };
+}
+
+// The same creative run twice (another copy, another placement): equal shot count, length within 0.3 s and every cut within
+// 0.25 s of its twin, all from reav's measurements. Without readable cut times two ads are never called the same.
+export const SAME_LENGTH_SECONDS = 0.3;
+export const SAME_CUT_SECONDS = 0.25;
+export function sameCreative(a, b) {
+  if (!a.cuts || !b.cuts || a.shots !== b.shots || Math.abs(a.duration - b.duration) > SAME_LENGTH_SECONDS) return false;
+  return a.cuts.every((t, i) => Math.abs(t - b.cuts[i]) <= SAME_CUT_SECONDS);
 }
 
 const need = (input, key) => {
@@ -173,13 +184,19 @@ export function patternsBlocks(stats, patterns, ads) {
 
 export const ranFor = (days, copies) => `${days === null || days === undefined ? 'days running unknown' : `${days} days running`}, ${copies === null || copies === undefined ? 'copies unknown' : `${copies} ${copies === 1 ? 'copy' : 'copies'}`}`;
 
-// One line per ad: "Ad: <Library ID> | <note>". The note helps the approver choose; only the ID is read back.
-export const teardownSettings = (rows, depth = 'standard') => [`Depth: ${depth}`, ...rows.map(r => `Ad: ${r.libraryId} | ${clean(r.studio)}, ${ranFor(r.daysRunning, r.copies)}, ${clean(r.length) || 'length unknown'}`)].join('\n');
+// One line per ad: "Ad: <key> | <note>". The note helps the approver choose; only the key is read back. Depth is quick or
+// standard for every ad; a `Standard:` line names the ads that get the standard reading on a quick step (the top few by signal).
+export const STANDARD_TOP = 3;
+export const teardownSettings = (rows, depth = 'quick', standard = depth === 'quick' ? rows.slice(0, STANDARD_TOP).map(r => r.libraryId) : []) => [
+  `Depth: ${depth}`, ...(standard.length ? [`Standard: ${standard.join(', ')}`] : []),
+  ...rows.map(r => `Ad: ${r.libraryId} | ${clean(r.studio)}, ${ranFor(r.daysRunning, r.copies)}, ${clean(r.length) || 'length unknown'}`)].join('\n');
 export function parseTeardownSettings(settings) {
   const lines = settings.split('\n').map(s => s.trim()).filter(Boolean);
   const depth = lines.find(l => l.startsWith('Depth:'))?.slice(6).trim();
   if (!['quick', 'standard'].includes(depth)) throw Error('Depth must be quick or standard; a deep reading needs its own approval');
   const ids = lines.filter(l => l.startsWith('Ad:')).map(l => l.slice(3).split('|')[0].trim());
-  if (!ids.length || ids.length > 20 || new Set(ids).size !== ids.length || ids.some(id => !/^\d{8,25}$/.test(id))) throw Error('The step must list 1 to 20 different Library IDs');
-  return { depth, ids };
+  if (!ids.length || ids.length > 20 || new Set(ids).size !== ids.length || ids.some(id => !isAdKey(id))) throw Error('The step must list 1 to 20 different ad keys (a Library ID, tiktok-<id> or google-<creative id>)');
+  const standard = (lines.find(l => l.startsWith('Standard:'))?.slice(9) ?? '').split(',').map(x => x.trim()).filter(Boolean);
+  if (standard.some(id => !ids.includes(id))) throw Error('The Standard line may name only ads on the step');
+  return { depth, ids, standard: depth === 'standard' ? ids : standard, depthOf: id => depth === 'standard' || standard.includes(id) ? 'standard' : 'quick' };
 }

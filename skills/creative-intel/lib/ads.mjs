@@ -1,4 +1,6 @@
 // Pure helpers for Ad Library ads: no browser, no Notion.
+import { sourceOfKey } from './media.mjs';
+import { youtubeIds, youtubeUrl } from './winners.mjs';
 
 // The Library shows platforms only as icons. These SVG path prefixes were matched to the
 // names Meta shows on hover; an icon not listed here is reported as "Other".
@@ -13,6 +15,8 @@ const PLATFORM_ICONS = {
 export function platformName(pathPrefix) {
   return PLATFORM_ICONS[pathPrefix.slice(0, 16)] ?? 'Other';
 }
+
+const plainName = name => String(name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 const DAY = 864e5;
 
@@ -73,8 +77,30 @@ export function rankAds(ads) {
   return [...ads].sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || (b.copies ?? 0) - (a.copies ?? 0));
 }
 
-export function topForAnalysis(ads, count = 10) {
-  return new Set(rankAds(ads).slice(0, count).map(a => a.libraryId));
+export const STUDIO_CAP = 3;
+
+// How reav can read an ad's video: the MP4 Notion keeps, or, for a Google Transparency ad, its public YouTube link
+// (the same page winners-fetch hands to reav). `mp4` is the Notion file link, or true where only its presence matters.
+// Anything else has no readable video: it is never ticked and never proposed.
+export function videoSource({ libraryId, mp4, videoLink }) {
+  if (mp4) return { kind: 'mp4', url: mp4 === true ? null : mp4 };
+  const id = sourceOfKey(libraryId) === 'google' ? youtubeIds(videoLink)[0] : null;
+  return id ? { kind: 'youtube', url: youtubeUrl(id) } : null;
+}
+
+// The default tick: the longest-running ads that can be analysed, at most `perStudio` from one studio so a single
+// studio's many copies cannot take all ten. An ad without a studio name is not capped.
+export function topForAnalysis(ads, count = 10, perStudio = STUDIO_CAP) {
+  const taken = new Map(); const picked = [];
+  for (const ad of rankAds(ads)) {
+    if (picked.length >= count) break;
+    if (ad.analysable === false) continue;
+    const studio = plainName(ad.studio);
+    if (studio && (taken.get(studio) ?? 0) >= perStudio) continue;
+    if (studio) taken.set(studio, (taken.get(studio) ?? 0) + 1);
+    picked.push(ad.libraryId);
+  }
+  return new Set(picked);
 }
 
 // The names the Source column and the approved card use for each library.
@@ -83,7 +109,6 @@ export const SOURCE_NAMES = { meta: 'Meta Ad Library', tiktok: 'TikTok Creative 
 // Meta's ads carry no source field, so an ad without one is Meta's.
 export const adSource = ad => ad.source ?? 'meta';
 
-const plainName = name => String(name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // TikTok's Creative Center shows a brand name but no store link, so a brand is tied to a shortlisted app only when its
 // name is exactly the app's Play title or short title. Anything looser would pass off an unrelated game's ad as a

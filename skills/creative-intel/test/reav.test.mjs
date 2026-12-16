@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evidenceDir, fetchAndMeasure, findReav, mediaRoot } from '../lib/reav.mjs';
+import { evidenceDir, fetchAndMeasure, fetchAndMeasureAll, findReav, mediaRoot, parallelLimit } from '../lib/reav.mjs';
 import { YOUTUBE_HOSTS } from '../lib/media.mjs';
 
 const URL_OK = 'https://prod-files-secure.s3.us-west-2.amazonaws.com/abc/1120217957592147.mp4?X-Amz-Signature=deadbeef';
@@ -73,4 +73,31 @@ test('our own video is read from its public YouTube page only, and the same link
   for (const url of ['https://youtu.be/AAAAAAAAAA1', 'https://www.youtube.com.evil.example/watch?v=AAAAAAAAAA1', 'http://www.youtube.com/watch?v=AAAAAAAAAA1']) {
     await assert.rejects(fetchAndMeasure({ ...m, app: 'harudoku', libraryId: 'y', url, hosts: YOUTUBE_HOSTS, run: recorder().run }), /refused/);
   }
+});
+
+// Intent (CRI-22 part fix-ad-selection-teardown, item 3): one call fetches and measures every ad, at most a few at a time.
+test('every job is fetched and measured, never more than the limit at once, and one failure does not stop the others', async () => {
+  const m = await machine(); let running = 0; let peak = 0; const seen = [];
+  const run = async (_cmd, args) => {
+    running++; peak = Math.max(peak, running); seen.push(args[1].split('/').pop());
+    await new Promise(resolve => setTimeout(resolve, 15)); running--;
+    return args[4]?.includes('tiktok-bad') ? { status: 1, stderr: 'fetch failed' } : { status: 0, stderr: '' };
+  };
+  const dirOf = id => join(m.settings.media_dir, 'harudoku', id);
+  const jobs = ['tiktok-7157957505971716001', 'tiktok-7157957505971716002', 'tiktok-bad', 'tiktok-7157957505971716004', 'tiktok-7157957505971716005'].map(libraryId => ({ libraryId, url: `https://file.notion.so/${libraryId}.mp4`, hosts: undefined }));
+  const results = await fetchAndMeasureAll({ jobs, parallel: 2, settings: m.settings, app: 'harudoku', run, roots: m.roots });
+  assert.deepEqual(results.map(r => r.libraryId), jobs.map(j => j.libraryId), 'answers keep the order of the step');
+  assert.deepEqual(results.map(r => r.error ? 'failed' : 'ok'), ['ok', 'ok', 'failed', 'ok', 'ok']);
+  assert.match(results[2].error, /fetch\.py failed for tiktok-bad/);
+  assert.equal(results[0].dir, dirOf('tiktok-7157957505971716001'));
+  assert.equal(peak, 2);
+  assert.equal(seen.filter(n => n === 'measure.py').length, 4, 'the failed ad is not measured');
+});
+
+test('the parallel limit is 2 by default, at most 4, and never more than half the cores', () => {
+  assert.equal(parallelLimit(undefined, 16), 2);
+  assert.equal(parallelLimit(9, 16), 4);
+  assert.equal(parallelLimit(4, 4), 2);
+  assert.equal(parallelLimit(3, 2), 1);
+  assert.equal(parallelLimit(-1, 16), 2);
 });

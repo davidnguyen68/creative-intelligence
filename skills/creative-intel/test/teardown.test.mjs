@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { aggregate, notionProperties, paceLine, parseTeardownSettings, readMeasured, renderMarkdown, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
+import { aggregate, notionProperties, sameCreative, paceLine, parseTeardownSettings, readMeasured, renderMarkdown, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 
 const ci = fileURLToPath(new URL('../bin/ci', import.meta.url));
 
@@ -44,7 +44,7 @@ const six = () => ({ ...good(), absent: [], components: [
 
 test('Pace is read from reav\'s measurements: shot count and average shot length come from the files, not the agent', async () => {
   const measured = await readMeasured(await evidence());
-  assert.deepEqual(measured, { duration: 15, shots: 8, averageShotSeconds: 1.881, aspect: '16:9' });
+  assert.deepEqual(measured, { duration: 15, shots: 8, averageShotSeconds: 1.881, aspect: '16:9', cuts: CUTS });
   const td = validateTeardown({ ...good(), pace: { shots: 99 } }, measured);
   assert.equal(td.pace.shots, 8);
   assert.equal(td.pace.average_shot_seconds, 1.881);
@@ -99,15 +99,15 @@ test('the Notion row gets the eight fields, marks the ad On video home, and labe
 
 test('the approved step lists 1 to 20 different Library IDs and a quick or standard depth, and only the ID is read back', () => {
   const rows = [{ libraryId: '1120217957592147', studio: 'Oakever Games', daysRunning: 85, copies: 1, length: '2:12' }, { libraryId: '1129435459794319', studio: 'Easybrain', daysRunning: 110, copies: 4, length: '0:30' }];
-  const settings = teardownSettings(rows);
-  assert.deepEqual(parseTeardownSettings(settings), { depth: 'standard', ids: ['1120217957592147', '1129435459794319'] });
+  const settings = teardownSettings(rows, 'standard');
+  assert.deepEqual({ ...parseTeardownSettings(settings), depthOf: undefined }, { depth: 'standard', ids: ['1120217957592147', '1129435459794319'], standard: ['1120217957592147', '1129435459794319'], depthOf: undefined });
   assert.deepEqual(parseTeardownSettings(settings.replace('Depth: standard', 'Depth: quick').replace(' | Easybrain, 110 days running, 4 copies, 0:30', '')).ids, ['1120217957592147', '1129435459794319']);
   assert.match(teardownSettings([{ libraryId: '1120217957592147', studio: 'Oakever Games', daysRunning: null, copies: null, length: '' }]), /Ad: 1120217957592147 \| Oakever Games, days running unknown, copies unknown, length unknown/);
   assert.match(settings, /85 days running, 1 copy, 2:12/);
   assert.throws(() => parseTeardownSettings(settings.replace('standard', 'deep')), /Depth must be quick or standard/);
   assert.throws(() => parseTeardownSettings('Depth: standard'), /1 to 20/);
   assert.throws(() => parseTeardownSettings(`${settings}\nAd: 1120217957592147`), /1 to 20 different/);
-  assert.throws(() => parseTeardownSettings(`${settings}\nAd: ../../etc/passwd`), /Library IDs/);
+  assert.throws(() => parseTeardownSettings(`${settings}\nAd: ../../etc/passwd`), /ad keys/);
 });
 
 test('patterns are counted from the saved teardowns and each pattern must cite at least two of them', async () => {
@@ -141,4 +141,33 @@ test('ci teardown-render works alone on any video: no settings, no Notion, just 
   const refused = spawnSync('node', [ci, 'teardown-render', join(dir, 'td.json'), '--evidence', await mkdtemp(join(tmpdir(), 'ci-none-'))], { encoding: 'utf8', env });
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /no reav measurements/);
+});
+
+// Intent (CRI-22 part fix-ad-selection-teardown, items 1, 4 and 5): a step may list TikTok and Google keys, a creative run twice is
+// recognised from reav's measurements, and a quick step names its few standard-depth ads.
+test('the approved step accepts tiktok- and google- keys beside Library IDs and still refuses anything else', () => {
+  const settings = ['Depth: quick', 'Ad: 1120217957592147 | a', 'Ad: tiktok-7157957505971716098 | b', 'Ad: google-CR07574878651376730113 | c'].join('\n');
+  assert.deepEqual(parseTeardownSettings(settings).ids, ['1120217957592147', 'tiktok-7157957505971716098', 'google-CR07574878651376730113']);
+  for (const bad of ['tiktok-12', 'tiktok-', 'google-7157957505971716098', 'meta-1120217957592147', 'tiktok-7157957505971716098/../x']) {
+    assert.throws(() => parseTeardownSettings(`${settings}\nAd: ${bad}`), /ad keys/, bad);
+  }
+});
+
+test('a quick step names its standard-depth ads, which must be on the step; a standard step reads every ad in depth', () => {
+  const rows = ['1120217957592147', '1129435459794319', '1129435459794320', '1129435459794321'].map(libraryId => ({ libraryId, studio: 'S', daysRunning: 1, copies: 1, length: '0:15' }));
+  const quick = parseTeardownSettings(teardownSettings(rows));
+  assert.equal(quick.depth, 'quick');
+  assert.deepEqual(rows.map(r => quick.depthOf(r.libraryId)), ['standard', 'standard', 'standard', 'quick']);
+  assert.throws(() => parseTeardownSettings(teardownSettings(rows).replace(/^Standard:.*$/m, 'Standard: 1120217957592199')), /only ads on the step/);
+  const full = parseTeardownSettings(teardownSettings(rows, 'standard'));
+  assert.deepEqual(rows.map(r => full.depthOf(r.libraryId)), ['standard', 'standard', 'standard', 'standard']);
+});
+
+test('two ads with reav\'s same length and cuts are one creative; a different cut pattern, count or length is not', async () => {
+  const a = await readMeasured(await evidence());
+  assert.ok(sameCreative(a, await readMeasured(await evidence(CUTS.map(t => t + 0.1), 15.2))), 'a re-encode that shifts cuts by 0.1 s');
+  assert.equal(sameCreative(a, await readMeasured(await evidence(CUTS.map((t, i) => i === 4 ? t + 0.6 : t)))), false, 'one cut 0.6 s away');
+  assert.equal(sameCreative(a, await readMeasured(await evidence(CUTS.slice(0, 7)))), false, 'one shot fewer');
+  assert.equal(sameCreative(a, await readMeasured(await evidence(CUTS, 18))), false, 'a longer video');
+  assert.equal(sameCreative({ ...a, cuts: null }, a), false, 'no readable cut times');
 });

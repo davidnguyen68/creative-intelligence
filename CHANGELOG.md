@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0 — 2026-12-16
+
+Only `creative-intel` (skill 1) is published and works as expected. `ad-teardown` is experimental: its code is fixed here, but it stays unpublished and unadvertised while it is fine-tuned with the team. Install only `creative-intel` for now.
+
+- Fix the teardown step for TikTok and Google ads. `ci teardown-propose`, `ci fetch` and `ci teardown-save` accept `tiktok-<id>` and `google-<creative id>` keys as well as Meta Library IDs, and saved teardowns of those ads are found by the patterns and briefs steps. A ticked TikTok ad no longer stops the step.
+- The top-10 default ticks only ads that can be analysed: an MP4 in Notion, or on a Google Transparency ad its public YouTube link, which reav downloads as it does for our own winners. An ad with no readable video is never ticked, and the next-longest ad takes its place. One studio gets at most 3 of the 10 ticks.
+- Add `ci fetch-all <app> <step-id> [--parallel n]`: one call fetches and measures every ad on the approved step, 2 at a time by default (at most 4 and half the computer's cores; setting `reav_parallel`). One ad failing does not stop the rest.
+- Skip duplicate creatives: `fetch-all` names ads whose reav length and cuts match an earlier ad, and `ci teardown-save <app> <step-id> <ad-key> --same-as <twin>` reuses the twin's teardown with the duplicate's own measured pace, only when the measurements agree. Duplicates are left out of the patterns' measured counts.
+- Teardown depth is quick by default (reav's summary and shot sheets, no closer looks); only the top 3 ads by signal are read at standard depth (`--depth standard`, `--standard <n>`). The `ad-teardown` skill says to write the eight fields and not to run reav's claims, audit or board steps.
+- Document that Text and voice is "not transcribed" on Notion MP4s unless a local speech recogniser was installed with consent.
+- The README and skill files say that only `creative-intel` works as expected and is published.
+
 ## 1.6.0 — 2026-12-16
 
 - Add the review stage of phase 5. `ci review-score <app> <readings.json>` takes one week of the per-ad Meta and BI readings Hyper-UA already reads (Meta ad revenue ROAS, impressions, 3-second plays, clicks, spend and installs; BI D1 retention and D3 ad revenue per install) and marks each live variant Learning, Winner, Loser or Scale. It reads nothing from Meta or BI itself.

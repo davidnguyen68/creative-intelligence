@@ -1,6 +1,7 @@
 // Reads the ads waiting for analysis from the Competitor ads board and writes teardown text back; Notion only, no media.
 import { api, queryAll, plain } from './notion.mjs';
 import { TEARDOWN_PROPERTIES, notionProperties } from './teardown.mjs';
+import { videoSource } from './ads.mjs';
 
 // Boards made by an earlier release lack the eight teardown columns; they are added once and never removed.
 export async function ensureTeardownFields(dataSourceId) {
@@ -14,8 +15,9 @@ export async function adRows(dataSourceId) {
   return (await queryAll(dataSourceId)).map(page => {
     const p = page.properties;
     const video = (p.Video?.files ?? []).find(f => f.type === 'file' && f.name?.toLowerCase().endsWith('.mp4'));
+    const libraryId = plain(p['Library ID']);
     return {
-      pageId: page.id, libraryId: plain(p['Library ID']), studio: plain(p.Studio), length: plain(p.Length), daysRunning: p['Days running']?.number ?? null,
+      pageId: page.id, libraryId, video: videoSource({ libraryId, mp4: video?.file?.url, videoLink: p['Video link']?.url }), studio: plain(p.Studio), length: plain(p.Length), daysRunning: p['Days running']?.number ?? null,
       copies: p.Copies?.number ?? null, send: Boolean(p['Send to analysis']?.checkbox), videoUrl: video?.file?.url ?? null, torn: Boolean(plain(p.Hook)), adLink: p['Ad Library link']?.url ?? null
     };
   });

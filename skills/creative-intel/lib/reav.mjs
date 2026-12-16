@@ -1,8 +1,8 @@
 // Hands a video to reav (github.com/kunchenguid/reav) on the video home computer. reav downloads the link into its own
 // evidence folder and measures it there; this module only finds reav, runs its two scripts and keeps the folder private.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { access, mkdir } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { availableParallelism, homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { NOTION_FILE_HOSTS, assertMediaUrl } from './media.mjs';
 
@@ -39,8 +39,33 @@ export async function fetchAndMeasure({ settings, app, libraryId, url, hosts = N
   if (!fetched) await mkdir(join(mediaRoot(settings), app), { recursive: true, mode: 0o700 });
   const uv = await uvPath();
   for (const [script, args] of [...(fetched ? [] : [['fetch.py', [dir, '--', url]]]), ['measure.py', [dir]]]) {
-    const result = run(uv, ['run', join(scripts, script), ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const result = await run(uv, ['run', join(scripts, script), ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (result.status !== 0) throw Error(`reav ${script} failed for ${libraryId}: ${String(result.stderr).split('\n').filter(Boolean).slice(-2).join(' ').replace(/https?:\/\/\S+/g, '[link]')}`);
   }
   return { dir, reused: false };
+}
+
+// The async twin of spawnSync for the parallel run: same `{status, stderr}` answer, and only the last 64 KB of stderr kept.
+export const runAsync = (cmd, args) => new Promise(resolve => {
+  const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] }); let stderr = '';
+  child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-65536); });
+  child.on('error', error => resolve({ status: 1, stderr: error.message }));
+  child.on('close', status => resolve({ status: status ?? 1, stderr }));
+});
+
+// reav's measuring is CPU and disk heavy (ffmpeg), so the run is capped: the setting or --parallel, never above 4 and never
+// above half this computer's cores. The default is 2.
+export const parallelLimit = (asked, cores = availableParallelism()) => Math.max(1, Math.min(Number.isInteger(asked) && asked > 0 ? asked : 2, 4, Math.floor(cores / 2)));
+
+// Fetches and measures every job with at most `parallel` at once. One ad failing never stops the others; each answer says which.
+export async function fetchAndMeasureAll({ jobs, parallel, settings, app, run = runAsync, roots }) {
+  const results = new Array(jobs.length); let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const i = next++; const { libraryId, url, hosts } = jobs[i];
+      try { results[i] = { libraryId, ...(await fetchAndMeasure({ settings, app, libraryId, url, hosts, run, roots })) }; } catch (error) { results[i] = { libraryId, error: error.message }; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(parallelLimit(parallel), jobs.length) }, worker));
+  return results;
 }

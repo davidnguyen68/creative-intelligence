@@ -65,15 +65,20 @@ async function euReach(page, libraryId) {
   return { reach, wall: await wallOf(page) };
 }
 
-// Collects one studio's ads: its exact name first, then each shortlisted app's exact name for apps still unmatched.
+// Ads carry the short game name, not Play's subtitle: the exact phrase "Meowdoku: Brain Puzzle Games" found 296 ads and
+// none linked to the Play package, while "Meowdoku" found the ones that do.
+export const shortName = title => title.split(/\s*[:\-–—|]\s+/)[0].trim() || title;
+
+// Collects one studio's ads: its exact name first, then each unmatched app's short name and full Play title.
 export async function collectStudio({ studio, apps, max = 20, now = new Date(), log = () => {} }) {
   const browser = await launch();
   const report = { studio, runDate: now.toISOString(), attempts: [], ads: [], stopped: null };
   const matchedIds = () => new Set(report.ads.map(a => a.packageName));
   const started = Date.now();
   try {
-    const queries = [studio, ...apps.map(a => a.title)];
-    for (const q of queries) {
+    const queries = [{ q: studio }, ...apps.flatMap(a => [...new Set([shortName(a.title), a.title])].map(q => ({ q, app: a })))];
+    for (const { q, app } of queries) {
+      if (app ? matchedIds().has(app.id) : false) continue;
       if (q !== studio && apps.every(a => matchedIds().has(a.id))) break;
       if (Date.now() - started > STUDIO_BUDGET_MS) { report.timeBudgetUsed = true; break; }
       const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1400, height: 1000 } });

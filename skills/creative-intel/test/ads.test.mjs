@@ -50,3 +50,12 @@ test('EU reach is read when the details show it and is null otherwise', () => {
   assert.equal(parseEuReach('Ad details\nEU transparency\nReach: 12,345\nTargeting'), 12345);
   assert.equal(parseEuReach('Ad details\nClose\nActive\nLibrary ID: 1562614379215496\nPlatforms'), null);
 });
+
+// Intent: phase 2 searches the game's name as ads carry it (live Library: "Meowdoku" matched, the full Play title did not).
+import { shortName } from '../lib/adlibrary.mjs';
+test('the app name is searched without the Play subtitle', () => {
+  assert.equal(shortName('Meowdoku: Brain Puzzle Games'), 'Meowdoku');
+  assert.equal(shortName('Queens Master: Sudoku Puzzle'), 'Queens Master');
+  assert.equal(shortName('Queenzle - Queen Puzzle Game'), 'Queenzle');
+  assert.equal(shortName('Cat Sudoku Brain Puzzle'), 'Cat Sudoku Brain Puzzle');
+});

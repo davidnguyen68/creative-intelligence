@@ -6,6 +6,16 @@ Creative intelligence turns an app or game's design documents into a reviewed wo
 
 The goal is not to copy competitor ads or automate campaign decisions. It is to learn which creative choices appear effective, turn those patterns into testable briefs, and use measured results to improve the next round. Every phase has a named owner and approver. An approval applies only to the proposed action and settings; editing a proposal requires approval again.
 
+## Start or continue skill 1
+
+The assistant asks for one missing answer at a time, explains where to find it, validates it and waits. For a new app it first asks for the app name, then its existing GDD if needed. Say “help” for the current step, “stop” to stop, or “continue [app]” to resume. It skips verified information and checks the existing hub before proposing any shared write.
+
+- **Claude with GitHub:** connect or otherwise make this repository accessible, then ask: “Read this repo and run skill 1 for me step by step.” A repository link alone does not provide access to local tools or Notion.
+- **ChatGPT:** where Skills is available, upload a skill 1 package under Skills → Add → Upload from your computer and select `@creative-intel`: “@creative-intel Start research for [app].” Build the clean upload from this checkout with `scripts/package-creative-intel.sh /absolute/path/creative-intel.zip`. If Skills is unavailable, use the GitHub request above with a repository the client can read. Availability and menus depend on your account.
+- **Local Codex:** open this checkout as the project; `.agents/skills/creative-intel` points to the same source. Use `/skills` to find it, then ask: “$creative-intel Continue [app].” Installing in ChatGPT does not install it in Codex.
+
+The assistant checks actual runtime capabilities. It can review an accessible GDD and draft search terms even without local Chrome or Notion. If a required operation is unavailable, it can offer a nonsecret handoff to local Codex with verified progress; Codex rechecks access and state. It guides a connection manager to the real runner's protected secret input, or offers an administrator handoff if none is available. Never paste a token in chat or put it in a shell profile. The assistant verifies Hyper Cats Studio and the destination, identifies each reviewer separately, and asks before shared changes. Approvals for workflow steps remain in Notion.
+
 ## Skill readiness
 
 Only skill 1, `creative-intel`, is ready to use as expected. Skill 2, `ad-teardown`, is unpublished and still being fine-tuned with the project owner; do not present it as ready.

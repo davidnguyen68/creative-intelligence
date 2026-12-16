@@ -69,7 +69,14 @@ async function ensureAdsViews(ads, fresh) {
   }
 }
 
-export async function setupHub({ app, title, parentPageId }) {
+const bare = id => String(id).replace(/-/g, '');
+
+// A saved hub that is still alive under another parent means the caller passed the wrong parent; creating a hub there
+// would leave the saved board behind and make the next store write to an empty one.
+export async function setupHub({ app, title, parentPageId, savedHubId }) {
+  const saved = savedHubId ? await api(`pages/${savedHubId}`).catch(() => null) : null;
+  const savedParent = saved?.parent?.page_id;
+  if (savedParent && !saved.in_trash && !saved.archived && bare(savedParent) !== bare(parentPageId)) throw Error(`The saved hub is under page ${savedParent}, not ${parentPageId}; pass its real parent`);
   let hub = (await children(parentPageId)).find(k => k.type === 'child_page' && k.child_page?.title === title);
   if (!hub) hub = await api('pages', 'POST', {
     parent: { type: 'page_id', page_id: parentPageId },

@@ -159,7 +159,7 @@ async function main() {
     slug(app);
     const parentPageId = o.parent || s.hub_parent_page_id;
     if (!parentPageId) throw Error('Pass --parent <page-id> of a page inside the Hyper Cats Studio teamspace, shared with the integration');
-    const created = await setupHub({ app, title: o.title || `${app} creative research`, parentPageId });
+    const created = await setupHub({ app, title: o.title || `${app} creative research`, parentPageId, savedHubId: (await readJson(s, app, 'notion.json'))?.hub_page_id });
     if (o['awaiting-trial']) await markBoard(created.ads.id, 'awaitingTrial');
     await writeJson(s, app, 'notion.json', created);
     console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));

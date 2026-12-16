@@ -32,6 +32,17 @@ test('a second setup run reuses the hub, databases and views instead of creating
   } finally { await fake.close(); }
 });
 
+test('setup with a parent other than the saved hub\'s refuses and creates no second hub', async () => {
+  const fake = await startFake();
+  try {
+    const first = await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1' });
+    await assert.rejects(setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: first.hub_page_id, savedHubId: first.hub_page_id }), /pass its real parent/);
+    assert.equal(fake.state.hubs.length, 1);
+    const again = await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1', savedHubId: first.hub_page_id });
+    assert.equal(again.hub_page_id, first.hub_page_id);
+  } finally { await fake.close(); }
+});
+
 test('a setup that died after the first database resumes with the missing databases and views', async () => {
   const fake = await startFake();
   try {

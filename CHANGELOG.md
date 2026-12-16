@@ -1,12 +1,21 @@
 # Changelog
 
-## 1.4.0 — 2026-12-16
+## 1.5.0 — 2026-12-16
 
 - Add our own winners to phase 3. `ci winners-propose` reads an app's Creative videos lists in Notion (read-only), joins them to a Google and Meta results export by YouTube link or exact title, ranks the videos (installs per 1,000 views by default, or 7-day payback; at least 100 spend and 40 installs each, top 10 by default) and posts one Next step for the UA Manager. Videos without a YouTube link are left out and counted.
 - Add `ci winners-fetch`, `ci winners-save` and `ci winners-section`. Each winner on the approved step is read by reav on the video home computer from its public YouTube page and gets the same eight-field teardown; `projects/<app>/own-winners/` holds text only. The section adds **Our winners** at the top of the app's Patterns page, before the competitor patterns, and a Next step for the Video Lead.
 - Read-only on campaigns: results come from a file the person who owns the ad accounts supplies; nothing signs in to Google Ads or Meta or changes a campaign, budget or ad.
-- `ci patterns` saves its input in `projects/<app>/patterns-input.json` and rebuilds the whole page, so a rerun of either step keeps the other. Pages longer than 100 blocks are written in chunks.
+- `ci patterns` and the winners step rebuild the whole page from the patterns saved in `projects/<app>/patterns.json`, so a rerun of either step keeps the other. Pages longer than 100 blocks are written in chunks.
 - New setting `creative_lists` (app to the Notion page or list ids of its Creative videos lists). The skill pack tells the agent that briefs start from Our winners.
+
+## 1.4.0 — 2026-12-16
+
+- Add the briefs stage of phase 4. `ci briefs-save <app> <file>` turns the agent's concept into an Ad briefs row in the app's hub and a file in `projects/<app>/briefs/`: concept, the pattern it uses (a pattern on the approved Patterns page, with reference ads that pattern cites), a control plus 3 to 5 variants that each change one thing (hook, length or ratio), length, cuts in 9:16, 4:5 and 1:1, our own footage to use, a reav recipe, and the owner (Video Team). The board relates each brief to its reference rows on Competitor ads and to the Patterns page.
+- Name every variant with the studio's creative naming guide (`game_vid_theme_recipe_intro_outro_dims_vN`, lowercase, `na` for an unused intro). The name is built by `ci`, never typed, and is the same in the brief, the Meta ad name and BI, so phase 5 can join results on it. The control is `v1`. The app's game code is fixed in `projects/<app>/naming.json` on first use; `index.json` in the briefs folder maps every variant name to its brief.
+- The reav recipe is read from the reference ads' saved teardowns (measured shot length, component order and start times scaled to the brief's length), not typed. Competitor footage is reference only: a footage field that names a competitor Library ID, an Ad Library link or a Meta or Notion file host is refused.
+- Add the hand-offs as Next steps with Approve and Edit: `ci briefs-propose` posts one step per approver, and `ci briefs-advance` moves the brief only when every approver approved the same brief version. Draft to Approved needs the UA Manager and the Product Lead; Approved to In production the Video Lead; In production to Final cut approved the Product Lead; Final cut approved to Live the UA Manager. A brief edited after its step was proposed does not move.
+- `ci patterns` now keeps each pattern's title and ads in `projects/<app>/patterns.json` (rerun it once for an app patterned before 1.4.0). `ci briefs-list` shows each brief's status and next hand-off. Settings gain `approvers.product_lead`.
+- Briefs start only after the Video Lead approved the patterns step.
 
 ## 1.3.0 — 2026-12-16
 

@@ -11,6 +11,10 @@ export const ACTIONS = {
   patterns: 'Approve the patterns drawn from the teardowns. Phase 4 then drafts ad briefs from them.',
   winners: 'Rank our own past videos by their Google and Meta results, take the top ones for this app, and break each down with reav on the video home computer: read it from its public YouTube page, measure and read it locally, and add an Our winners section to the app\'s Patterns page. Read-only on campaigns: no ad account, budget or campaign is touched. Videos and frames stay on that computer.',
   winnersSection: 'Approve the Our winners section of the Patterns page. Briefs then draw on these proven hooks of our own before competitors\'.',
+  briefs_approved: 'Approve the listed ad briefs and their variants. Approval lets the Video Team be handed the briefs; nothing is produced or launched by it.',
+  briefs_production: 'Hand the listed approved ad briefs to the Video Team to produce, from our own footage only.',
+  briefs_final: 'Approve the finished cuts of the listed briefs: every variant in 9:16, 4:5 and 1:1, named exactly as in its brief.',
+  briefs_live: 'Record that the listed briefs are live in Meta, each ad named exactly as its variant name. This records the launch; it launches nothing and moves no budget.',
   collect: 'Collect and store competitor ads: read the public ad libraries named in the settings (Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center; logged out, no paid service) for the listed studios and filters, and write one Notion row per ad with its MP4 where the library serves a file.'
 };
 const dashless = id => String(id ?? '').replace(/-/g, '');
@@ -116,3 +120,7 @@ function validateTikTok(ad, list, tiktok) {
   if (ad.packageName && (!app || app.studio !== ad.studio || app.title !== ad.competitorApp)) throw Error(`Ad ${ad.libraryId} is tied to an app that is not on the shortlist`);
   if (!ad.packageName && tiktok.keep === 'matched') throw Error(`Ad ${ad.libraryId} matches no shortlisted app, and the card keeps matches only`);
 }
+
+// Moving a step to Running already needed an attributable approval; an Approved step is accepted when it is attributable
+// the same way (the approver was its last editor, or the integration recorded their words in chat).
+export const isApproved = (step, botId) => ['Running', 'Done'].includes(step.status) || (step.status === 'Approved' && (step.verified || (step.approval_source === 'Approved in chat' && step.last_edited_by === botId)));

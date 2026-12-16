@@ -1,5 +1,46 @@
 # Review
 
-**Run and review.** The UA Manager launches approved creatives; review results weekly using the agreed measurement and winner rule. The Product Lead approves budget moves. Feed learning into future briefs. The review implementation is delivered separately.
+**Run and review.** The UA Manager launches approved creatives in Meta; the agent never launches, edits or pauses a campaign and never moves a budget. Each week the agent reads how every live variant did, marks it, and proposes what to do; the Product Lead approves or edits the proposals; the UA Manager makes any change in Meta. What won is appended to the app's Patterns page so the next briefs reuse it.
 
-Each step must have an explicit owner, a named approver, inputs and outputs, a time limit and a proposed action. Ask for missing facts instead of guessing. Do not launch campaigns or move budgets merely because a workflow item is approved.
+Launches stay inside Meta's creative test, as Hyper-UA's approved plan sets it (HYU-26): a new or fresh variant is added to the creative test inside the existing ad set of the main campaign, never as a new ad set or campaign. Say so on every proposal that adds a variant.
+
+## The readings
+
+Do not take a new read. Use the Meta and BI readings Hyper-UA already takes per ad for the campaign (HYU-34): Meta's ad revenue ROAS, impressions, 3-second video plays, link clicks, spend and installs per ad, and BI's D1 retention and D3 ad revenue per install by `creative_name`. Ask for or take them from that task's last read; if there is none yet, say so and stop. The Meta ad name must be exactly the variant name from the brief (see `produce.md`), which is what joins Meta, BI and the brief.
+
+Write one JSON file in a private temporary location, for one 7-day week:
+
+- `week_start`, `week_end` (six days later), both `YYYY-MM-DD`.
+- `ads`: one item per ad that delivered, each with `variant_name`, `spend`, `impressions`, `video_3s_views`, `link_clicks`, `installs`, `ad_revenue_roas` (Meta's, as a ratio: 0.27 is 27%), `d1_retention` (0 to 1) and, when BI has it, `d3_ad_revenue_per_install` (dollars). Mark the proven ads of the campaign `"proven": true`: they are the benchmark and get no verdict.
+
+## Score the week
+
+`bin/ci review-score <app> <readings.json>`. It judges only variants of briefs that are Live; an ad name that is not one is refused. It writes:
+
+- an **Our variants** row per variant on the app's hub (the board is created on first use and relates each row to its Ad briefs row): verdict, hook rate (3-second views over impressions), CTR, cost per install, ad revenue ROAS, D1 retention, last week's ROAS and why;
+- the scorecard `projects/<app>/results/<week_start>.md` and `.json`;
+- what won (Winner or Scale), with the brief, the pattern it used and the one thing it changed, appended once to the Patterns page and `projects/<app>/patterns.md`. A later `ci patterns` keeps those weeks.
+
+Re-scoring a week before any decision is recorded replaces its rows and scorecard.
+
+## The rule
+
+Hyper-UA's winner rule (HYU-34), with the 40-install floor (HYU-26):
+
+- **Learning**: under 40 installs in the week. Not judged.
+- **Winner**: ad revenue ROAS at or above the proven ads' average, D1 retention no more than 5 points under theirs, and D3 ad revenue per install no more than 20% worse (when both have it).
+- **Loser**: judged and misses any part.
+- **Scale**: a Winner for a second week in a row that is not falling.
+- **Falling** flag: a Winner whose ad revenue ROAS or hook rate is a tenth or more below the previous week's. It stays Winner, not Scale.
+
+## Propose, decide
+
+`bin/ci review-propose <app> [--week <date>]` posts one Next step for the Product Lead with a line per proposal: **scale** for a Scale (keep it in the creative test inside the main campaign and copy it to the other countries' main campaigns), **switch-off** for a Loser, **fresh-variant** for a falling Winner (draft a new variant of the concept with `briefs-save`, to run inside Meta's creative test). A week with nothing to propose posts nothing. The Product Lead approves, or edits the card: delete a line, or change its action word to `scale`, `switch-off`, `fresh-variant` or `keep`. Follow the creative-intel approval rules, then `bin/ci review-decide <app> <step-id>`. It checks each line against the week's scorecard, records the decision on the Our variants row and the scorecard, and marks the step Done. It changes nothing in Meta: tell the UA Manager what was decided; they make the change.
+
+A new variant goes through the briefs hand-offs like any other, so the UA Manager and Product Lead approve its brief before anything is produced.
+
+## Demo
+
+Until the app's own variants run, `bin/ci review-score <app> <readings.json> --demo` scores any ad names (for example Haru's live ads) and writes only `results/demo-<week>.md` and `.json`: nothing goes to Notion or the Patterns page. Label demo readings as examples.
+
+Each step must have an explicit owner, a named approver, inputs and outputs, a time limit and a proposed action. Ask for missing facts instead of guessing.

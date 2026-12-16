@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 — 2026-12-16
+
+- Add the review stage of phase 5. `ci review-score <app> <readings.json>` takes one week of the per-ad Meta and BI readings Hyper-UA already reads (Meta ad revenue ROAS, impressions, 3-second plays, clicks, spend and installs; BI D1 retention and D3 ad revenue per install) and marks each live variant Learning, Winner, Loser or Scale. It reads nothing from Meta or BI itself.
+- Use Hyper-UA's winner rule: no verdict under 40 installs; a Winner is at or above the proven ads' average ad revenue ROAS, with D1 within 5 points and D3 ad revenue per install no more than 20% worse; Scale is a second winning week that is not falling. A winner whose ROAS or hook rate drops a tenth week on week is flagged Falling and gets a fresh-variant proposal.
+- Add an Our variants Notion board related to Ad briefs, with hook rate (3-second views over impressions), CTR, cost per install, ad revenue ROAS, D1 retention, last week's ROAS, the verdict and the Product Lead's decision. Scorecards go to `projects/<app>/results/`, and what won (brief, pattern, the one change) is appended once per week to the app's Patterns page and `patterns.md`; `ci patterns` keeps those weeks when it rebuilds the page.
+- Add the decision as a Next step: `ci review-propose` posts one step for the Product Lead listing scale, switch-off and fresh-variant proposals, which they approve or edit (delete a line or change its action to keep); `ci review-decide` records the decision on the board and scorecard only. The UA Manager launches and changes every campaign in Meta, and new variants launch inside Meta's creative test, never as a new ad set; the agent changes nothing there.
+- Add `--demo` to `ci review-score`: any ad names (such as Haru's live ads) are scored into `results/demo-<week>` only, with nothing written to Notion or the Patterns page, until an app's own variants run.
+- Settings need `approvers.product_lead` (added in 1.4.0).
+
 ## 1.4.0 — 2026-12-16
 
 - Add the briefs stage of phase 4. `ci briefs-save <app> <file>` turns the agent's concept into an Ad briefs row in the app's hub and a file in `projects/<app>/briefs/`: concept, the pattern it uses (a pattern on the approved Patterns page, with reference ads that pattern cites), a control plus 3 to 5 variants that each change one thing (hook, length or ratio), length, cuts in 9:16, 4:5 and 1:1, our own footage to use, a reav recipe, and the owner (Video Team). The board relates each brief to its reference rows on Competitor ads and to the Patterns page.

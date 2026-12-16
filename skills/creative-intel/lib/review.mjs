@@ -1,0 +1,180 @@
+// Run and review (phase 5): the weekly read of each live variant. The numbers are the Meta and BI readings Hyper-UA already
+// takes per ad (HYU-34); this module only scores them with that task's winner rule and proposes what the Product Lead
+// may approve. It never touches a campaign.
+import { sha } from './briefs.mjs';
+
+// HYU-34's winner rule: at or above the proven ads' average on Meta ad revenue ROAS, D1 retention within 5 points, D3 ad
+// revenue per install no more than 20% worse. HYU-26 adds that a variant is judged only from 40 installs.
+export const MIN_INSTALLS = 40;
+export const D1_POINTS = 0.05;
+export const D3_WORSE = 0.2;
+// A winner has faded when its ad revenue ROAS or hook rate drops by a tenth of last week's value; hook rate is the first
+// number to move when an audience tires of a creative.
+export const FADE_DROP = 0.1;
+export const VERDICTS = ['Learning', 'Winner', 'Loser', 'Scale'];
+export const ACTION_WORDS = ['scale', 'switch-off', 'fresh-variant', 'keep'];
+export const DECISIONS = { scale: 'Scale approved', 'switch-off': 'Switch off approved', 'fresh-variant': 'Fresh variant approved', keep: 'Keep running' };
+
+const DAY = 86400000;
+const date = (value, what) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '') || Number.isNaN(Date.parse(value))) throw Error(`${what} must be a date such as 2026-12-14`);
+  return value;
+};
+const num = (row, key, { max = Infinity, integer = false, optional = false } = {}) => {
+  const value = row[key];
+  if (value === undefined || value === null) { if (optional) return null; throw Error(`${row.variant_name}: ${key} is missing`); }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max || (integer && !Number.isInteger(value))) throw Error(`${row.variant_name}: ${key} must be ${integer ? 'a whole number' : 'a number'} from 0 to ${max === Infinity ? 'any size' : max}`);
+  return value;
+};
+
+// `readings` is the agent's file: the week, and one row per Meta ad with that ad's BI reading joined on the ad name.
+// Rows marked proven are the benchmark; every other row is a variant that gets a verdict.
+export function validateReadings(input) {
+  if (!input || typeof input !== 'object' || !Array.isArray(input.ads)) throw Error('The readings must be a JSON object with an ads list');
+  const week_start = date(input.week_start, 'week_start'); const week_end = date(input.week_end, 'week_end');
+  if (Date.parse(week_end) - Date.parse(week_start) !== 6 * DAY) throw Error('A review week is 7 days: week_end must be 6 days after week_start');
+  const names = new Set();
+  const ads = input.ads.map(row => {
+    if (typeof row?.variant_name !== 'string' || !row.variant_name.trim()) throw Error('Every ad needs a variant_name, the Meta ad name');
+    if (names.has(row.variant_name)) throw Error(`${row.variant_name} appears twice`);
+    names.add(row.variant_name);
+    const out = {
+      variant_name: row.variant_name, proven: row.proven === true,
+      spend: num(row, 'spend'), impressions: num(row, 'impressions', { integer: true }), video_3s_views: num(row, 'video_3s_views', { integer: true }),
+      link_clicks: num(row, 'link_clicks', { integer: true }), installs: num(row, 'installs', { integer: true }),
+      ad_revenue_roas: num(row, 'ad_revenue_roas'), d1_retention: num(row, 'd1_retention', { max: 1 }),
+      d3_ad_revenue_per_install: num(row, 'd3_ad_revenue_per_install', { optional: true })
+    };
+    if (out.impressions === 0) throw Error(`${row.variant_name}: impressions is 0; leave an ad that did not deliver out of the file`);
+    if (out.video_3s_views > out.impressions || out.link_clicks > out.impressions) throw Error(`${row.variant_name}: 3-second views or clicks are above impressions`);
+    return out;
+  });
+  if (!ads.some(a => !a.proven)) throw Error('The readings have no variant to judge');
+  if (!ads.some(a => a.proven)) throw Error('Mark at least one proven ad: the winner rule compares a variant with the proven ads\' average');
+  return { week_start, week_end, ads };
+}
+
+const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
+const round = (n, places) => n === null ? null : Math.round(n * 10 ** places) / 10 ** places;
+
+export function benchmark(ads) {
+  const proven = ads.filter(a => a.proven);
+  const d3 = proven.map(a => a.d3_ad_revenue_per_install).filter(v => v !== null);
+  return { ads: proven.map(a => a.variant_name), roas: mean(proven.map(a => a.ad_revenue_roas)), d1: mean(proven.map(a => a.d1_retention)), d3: d3.length ? mean(d3) : null };
+}
+
+export const metrics = a => ({
+  hook_rate: a.video_3s_views / a.impressions, ctr: a.link_clicks / a.impressions, cpi: a.installs ? a.spend / a.installs : null,
+  roas: a.ad_revenue_roas, d1: a.d1_retention, d3: a.d3_ad_revenue_per_install, installs: a.installs, spend: a.spend
+});
+
+// Why a judged variant won or lost, one clause per part of the rule, so the card shows the evidence and not only the word.
+// Readings are decimals and the benchmark is a mean, so a variant exactly at the line must not lose to float noise.
+const EPS = 1e-9;
+function judge(m, bench) {
+  const checks = [
+    { ok: m.roas >= bench.roas - EPS, text: `ad revenue ROAS ${pct(m.roas)} vs proven ${pct(bench.roas)}` },
+    { ok: m.d1 >= bench.d1 - D1_POINTS - EPS, text: `D1 ${pct(m.d1)} vs proven ${pct(bench.d1)} (5 points allowed)` }
+  ];
+  if (m.d3 !== null && bench.d3 !== null) checks.push({ ok: m.d3 >= bench.d3 * (1 - D3_WORSE) - EPS, text: `D3 ad revenue per install $${m.d3.toFixed(2)} vs proven $${bench.d3.toFixed(2)} (20% allowed)` });
+  return { win: checks.every(c => c.ok), why: checks.map(c => `${c.ok ? 'meets' : 'misses'}: ${c.text}`) };
+}
+const pct = n => `${round(n * 100, 1)}%`;
+
+const fell = (now, before) => before > 0 && now <= before * (1 - FADE_DROP) + EPS;
+
+// `previous` maps a variant name to its latest earlier scored week ({verdict, metrics}). Scale needs two winning weeks in
+// a row that are not falling; a first winning week is only Winner.
+export function scoreWeek(readings, previous = new Map()) {
+  const bench = benchmark(readings.ads);
+  const scores = readings.ads.filter(a => !a.proven).map(a => {
+    const m = metrics(a); const before = previous.get(a.variant_name);
+    if (a.installs < MIN_INSTALLS) return { variant_name: a.variant_name, verdict: 'Learning', fading: false, metrics: m, why: [`${a.installs} installs, under the ${MIN_INSTALLS} needed before judging`] };
+    const { win, why } = judge(m, bench);
+    if (!win) return { variant_name: a.variant_name, verdict: 'Loser', fading: false, metrics: m, why };
+    const wasWinner = before && ['Winner', 'Scale'].includes(before.verdict);
+    const fading = Boolean(wasWinner && (fell(m.roas, before.metrics.roas) || fell(m.hook_rate, before.metrics.hook_rate)));
+    if (fading) why.push(`falling: ad revenue ROAS ${pct(before.metrics.roas)} to ${pct(m.roas)}, hook rate ${pct(before.metrics.hook_rate)} to ${pct(m.hook_rate)} week on week`);
+    return { variant_name: a.variant_name, verdict: wasWinner && !fading ? 'Scale' : 'Winner', fading, metrics: m, why };
+  });
+  return { benchmark: bench, scores };
+}
+
+export const proposalFor = score => score.verdict === 'Scale' ? 'scale' : score.verdict === 'Loser' ? 'switch-off' : score.verdict === 'Winner' && score.fading ? 'fresh-variant' : null;
+
+const ACTION_TEXT = {
+  scale: 'scale: keep it in Meta\'s creative test inside the main campaign and copy it to the other countries\' main campaigns',
+  'switch-off': 'switch off: turn the ad off',
+  'fresh-variant': 'fresh variant: it won but is falling, so draft a new variant of this concept, to run inside Meta\'s creative test',
+  keep: 'keep running'
+};
+export const actionText = action => ACTION_TEXT[action];
+
+// What a proposal line approves: the variant's verdict and numbers for that week, so a line edited to claim better numbers
+// no longer matches its scorecard.
+export const proposalDigest = (week, score) => sha(JSON.stringify([week, score.variant_name, score.verdict, score.fading, score.metrics]));
+
+export function proposals(week, scores) {
+  return scores.flatMap(s => { const action = proposalFor(s); return action ? [{ variant_name: s.variant_name, action, digest: proposalDigest(week, s), why: s.why }] : []; });
+}
+
+// The Next step's settings. Only the Variant lines are read back; the Why lines are for the person reading the card.
+export const reviewSettings = (week, list) => [`Week: ${week}`, ...list.flatMap(p => [`Variant: ${p.variant_name} | ${p.action} | ${p.digest}`, `Why: ${p.variant_name}: ${p.why.join('; ')}`])].join('\n');
+export function parseReviewSettings(settings) {
+  const lines = settings.split('\n').map(l => l.trim()).filter(Boolean);
+  const week = /^Week: (\d{4}-\d{2}-\d{2})$/.exec(lines[0] ?? '')?.[1];
+  if (!week) throw Error('The step\'s first line must read Week: <date the review week started>');
+  const items = lines.filter(l => l.startsWith('Variant:')).map(l => {
+    const m = /^Variant:\s*(\S+)\s*\|\s*(\S+)\s*\|\s*([0-9a-f]{16})$/.exec(l);
+    if (!m) throw Error('A Variant line must read: Variant: <name> | <scale, switch-off, fresh-variant or keep> | <16 hex digits>');
+    if (!ACTION_WORDS.includes(m[2])) throw Error(`${m[1]}: the action must be one of ${ACTION_WORDS.join(', ')}`);
+    return { variant_name: m[1], action: m[2], digest: m[3] };
+  });
+  if (!items.length || new Set(items.map(i => i.variant_name)).size !== items.length) throw Error('The step must list at least one variant, each once');
+  return { week, items };
+}
+
+const money = n => n === null ? 'n/a' : `$${n.toFixed(2)}`;
+export function renderScorecard({ app, week_start, week_end, benchmark: b, scores, demo, workflow_version, decisions = [] }) {
+  const rows = scores.map(s => `| ${s.variant_name} | ${s.verdict}${s.fading ? ' (falling)' : ''} | ${s.metrics.installs} | ${pct(s.metrics.hook_rate)} | ${pct(s.metrics.ctr)} | ${money(s.metrics.cpi)} | ${pct(s.metrics.roas)} | ${pct(s.metrics.d1)} |`);
+  return [
+    `# Review scorecard: ${app}, week of ${week_start}`, '',
+    ...(demo ? ['**Demo run.** The numbers are example readings on Haru\'s live ad names, not results; nothing was written to Notion.', ''] : []),
+    `- Week: ${week_start} to ${week_end}`, `- Workflow version: ${workflow_version}`,
+    `- Proven ads (the benchmark): ${b.ads.join(', ')}; ad revenue ROAS ${pct(b.roas)}, D1 ${pct(b.d1)}${b.d3 === null ? '' : `, D3 ad revenue per install ${money(b.d3)}`}`,
+    `- Rule: judged from ${MIN_INSTALLS} installs; Winner at or above the proven ROAS, D1 within 5 points, D3 no more than 20% worse; Scale after two winning weeks that are not falling`, '',
+    '| Variant | Verdict | Installs | Hook rate | CTR | Cost per install | Ad revenue ROAS | D1 |', '| --- | --- | --- | --- | --- | --- | --- | --- |', ...rows, '',
+    '## Why', '', ...scores.map(s => `- ${s.variant_name}: ${s.verdict}${s.fading ? ', falling' : ''}; ${s.why.join('; ')}`), '',
+    '## Decisions', '', ...(decisions.length ? decisions.map(d => `- ${d.variant_name}: ${DECISIONS[d.action]} (${d.decided_at.slice(0, 10)})`) : ['None recorded yet. The Product Lead decides on the weekly Next step; the UA Manager makes any change in Meta.']), ''
+  ].join('\n');
+}
+
+// Appended to the Patterns page: what won, which pattern and which single change it carried, so the next brief can reuse it.
+export const wonHeading = week => `What won in review: week of ${week}`;
+export const wonLine = w => `${w.variant_name} (${w.verdict}): brief "${w.brief}", pattern "${w.pattern}", ${w.change === 'control' ? 'the control cut' : `changed ${w.change}${w.value === null ? '' : ` to ${w.value}`}`}. Ad revenue ROAS ${pct(w.roas)} against ${pct(w.benchmark_roas)} for the proven ads, hook rate ${pct(w.hook_rate)}, cost per install ${money(w.cpi)}, D1 ${pct(w.d1)}.`;
+const rich = value => [{ text: { content: value.slice(0, 1900) } }];
+export const wonBlocks = (week, wins) => [
+  { object: 'block', type: 'heading_3', heading_3: { rich_text: rich(wonHeading(week)) } },
+  ...wins.map(w => ({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rich(wonLine(w)) } }))
+];
+export const wonMarkdown = (week, wins) => ['', `### ${wonHeading(week)}`, '', ...wins.map(w => `- ${wonLine(w)}`), ''].join('\n');
+
+// Properties of an Our variants row.
+const r = value => [{ text: { content: String(value ?? '').slice(0, 1900) } }];
+export const variantProperties = ({ score, week_start, briefRowId, change, value, file, previousRoas }) => ({
+  Name: { title: r(score.variant_name) }, ...(briefRowId ? { Brief: { relation: [{ id: briefRowId }] } } : {}),
+  Status: { select: { name: score.verdict } }, Falling: { checkbox: score.fading }, Change: { rich_text: r(value === null || value === undefined ? change : `${change}: ${value}`) },
+  'Week of': { date: { start: week_start } }, Installs: { number: score.metrics.installs },
+  'Hook rate': { number: round(score.metrics.hook_rate, 4) }, CTR: { number: round(score.metrics.ctr, 4) }, 'Cost per install': { number: round(score.metrics.cpi, 4) },
+  'Ad revenue ROAS': { number: round(score.metrics.roas, 4) }, 'D1 retention': { number: round(score.metrics.d1, 4) },
+  'Previous ROAS': { number: previousRoas === undefined ? null : round(previousRoas, 4) }, Why: { rich_text: r(score.why.join('; ')) }, Scorecard: { rich_text: r(file) }
+});
+
+const select = names => ({ select: { options: names.map(name => ({ name })) } });
+export const variantsSchema = briefsDataSourceId => ({
+  Name: { title: {} }, Brief: { relation: { data_source_id: briefsDataSourceId, type: 'single_property', single_property: {} } },
+  Status: select(VERDICTS), Falling: { checkbox: {} }, Change: { rich_text: {} }, 'Week of': { date: {} }, Installs: { number: { format: 'number' } },
+  'Hook rate': { number: { format: 'percent' } }, CTR: { number: { format: 'percent' } }, 'Cost per install': { number: { format: 'dollar' } },
+  'Ad revenue ROAS': { number: { format: 'percent' } }, 'D1 retention': { number: { format: 'percent' } }, 'Previous ROAS': { number: { format: 'percent' } },
+  Why: { rich_text: {} }, Decision: select(Object.values(DECISIONS)), Scorecard: { rich_text: {} }
+});

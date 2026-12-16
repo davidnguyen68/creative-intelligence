@@ -13,6 +13,7 @@ export const ACTIONS = {
   briefs_production: 'Hand the listed approved ad briefs to the Video Team to produce, from our own footage only.',
   briefs_final: 'Approve the finished cuts of the listed briefs: every variant in 9:16, 4:5 and 1:1, named exactly as in its brief.',
   briefs_live: 'Record that the listed briefs are live in Meta, each ad named exactly as its variant name. This records the launch; it launches nothing and moves no budget.',
+  review: 'Record the Product Lead\'s decision on each listed live ad variant from the weekly review. A decision changes no campaign: the UA Manager makes every change in Meta, and a fresh variant is launched only inside Meta\'s creative test, never as a new ad set.',
   collect: 'Collect and store competitor ads: read the public ad libraries named in the settings (Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center; logged out, no paid service) for the listed studios and filters, and write one Notion row per ad with its MP4 where the library serves a file.'
 };
 const dashless = id => String(id ?? '').replace(/-/g, '');

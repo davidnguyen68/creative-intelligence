@@ -26,11 +26,11 @@ import { DEFAULTS, competitorHeading, digest, normalizeVideos, parseResults, par
 import { readCreativeLists } from '../lib/winners-store.mjs';
 import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGateSettings, slugOf, validateBrief, ROLE_LABELS } from '../lib/briefs.mjs';
 import { briefRows, briefsDir, ensureBriefsDatabase, readBriefs, setBriefStatus, writeBriefFiles, writeBriefRow } from '../lib/briefs-store.mjs';
-import { DECISIONS, actionText, parseReviewSettings, proposals, renderScorecard, reviewSettings, scoreWeek, validateReadings, variantProperties } from '../lib/review.mjs';
+import { DECISIONS, actionText, parseExport, parseReviewSettings, proposals, renderScorecard, reviewSettings, scoreWeek, validateReadings, variantProperties } from '../lib/review.mjs';
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
 import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.6.0';
+const version = '1.7.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -442,7 +442,7 @@ async function main() {
     const earlier = await readJson(s, app, 'patterns.json');
     if (earlier && !earlier.patterns) throw Error(`The Patterns page for ${app} was made by an earlier release; run ci patterns ${app} again once, then this step`);
     const hooks = validateHooks(await readSmallJson(file), winners.map(w => w.id));
-    const rule = { rankBy: approved.rankBy, network: approved.network, minSpend: approved.minSpend, minInstalls: approved.minInstalls, analysed: winners.length, approved: approved.ids.length };
+    const rule = { rankBy: approved.rankBy, network: approved.network, minSpend: approved.minSpend, minInstalls: approved.minInstalls, d7Kind: winners[0].d7Kind, analysed: winners.length, approved: approved.ids.length };
     const section = { app, stepId, winners: winners.map(({ resultsDigest, ...w }) => w), hooks, rule };
     await writeJson(s, app, 'own-winners.json', section);
     await writeFile(join(projectDir(s, app), 'own-winners.md'), renderWinners(app, section));
@@ -520,9 +520,17 @@ async function main() {
     console.log(JSON.stringify({ moved: moves.map(m => m.row.title), status: gate.to, next_gate: nextGate(gate.to) }, null, 2));
   } else if (command === 'review-score') {
     // The readings are the Meta and BI numbers Hyper-UA already reads per ad (HYU-34); nothing here reads Meta or BI, and nothing changes a campaign.
-    const [app, readingsFile] = positionals(); const o = parse({ demo: { type: 'boolean' } });
-    if (!app || !readingsFile) throw Error('Pass the app and the readings JSON file');
-    const readings = validateReadings(await readSmallJson(readingsFile));
+    const [app, readingsFile] = positionals(); const o = parse({ demo: { type: 'boolean' }, 'week-start': { type: 'string' }, proven: { type: 'string' } });
+    if (!app || !readingsFile) throw Error('Pass the app and the Meta and BI export (a CSV with --week-start, or a readings JSON file)');
+    // The export is read as it is, so no number is retyped; a readings JSON file stays accepted.
+    let raw;
+    if (/\.json$/i.test(readingsFile)) raw = await readSmallJson(readingsFile);
+    else {
+      if (!o['week-start']) throw Error('A CSV export needs --week-start <the Monday of the review week, YYYY-MM-DD>');
+      if ((await stat(readingsFile)).size > 8 * 1024 * 1024) throw Error('The export is over 8 MB');
+      raw = parseExport(await readFile(readingsFile, 'utf8'), { weekStart: o['week-start'], proven: (o.proven ?? '').split(',').map(n => n.trim()).filter(Boolean) });
+    }
+    const readings = validateReadings(raw);
     const dir = projectDir(s, app); const demo = Boolean(o.demo);
     const earlier = await readScorecard(dir, readings.week_start, demo);
     if (earlier?.decisions?.length) throw Error(`Decisions are already recorded for the week of ${readings.week_start}; its scorecard is final`);
@@ -553,7 +561,7 @@ async function main() {
       if (wins.length || (await keptWins(dir)).blocks.length) { await upsertPatternsPage(st.hub_page_id, app, await patternsPageBlocks(s, app)); appended = wins.length > 0; }
     }
     await logRun(s, app, demo ? 'review-demo' : 'review', `${readings.week_start}: ${scores.map(x => `${x.variant_name} ${x.verdict}`).join('; ')}`);
-    console.log(JSON.stringify({ scorecard, demo, rows, patterns_appended: appended, proposals: card.proposals.map(p => ({ variant: p.variant_name, action: p.action })) }, null, 2));
+    console.log(JSON.stringify({ scorecard, demo, rows, patterns_appended: appended, weak_early: scores.filter(x => x.weak).map(x => x.variant_name), proposals: card.proposals.map(p => ({ variant: p.variant_name, action: p.action })) }, null, 2));
   } else if (command === 'review-propose') {
     const [app] = positionals(); const o = parse({ week: { type: 'string' } });
     const dir = projectDir(s, app); const st = await hub(s, app);
@@ -578,6 +586,8 @@ async function main() {
     const decided_at = new Date().toISOString(); card.decisions = items.map(i => ({ variant_name: i.variant_name, action: i.action, decided_at }));
     const rows = new Map((await variantRows(st.variants.dataSourceId)).map(r => [r.name, r.id]));
     for (const d of card.decisions) { if (!rows.has(d.variant_name)) throw Error(`${d.variant_name} is not on the Our variants board`); }
+    const later = (await variantRows(st.variants.dataSourceId)).filter(r => card.decisions.some(d => d.variant_name === r.name) && r.weekOf !== week).map(r => r.name);
+    if (later.length) throw Error(`${later.join(', ')} has been scored for another week since; its row shows the newer verdict, so a decision for the week of ${week} is not recorded on it`);
     for (const d of card.decisions) await setDecision(rows.get(d.variant_name), DECISIONS[d.action]);
     await writeScorecard(dir, card, renderScorecard(card), { demo: false });
     await notion(`pages/${encodeURIComponent(step.id)}`, 'PATCH', { properties: { Status: { select: { name: 'Done' } }, Result: { rich_text: text(`Recorded ${card.decisions.length} decision${card.decisions.length === 1 ? '' : 's'}; the UA Manager makes the changes in Meta`) } } });

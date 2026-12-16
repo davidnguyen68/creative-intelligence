@@ -76,7 +76,7 @@ test('scoring writes an Our variants row per variant related to its brief, a sco
     assert.equal(row(m.fake, NAMES[2]).Status.select.name, 'Learning'); assert.equal(row(m.fake, NAMES[3]).Status.select.name, 'Loser');
     const card = JSON.parse(await readFile(join(m.project, 'results', '2026-12-14.json'), 'utf8'));
     assert.deepEqual(card.proposals.map(p => [p.variant_name, p.action]), [[NAMES[3], 'switch-off']]);
-    assert.match(await readFile(join(m.project, 'results', '2026-12-14.md'), 'utf8'), /\| Variant \| Verdict \| Installs \| Hook rate \| CTR \| Cost per install \| Ad revenue ROAS \| D1 \|/);
+    assert.match(await readFile(join(m.project, 'results', '2026-12-14.md'), 'utf8'), /\| Variant \| Verdict \| Installs \(week\) \| Installs \(test\) \| Hook rate \| CTR \| Cost per install \| Ad revenue ROAS \| D1 \(95% interval\) \|/);
     assert.equal(wonText(m.fake).length, 3);
     assert.deepEqual(wonText(m.fake).map(t => t.slice(0, 120)), ['What won in review: week of 2026-12-14', `${NAMES[0]} (Winner): brief "Cat solves the grid", pattern "Logo reveal opens", the control cut. Ad revenue ROAS 28% against 2`.slice(0, 120), `${NAMES[1]} (Winner): brief "Cat solves the grid", pattern "Logo reveal opens", changed hook to The grid is almost full and one cell blinks.`.slice(0, 120)]);
     assert.match(wonText(m.fake)[2], /changed hook to The grid is almost full and one cell blinks\./);
@@ -138,7 +138,7 @@ test('a proposal line whose digest does not match its scorecard, or a step for a
     step.properties.Settings = { rich_text: [{ plain_text: settings.replace(/\| [0-9a-f]{16}\n/, '| 0000000000000000\n') }] };
     approve(m.fake, step.id);
     const forged = await m.cli('review-decide', 'harudoku', step.id); assert.equal(forged.ok, false); assert.match(forged.err, /no longer matches its scorecard/);
-    assert.equal(rows(m.fake).filter(r => r.raw.Decision).length, 0);
+    assert.equal(rows(m.fake).filter(r => r.raw.Decision?.select).length, 0);
     // The same week read again with other numbers (a corrected export) must be proposed afresh, not decided on the old line.
     step.properties.Settings = { rich_text: [{ plain_text: settings }] };
     assert.ok((await m.score({ ...week1, ads: week1.ads.map(a => a.variant_name === NAMES[3] ? { ...a, ad_revenue_roas: 0.2 } : a) })).ok);
@@ -186,5 +186,54 @@ test('rebuilding the Patterns page with ci patterns keeps the weeks of wins', as
     assert.ok(pageText(m.fake).some(t => t.includes('Grid fills on the beat')));
     assert.deepEqual(wonText(m.fake).filter(t => t.startsWith('What won')), ['What won in review: week of 2026-12-14']);
     assert.match(await readFile(join(m.project, 'patterns.md'), 'utf8'), /### What won in review: week of 2026-12-14/);
+  } finally { await m.fake.close(); }
+});
+
+// Intent (CRI-22 winner_rule b): one row per variant; scoring the next week clears the old Decision, and a decision for an
+// older week is not written beside a newer verdict.
+test('scoring the next week clears the Decision on the variant\'s row, and a decision for the older week is refused', async () => {
+  const m = await machine();
+  try {
+    assert.ok((await m.score(week1)).ok); assert.ok((await m.score(week2)).ok);
+    assert.ok((await m.cli('review-propose', 'harudoku')).ok);
+    const [step] = steps(m.fake); approve(m.fake, step.id);
+    assert.ok((await m.cli('review-decide', 'harudoku', step.id)).ok);
+    assert.equal(row(m.fake, NAMES[0]).Decision.select.name, 'Scale approved');
+    const week3 = { week_start: '2026-12-28', week_end: '2027-01-03', ads: week2.ads };
+    assert.ok((await m.score(week3)).ok);
+    assert.equal(rows(m.fake).length, 4);
+    assert.equal(row(m.fake, NAMES[0]).Decision.select, null); assert.equal(row(m.fake, NAMES[0])['Week of'].date.start, '2026-12-28');
+    // The week 2 step proposed again would write week 2's decision beside week 3's verdict.
+    const old = await m.cli('review-decide', 'harudoku', step.id); assert.equal(old.ok, false);
+  } finally { await m.fake.close(); }
+});
+
+// Intent (CRI-22 winner_rule d): the CLI reads the export CSV itself.
+test('ci review-score reads a Meta and BI export CSV with --week-start and --proven, and needs the week', async () => {
+  const m = await machine();
+  try {
+    const cell = a => [a.variant_name, a.spend, a.impressions, a.video_3s_views, a.link_clicks, a.installs, `${a.ad_revenue_roas * 100}%`, `${a.d1_retention * 100}%`, a.d3_ad_revenue_per_install].join(',');
+    const csv = ['Ad name,Amount spent (USD),Impressions,3-second video plays,Link clicks,Installs,Ad revenue ROAS,D1 retention,D3 ad revenue per install', ...week1.ads.map(cell)].join('\n');
+    const file = join(m.dir, 'export.csv'); await writeFile(file, csv);
+    const noWeek = await m.cli('review-score', 'harudoku', file); assert.equal(noWeek.ok, false); assert.match(noWeek.err, /needs --week-start/);
+    const out = await m.cli('review-score', 'harudoku', file, '--week-start', '2026-12-14', '--proven', 'Losing Freeze,Losing B Shield skill'); assert.ok(out.ok, out.err);
+    assert.equal(row(m.fake, NAMES[1]).Status.select.name, 'Winner'); assert.equal(row(m.fake, NAMES[3]).Status.select.name, 'Loser');
+    assert.equal(JSON.parse(out.out).weak_early.length, 0);
+  } finally { await m.fake.close(); }
+});
+
+// Intent (CRI-22 winner_rule a, c): a week skipped between two wins is not Scale; scoring week 1 again rewrites its wins.
+test('a gap week keeps a winner at Winner, and re-scoring a week with other numbers rewrites that week\'s wins in patterns.md', async () => {
+  const m = await machine();
+  try {
+    assert.ok((await m.score(week1)).ok);
+    assert.ok((await m.score({ ...week2, week_start: '2026-12-28', week_end: '2027-01-03' })).ok);
+    assert.equal(row(m.fake, NAMES[0]).Status.select.name, 'Winner');
+    const worse = { ...week1, ads: week1.ads.map(a => a.variant_name === NAMES[0] ? { ...a, ad_revenue_roas: 0.1 } : a) };
+    assert.ok((await m.score(worse)).ok);
+    const md = await readFile(join(m.project, 'patterns.md'), 'utf8');
+    assert.equal((md.match(/week of 2026-12-14/g) ?? []).length, 1);
+    assert.ok(!md.includes(`${NAMES[0]} (Winner): brief "Cat solves the grid", pattern "Logo reveal opens", the control cut. Ad revenue ROAS 28%`));
+    assert.ok(md.includes(`${NAMES[1]} (Winner)`));
   } finally { await m.fake.close(); }
 });

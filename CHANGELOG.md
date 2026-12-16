@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.0 — 2026-12-16
+
+Makes the weekly winner rule sound, following the review of 1.6.0. Only the creative-intel skill (find, collect, our winners, briefs, weekly review) is the supported part of this pack; the ad-teardown skill still needs fine-tuning and is not ready for use.
+
+- Score from the export. `ci review-score <app> <export.csv> --week-start <date> [--proven a,b]` reads the Meta and BI export for the week as it is (Meta's own headers such as Ad name, Amount spent, 3-second video plays; percentages and thousands separators; a `proven` column or `--proven` list), so no number is retyped. A readings JSON file is still accepted.
+- Benchmark. The proven ads are pooled: ROAS is total ad revenue over total spend, D1 and D3 are weighted by installs. A plain mean let one small ad with a spike set a 90% ROAS bar where the pooled bar was 30.5%.
+- Installs over the whole test. A variant is judged once its installs across all its weeks reach 40, and one that spent more than 40 times the proven cost per install without reaching 40 installs is a Loser on cost and is proposed for switch-off.
+- Early Weak flag. Under 40 installs, a hook rate or CTR below 80% of the proven ads' (from 2,000 impressions in the week) marks the variant weak early on the scorecard and in its Why. It stays Learning and proposes nothing.
+- D1 uncertainty. The scorecard shows D1 with its 95% interval per variant, about ±15 points at 40 installs, and says the 5-point D1 test is a rough check until installs grow.
+- Scale only after an adjacent winning week. A win, a skipped week and a win is a Winner, not Scale.
+- One row per variant, and no stale decision. Scoring a new week clears the row's Decision, and a decision for an older week is refused once the row shows a newer one.
+- Re-scoring a week rewrites that week's wins in `patterns.md` (it used to keep the first version); a week with no wins now leaves none.
+- Own winners. Google and Meta are no longer compared raw: each network's rate is divided by that network's own pooled rate, and a video's index averages those ratios over the networks it ran on. The rate is labelled installs per 1,000 impressions, and a results CSV may carry `d7_ad_revenue` instead of `d7_value` for a game that earns from ads, named 7-day ad revenue payback.
+- README and the skill pack state that only creative-intel is supported for now.
+
 ## 1.6.0 — 2026-12-16
 
 - Add the review stage of phase 5. `ci review-score <app> <readings.json>` takes one week of the per-ad Meta and BI readings Hyper-UA already reads (Meta ad revenue ROAS, impressions, 3-second plays, clicks, spend and installs; BI D1 retention and D3 ad revenue per install) and marks each live variant Learning, Winner, Loser or Scale. It reads nothing from Meta or BI itself.

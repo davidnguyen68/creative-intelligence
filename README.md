@@ -1,5 +1,7 @@
 # Creative intelligence
 
+> **Status.** Only the `creative-intel` skill (find, collect, own winners, briefs, weekly review) works as expected today. The `ad-teardown` skill (video analysis with reav) still needs fine-tuning together with the team and is not ready for use; treat its output as a draft.
+
 Creative intelligence turns an app or game's existing design documents into a reviewed, measurable workflow for learning from competitor ads and making original creative variants. It is a portable Agent Skills pack: `creative-intel` coordinates the work and `ad-teardown` uses [reav](https://github.com/kunchenguid/reav) to inspect video. The team works through Notion approval steps; an agent performs the approved actions. The workflow is on request, not scheduled.
 
 The goal is not to copy competitor ads or automate campaign decisions. It is to learn which creative choices appear effective, turn those patterns into testable briefs, and use measured results to improve the next round. Every phase has a named owner and approver. An approval applies only to the proposed action and settings; editing a proposal requires approval again.
@@ -77,7 +79,7 @@ The separation is intentional: public collection and Notion keep the team’s sh
 1. The UA Manager selects collected ads to analyse in an approved Next step. The workflow uses the MP4 held in Notion, not an expiring ad-library URL.
 2. On the video-home machine, `ad-teardown` passes the selected video to reav. reav downloads/measures it locally; local copies, frames and evidence stay outside the repository.
 3. The agent records eight fields: hook, visual style, components with timecodes, pace, text and voice, sound, call to action, and why it likely works. It saves text to the Notion row and `projects/<app>/teardowns/`.
-4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 views; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
+4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 impressions, each network against its own average; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
 5. Approved own winners with public YouTube links receive the same reav teardown. Text is saved under `projects/<app>/own-winners/`.
 6. Once enough competitor teardowns exist, the agent builds measured patterns citing at least two ads. It places **Our winners** before competitor patterns and proposes the combined Patterns page to the Video Lead for approval.
 
@@ -166,5 +168,6 @@ The skill pack is versioned as a whole with semantic versions and `CHANGELOG.md`
 | 1.4.0 | Approved creative briefs, controls and one-change variants, stable cross-system names and hand-offs. |
 | 1.5.0 | Our own winners, ranked from supplied results and placed before competitor patterns. |
 | 1.6.0 | Weekly scoring, install threshold, winner/scale rules and Product Lead recommendations. |
+| 1.7.0 | Sound winner rule: scoring from the Meta and BI export, spend-weighted benchmark, installs over the whole test, early Weak flag, D1 uncertainty, adjacent-week Scale, network-normalised own-winner ranking. |
 
 **Not included:** automatic campaign launches or edits, account sign-in to Meta/Google/BI, a scheduled agent run, or video stored in Git. The team supplies result exports/readings and makes campaign changes itself. These limits protect account access and keep approval and budget decisions with their owners.

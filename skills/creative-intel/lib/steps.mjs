@@ -1,12 +1,15 @@
 // Binds a run to the exact Next step the UA Manager approved, never to any page that happens to say Running.
 import { createHash } from 'node:crypto';
-import { storeTarget } from './ads.mjs';
+import { storeTarget, adSource, SOURCE_NAMES as SOURCES } from './ads.mjs';
+import { INDUSTRIES, PERIODS, adLink as tiktokLink } from './tiktok.mjs';
+import { adLink as googleLink } from './googleads.mjs';
 
+export { SOURCES };
 export const ACTIONS = {
   shortlist: 'Approve the search words and the shortlist of competitor apps. Phase 2 then reads each studio\'s ads from the public Ad Library.',
   teardown: 'Break down the listed competitor ads with reav on the video home computer: take each MP4 from its Notion row, measure and read it locally, and write the eight teardown fields back to the row. Videos and frames stay on that computer.',
   patterns: 'Approve the patterns drawn from the teardowns. Phase 4 then drafts ad briefs from them.',
-  collect: 'Collect and store competitor ads: read each listed studio\'s running video ads in the public Ad Library (logged out, all countries) and write one Notion row per ad with its MP4.'
+  collect: 'Collect and store competitor ads: read the public ad libraries named in the settings (Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center; logged out, no paid service) for the listed studios and filters, and write one Notion row per ad with its MP4 where the library serves a file.'
 };
 const dashless = id => String(id ?? '').replace(/-/g, '');
 const sha = value => createHash('sha256').update(value).digest('hex').slice(0, 16);
@@ -29,20 +32,38 @@ export function checkStep({ step, page, app, database, approverId, botId, action
 
 export const shortlistDigest = list => sha(JSON.stringify(list.apps.map(a => [a.id, a.title, a.studio, a.appleId ?? null]).sort()));
 
-export function collectSettings(list, studios, max) {
-  return [`Max ads per studio: ${max}`, `Shortlist: ${shortlistDigest(list)}`, ...studios.map(s => `Studio: ${s}`)].join('\n');
+export function collectSettings(list, studios, max, more = {}) {
+  const sources = more.sources ?? ['meta'];
+  const tiktok = sources.includes('tiktok') ? more.tiktok : null;
+  return [`Max ads per studio: ${max}`, `Shortlist: ${shortlistDigest(list)}`, `Sources: ${sources.map(s => SOURCES[s]).join(', ')}`,
+    ...(tiktok ? [...(tiktok.industry ? [`TikTok industry: ${tiktok.industry}`] : []), `TikTok region: ${tiktok.region}`, `TikTok period: ${tiktok.period}`, `TikTok max: ${tiktok.max}`, `TikTok keep: ${tiktok.keep ?? 'all'}`] : []),
+    ...studios.map(s => `Studio: ${s}`)].join('\n');
 }
 
-// Reads the approved card, so edits made before approval count and flags cannot override them.
+// Reads the approved card, so edits made before approval count and flags cannot override them. A card with no Sources
+// line reads Meta only, the narrowest reading.
 export function parseCollect(settings, list) {
   const lines = settings.split('\n').map(s => s.trim()).filter(Boolean);
-  const max = Number(lines.find(l => l.startsWith('Max ads per studio:'))?.split(':')[1]);
+  const value = key => lines.find(l => l.startsWith(`${key}:`))?.slice(key.length + 1).trim();
+  const max = Number(value('Max ads per studio'));
   if (!Number.isInteger(max) || max < 1 || max > 50) throw Error('Max ads per studio must be 1-50');
-  if (lines.find(l => l.startsWith('Shortlist:'))?.split(':')[1].trim() !== shortlistDigest(list)) throw Error('The shortlist changed after this step was proposed');
+  if (value('Shortlist') !== shortlistDigest(list)) throw Error('The shortlist changed after this step was proposed');
   const known = new Set(list.apps.map(a => a.studio));
   const studios = lines.filter(l => l.startsWith('Studio:')).map(l => l.slice(7).trim());
   if (!studios.length || studios.some(s => !known.has(s)) || new Set(studios).size !== studios.length) throw Error('The step lists no studios, an unknown studio or a duplicate');
-  return { studios, max };
+  const named = (value('Sources') ?? SOURCES.meta).split(',').map(s => s.trim());
+  const sources = named.map(name => Object.entries(SOURCES).find(([, label]) => label === name)?.[0]);
+  if (sources.includes(undefined) || new Set(sources).size !== sources.length) throw Error(`Sources must be a list of ${Object.values(SOURCES).join(', ')}`);
+  let tiktok = null;
+  if (sources.includes('tiktok')) {
+    tiktok = { industry: value('TikTok industry') ?? null, region: value('TikTok region'), period: Number(value('TikTok period')), max: Number(value('TikTok max')), keep: value('TikTok keep') ?? 'all' };
+    if (tiktok.industry && !INDUSTRIES[tiktok.industry]) throw Error(`TikTok industry must be one of ${Object.keys(INDUSTRIES).join(', ')}`);
+    if (!/^[A-Z]{2}$/.test(tiktok.region ?? '')) throw Error('TikTok region must be a two-letter country code such as US');
+    if (!PERIODS.includes(tiktok.period)) throw Error(`TikTok period must be ${PERIODS.join(', ')} days`);
+    if (!Number.isInteger(tiktok.max) || tiktok.max < 1 || tiktok.max > 50) throw Error('TikTok max must be 1-50');
+    if (!['all', 'matched'].includes(tiktok.keep)) throw Error('TikTok keep must be all or matched');
+  }
+  return { studios, max, sources, tiktok };
 }
 
 // Stored ads must come from this exact collect step, run against the shortlist that is still the approved one.
@@ -51,17 +72,45 @@ export function checkCollected({ list, ads, stepId, editedTime, app }) {
   if (!ads || ads.stepId !== stepId || ads.shortlist !== shortlistDigest(list) || ads.shortlistStep !== list.stepId || ads.stepEditedTime !== editedTime) throw Error(`The collected ads do not come from this approved step; run ci collect ${app} first`);
 }
 
-// Everything about to be written must be an ad of an approved app, studio and cap, with its own Library link and
-// a store link for that app; nothing else reaches the board.
-export function validateBatch(ads, list, studios, max, appleIds = {}) {
-  const perStudio = new Map();
+// Everything about to be written must be an ad from a source on the approved card, inside that source's cap, with its own
+// library link. Meta's ads must also belong to an approved app and studio with a store link for it; Google's to an
+// approved studio; TikTok's to the card's filters, tied to an approved app only when the brand is that app's name.
+export function validateBatch(ads, list, studios, max, appleIds = {}, card = { sources: ['meta'], tiktok: null }) {
+  const perGroup = new Map();
   for (const ad of ads) {
-    const app = list.apps.find(a => a.id === ad.packageName);
-    if (!app || app.studio !== ad.studio || !studios.includes(ad.studio) || app.title !== ad.competitorApp) throw Error(`Ad ${ad.libraryId} is not for an approved app and studio`);
-    if (ad.adLibraryLink !== `https://www.facebook.com/ads/library/?id=${ad.libraryId}`) throw Error(`Ad ${ad.libraryId} has an unexpected Library link`);
-    const target = storeTarget(ad.storeLink ?? '');
-    if (!target || !((target.store === 'play' && target.id === app.id) || (target.store === 'apple' && appleIds[app.id] && target.id === String(appleIds[app.id])))) throw Error(`Ad ${ad.libraryId} has no store link for ${app.id}`);
-    perStudio.set(ad.studio, (perStudio.get(ad.studio) ?? 0) + 1);
+    const source = adSource(ad);
+    if (!card.sources.includes(source)) throw Error(`Ad ${ad.libraryId} is from ${source}, which is not a source on the approved card`);
+    if (source === 'meta') validateMeta(ad, list, studios, appleIds);
+    else if (source === 'google') validateGoogle(ad, studios);
+    else validateTikTok(ad, list, card.tiktok);
+    const group = source === 'tiktok' ? 'tiktok' : `${source}:${ad.studio}`;
+    perGroup.set(group, (perGroup.get(group) ?? 0) + 1);
+    const cap = source === 'tiktok' ? card.tiktok.max : max;
+    if (perGroup.get(group) > cap) throw Error(`${source === 'tiktok' ? 'TikTok' : `${ad.studio} on ${SOURCES[source]}`} has ${perGroup.get(group)} ads, over the approved cap of ${cap}`);
   }
-  for (const [studio, n] of perStudio) if (n > max) throw Error(`${studio} has ${n} ads, over the approved cap of ${max}`);
+}
+
+function validateMeta(ad, list, studios, appleIds) {
+  const app = list.apps.find(a => a.id === ad.packageName);
+  if (!app || app.studio !== ad.studio || !studios.includes(ad.studio) || app.title !== ad.competitorApp) throw Error(`Ad ${ad.libraryId} is not for an approved app and studio`);
+  if (ad.adLibraryLink !== `https://www.facebook.com/ads/library/?id=${ad.libraryId}`) throw Error(`Ad ${ad.libraryId} has an unexpected Library link`);
+  const target = storeTarget(ad.storeLink ?? '');
+  if (!target || !((target.store === 'play' && target.id === app.id) || (target.store === 'apple' && appleIds[app.id] && target.id === String(appleIds[app.id])))) throw Error(`Ad ${ad.libraryId} has no store link for ${app.id}`);
+}
+
+function validateGoogle(ad, studios) {
+  const key = ad.libraryId.match(/^google-(CR\d{10,25})$/)?.[1];
+  const advertiser = ad.pageUrl?.match(/^https:\/\/adstransparency\.google\.com\/advertiser\/(AR\d+)$/)?.[1];
+  if (!key || !advertiser || !studios.includes(ad.studio)) throw Error(`Ad ${ad.libraryId} is not a Google ad of an approved studio`);
+  if (ad.adLibraryLink !== googleLink(advertiser, key)) throw Error(`Ad ${ad.libraryId} has an unexpected Transparency Center link`);
+  if (ad.videoUrl && !/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(ad.videoUrl)) throw Error(`Ad ${ad.libraryId} has a video link that is not a YouTube link`);
+}
+
+function validateTikTok(ad, list, tiktok) {
+  const id = ad.libraryId.match(/^tiktok-(\d{8,25})$/)?.[1];
+  if (!id || ad.adLibraryLink !== tiktokLink(id)) throw Error(`Ad ${ad.libraryId} has an unexpected Creative Center link`);
+  if (ad.region !== tiktok.region || ad.period !== tiktok.period) throw Error(`Ad ${ad.libraryId} was read for another region or period than the card's`);
+  const app = list.apps.find(a => a.id === ad.packageName);
+  if (ad.packageName && (!app || app.studio !== ad.studio || app.title !== ad.competitorApp)) throw Error(`Ad ${ad.libraryId} is tied to an app that is not on the shortlist`);
+  if (!ad.packageName && tiktok.keep === 'matched') throw Error(`Ad ${ad.libraryId} matches no shortlisted app, and the card keeps matches only`);
 }

@@ -1,0 +1,111 @@
+{
+ "code": 0,
+ "msg": "OK",
+ "request_id": "20261216182545A6CABD3FAE226C701C8B",
+ "data": {
+  "materials": [
+   {
+    "ad_title": "เป็นเจ้าของบ้านและตัดสินใจว่าใครจะได้อาศัยที่นี่!",
+    "brand_name": "Rent Please!-Landlord Sim",
+    "cost": 2,
+    "ctr": 0.13,
+    "favorite": false,
+    "id": "7157957505971716098",
+    "industry_key": "label_25100000000",
+    "is_search": true,
+    "like": 239518,
+    "objective_key": "campaign_objective_conversion",
+    "video_info": {
+     "vid": "v1c033g50000dbqlpgnog65osp9ds7t0",
+     "duration": 42.005,
+     "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0051c001-sg/0340eeb1805c4f609c7313fb54348a62~tplv-noop.image?dr=18692&refresh_token=c92aee28&x-expires=1797438387&x-signature=evp9iMrNPModiY6Vo%2FLcRFm5%2BvE%3D&t=9276707c&ps=14f1eb3e&shp=9e36835a&shcp=317596d8&idc=my&VideoID=v1c033g50000dbqlpgnog65osp9ds7t0",
+     "video_url": {
+      "720p": "https://v16m-default.tiktokcdn.com/be6b3e3836e03461623fdbfd36835591/6b22bbb3/video/tos/alisg/tos-alisg-v-0000/oYh1XxULh9oxAflvQQoI8wAMXdIqA3zABUrtmM/?a=0&bti=NTU4QDM1NGA%3D&&bt=1745&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=ZWQ2O2Q6OTg1N2Y2ZzM3ZkBpMzpnc3I5cmpvZTMzODYzNEBjMjFiYGJjNjQxLS8wX2AtYSNxcDZwMmRrbW5hLS1kMGBzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07088000"
+     },
+     "width": 576,
+     "height": 1024
+    }
+   },
+   {
+    "ad_title": "POV: You're a cowboy but the animals run the show.",
+    "brand_name": "로데오 스템피드: 스카이 동물원 사파리",
+    "cost": 2,
+    "ctr": 0.16,
+    "favorite": false,
+    "id": "7057780849739759617",
+    "industry_key": "label_25100000000",
+    "is_search": true,
+    "like": 56540,
+    "objective_key": "campaign_objective_app_install",
+    "video_info": {
+     "vid": "v14033g50000d9d79tvog65sla43mmgg",
+     "duration": 53.058,
+     "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0051c001-sg/46e2770c170c4165a6d61db59d33292b~tplv-noop.image?dr=18692&refresh_token=ce6d15a9&x-expires=1797438398&x-signature=BTf8awV7HN6SjM%2BOnLNWiuS%2BV9k%3D&t=9276707c&ps=14f1eb3e&shp=9e36835a&shcp=317596d8&idc=my&VideoID=v14033g50000d9d79tvog65sla43mmgg",
+     "video_url": {
+      "720p": "https://v16m-default.tiktokcdn.com/facb68a33cf864a690bd1fc79c192b80/6b22bbbe/video/tos/alisg/tos-alisg-ve-51c800-sg/oQnqsybVgcUkheYDq0WBAoQiD8IBgQhgNWtdle/?a=0&bti=NTU4QDM1NGA%3D&&bt=1888&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=OWQ3OmdoOmRnNjs3N2RkZUBpanA2ZHY5cnc6PDMzODYzNEAzYWNhLmA1NTQxYGIyMzEwYSNkajFpMmRzNmFhLS1kMDFzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07088000"
+     },
+     "width": 576,
+     "height": 1024
+    }
+   },
+   {
+    "ad_title": "Can You Handle the Grind?",
+    "brand_name": "Spirits of Aetheria",
+    "cost": 1,
+    "ctr": 0.24,
+    "favorite": false,
+    "id": "7638546773103968277",
+    "industry_key": "label_25100000000",
+    "is_search": true,
+    "like": 342,
+    "objective_key": "campaign_objective_lead_generation",
+    "video_info": {
+     "vid": "v14033g50000d8ajoj7og65o65g87b6g",
+     "duration": 21.014,
+     "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0051c001-sg/oIYeJJV0UhDdosIUCgLIAiGZGKAbfhDgQxeOon~tplv-noop.image?dr=18692&refresh_token=e8e745de&x-expires=1797438366&x-signature=13LcTtR3sppHxUWw7oOZcuxUkKM%3D&t=9276707c&ps=14f1eb3e&shp=9e36835a&shcp=317596d8&idc=my&VideoID=v14033g50000d8ajoj7og65o65g87b6g",
+     "video_url": {
+      "1080p": "https://v16m-default.tiktokcdn.com/2f1707690f3c959de4f7d66151e75a52/6b22bb9e/video/tos/alisg/tos-alisg-ve-0051c001-sg/ooOIgEzgNFWQqAIfDZWAwZeE6FgDDBF4QWvBKC/?a=0&bti=NTU4QDM1NGA%3D&&bt=2807&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=NWk5ZGU5Zzs8Zmc2NWdoZkBpamU7OHI5cm1tOzMzODYzNEAxMF8uNjYtNjQxYWIxLl8yYSMzNGQzMmQ0bF5hLS1kMDFzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e070b8000",
+      "360p": "https://v16m-default.tiktokcdn.com/5c1bece569fa7cbabbb0270d54552e9f/6b22bb9e/video/tos/alisg/tos-alisg-ve-51c800-sg/oYDWu4QgQqAFWEZIARNFzAf6qFDUBBCICgeqWD/?a=0&bti=NTU4QDM1NGA%3D&&bt=518&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=NDozNDU2PGk2NTxmOGU5OUBpamU7OHI5cm1tOzMzODYzNEAwXi1gYTUvX2MxXy0wMl5eYSMzNGQzMmQ0bF5hLS1kMDFzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e070b8000",
+      "480p": "https://v16m-default.tiktokcdn.com/4459eaa4bfb2665e303233f53cb53721/6b22bb9e/video/tos/alisg/tos-alisg-ve-51c800-sg/oYXg6FI4AWFDZzQqNLWBBCWCeEI2QgFDsgDAfD/?a=0&bti=NTU4QDM1NGA%3D&&bt=720&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=OTtkM2Y5MzdnODk0Zjg7NEBpamU7OHI5cm1tOzMzODYzNEAvM2FgYy8xNTMxL2NfLjI0YSMzNGQzMmQ0bF5hLS1kMDFzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e070b8000",
+      "540p": "https://v16m-default.tiktokcdn.com/833eadea143f90cc7866c911b232be03/6b22bb9e/video/tos/alisg/tos-alisg-ve-51c800-sg/oI84FzgWQEFWU5EBZIqDDDeBAIE6QCmfgAWF4N/?a=0&bti=NTU4QDM1NGA%3D&&bt=898&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=aWc3N2U8aDczZGhkZzdoO0BpamU7OHI5cm1tOzMzODYzNEA0MzAwXjNgXmExM2MtMTJjYSMzNGQzMmQ0bF5hLS1kMDFzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e070b8000",
+      "720p": "https://v16m-default.tiktokcdn.com/335c57372ebf133cf01512ba4c2078e7/6b22bb9e/video/tos/alisg/tos-alisg-ve-0051c001-sg/owDDUQI4IBCAWQErefNIDWzBEFEWZgF6gWAGFq/?a=0&bti=NTU4QDM1NGA%3D&&bt=1231&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=aDRnZjllNjYzMzVlOGlnN0BpamU7OHI5cm1tOzMzODYzNEAxYmBhL2NgNmExYF4xLy40YSMzNGQzMmQ0bF5hLS1kMDFzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e070b8000"
+     },
+     "width": 720,
+     "height": 1280
+    }
+   },
+   {
+    "ad_title": "Hero Wars: Dive into Epic Battles!",
+    "brand_name": "",
+    "cost": 2,
+    "ctr": 0.16,
+    "favorite": false,
+    "id": "7618958385377198087",
+    "industry_key": "label_25100000000",
+    "is_search": true,
+    "like": 10655,
+    "objective_key": "campaign_objective_conversion",
+    "video_info": {
+     "vid": "v1c033g50000dbdrcanog65uk9d8jrn0",
+     "duration": 59.969,
+     "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0051c001-sg/okqbq7g2fAEoxYjoBDNqliButEBcFDNJo7QIqe~tplv-noop.image?dr=18692&refresh_token=de364295&x-expires=1797438404&x-signature=QRzLYDoH%2BrwDgeQ9yG4RDFpMBX8%3D&t=9276707c&ps=14f1eb3e&shp=9e36835a&shcp=317596d8&idc=my&VideoID=v1c033g50000dbdrcanog65uk9d8jrn0",
+     "video_url": {
+      "1080p": "https://v16m-default.tiktokcdn.com/4edbebcc0bf73bed8e9f5287dc666c31/6b22bbc4/video/tos/alisg/tos-alisg-ve-0051c001-sg/oQeGwEiDAxyCgn4FfATbDgA4Qk3asdILfuGdQg/?a=0&bti=NTU4QDM1NGA%3D&&bt=3415&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=ZDNlOGg0PDs3NGk3NmczNUBpM3U7PHg5cmR1ZTMzODYzNEA2LV41Yi8tXzAxMTNiY2JhYSNrZ2FoMmRrYGFhLS1kMGBzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07090000",
+      "360p": "https://v16m-default.tiktokcdn.com/a524a4992cea718213583c33c1a78023/6b22bbc4/video/tos/alisg/tos-alisg-ve-0051c001-sg/oQTXgV3kuCxQfAFb4D4IaqUgKdGgAmflVneDEi/?a=0&bti=NTU4QDM1NGA%3D&&bt=708&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=ZDs4ZjkzNDk4OWQ8OjNlOUBpM3U7PHg5cmR1ZTMzODYzNEBiNjYwYjItXzIxXzUxMjUvYSNrZ2FoMmRrYGFhLS1kMGBzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07090000",
+      "480p": "https://v16m-default.tiktokcdn.com/29609e234110117c2af3241687697e7f/6b22bbc4/video/tos/alisg/tos-alisg-ve-0051c001-sg/oolun4giQExgeGODf9TG3DUCdI2ag44fAAkFtb/?a=0&bti=NTU4QDM1NGA%3D&&bt=1016&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=NjtmOGQ4aTs0Z2U2ZDM8M0BpM3U7PHg5cmR1ZTMzODYzNEBgMWMwYTQwXl4xMjMxYDA0YSNrZ2FoMmRrYGFhLS1kMGBzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07090000",
+      "540p": "https://v16m-default.tiktokcdn.com/1ec96d7c6f5f9ee2c3e3862bcf949713/6b22bbc4/video/tos/alisg/tos-alisg-ve-0051c001-sg/o4wDWnTI3axDwCgeAugqffEjFGAbdgd4gi4kUQ/?a=0&bti=NTU4QDM1NGA%3D&&bt=1389&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=NzY7aTRpNGc8ODs6ZGhlZ0BpM3U7PHg5cmR1ZTMzODYzNEAyLi4zNjMtNjQxXi5gX2AwYSNrZ2FoMmRrYGFhLS1kMGBzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07090000",
+      "720p": "https://v16m-default.tiktokcdn.com/d4ea3c1bcab4e07ba33b179d2bf29d06/6b22bbc4/video/tos/alisg/tos-alisg-ve-0051c001-sg/o4gDiacnElFgIVFATQxAg9ffkn4bCuGd3QDea4/?a=0&bti=NTU4QDM1NGA%3D&&bt=1818&ft=cApXJCz7ThWHomrO9GZmo0P&mime_type=video_mp4&rc=Z2czZDg4OjllZDc0MzUzO0BpM3U7PHg5cmR1ZTMzODYzNEA0MzU0X2IyXjAxYTZfLTAtYSNrZ2FoMmRrYGFhLS1kMGBzcw%3D%3D&vvpl=1&l=20261216182545A6CABD3FAE226C701C8B&btag=e07090000"
+     },
+     "width": 720,
+     "height": 1280
+    }
+   }
+  ],
+  "pagination": {
+   "has_more": true,
+   "page": 1,
+   "size": 20,
+   "total_count": 302
+  }
+ }
+}

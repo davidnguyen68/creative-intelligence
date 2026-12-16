@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 — 2026-12-16
+
+- Add two optional ad sources to the collect step, beside the Meta Ad Library: TikTok Creative Center Top Ads and Google's Ads Transparency Center. Both are read in a fresh logged-out Chrome, on demand, with no sign-in, key or paid service; a wall stops that source at once and the others still run.
+- TikTok: filter by industry (`Games` or `Apps`), region and period; keep likes, CTR rank (the page's "Top N%"), the budget band (Low, Medium, High) and each ad's MP4. Brands are tied to a shortlisted app only by exact name.
+- Google: by advertiser named exactly like each studio; keep first and last shown and the ad's Center page. Google serves these videos as YouTube videos or HTML5 players, not files, so a row keeps the YouTube link and thumbnail where there is one and is marked MP4 not attached with the reason.
+- Add a Source column on Competitor ads and the Likes, CTR top % and Budget columns, plus views By last seen, By likes, By CTR rank, By budget band and By source. Run `ci setup <app>` once to add them to an existing board; it fills Source with Meta Ad Library on the board's existing numbered ads and never deletes a column, view or row.
+- The collect card lists its sources and TikTok filters for the UA Manager to keep, edit or delete; `store` refuses an ad from a source not on the approved card. TikTok and Google rows use the keys `tiktok-<id>` and `google-<creative id>` in the Library ID column. Meta behaves as before; a collect card proposed under 1.1.0 must be proposed again because its action text changed.
+
 ## 1.2.0 — 2026-12-16
 
 - Fill the `ad-teardown` skill (phase 3, video home computer only). For ads ticked Send to analysis, `ci fetch` takes a fresh link to the MP4 kept in Notion and hands it to reav, which downloads it into an evidence folder on that computer and measures it. There is no 4-day link deadline.

@@ -1,6 +1,7 @@
 // Creates an app's Notion hub: Next steps, Competitor apps and Competitor ads, with the sorted views.
-import { api, text } from './notion.mjs';
+import { api, text, queryAll, plain } from './notion.mjs';
 import { TEARDOWN_PROPERTIES } from './teardown.mjs';
+import { SOURCE_NAMES } from './ads.mjs';
 
 const select = names => ({ select: { options: names.map(name => ({ name })) } });
 
@@ -9,6 +10,12 @@ export const NEXT_STEPS = { Name: { title: {} }, App: { rich_text: {} }, Status:
 export const APPS = {
   Name: { title: {} }, Package: { rich_text: {} }, Studio: { rich_text: {} }, 'Play link': { url: {} },
   Installs: { rich_text: {} }, 'Last updated': { date: {} }, Why: { rich_text: {} }, Status: select(['Shortlisted', 'Approved', 'Removed'])
+};
+
+// Columns added after the first release; setup adds them to a board made before, which never loses a column or a row.
+export const SOURCE_COLUMNS = {
+  Source: select(Object.values(SOURCE_NAMES)),
+  Likes: { number: {} }, 'CTR top %': { number: {} }, Budget: select(['Low', 'Medium', 'High'])
 };
 
 export const adsSchema = appsDataSourceId => ({
@@ -21,14 +28,20 @@ export const adsSchema = appsDataSourceId => ({
   'EU reach': { number: {} }, Page: { rich_text: {} }, Headline: { rich_text: {} }, Length: { rich_text: {} },
   Status: select(['Active', 'Not seen']), 'On video home': { checkbox: {} }, 'Send to analysis': { checkbox: {} },
   'MP4 not attached': { checkbox: {} }, 'MP4 error': { rich_text: {} }, Notes: { rich_text: {} },
-  ...TEARDOWN_PROPERTIES
+  ...TEARDOWN_PROPERTIES,
+  ...SOURCE_COLUMNS
 });
 
 export const ADS_VIEWS = [
   { name: 'By start date', property: 'Start date' },
   { name: 'By days running', property: 'Days running' },
   { name: 'By copies', property: 'Copies' },
-  { name: 'By EU reach', property: 'EU reach' }
+  { name: 'By EU reach', property: 'EU reach' },
+  { name: 'By last seen', property: 'Last seen' },
+  { name: 'By likes', property: 'Likes' },
+  { name: 'By CTR rank', property: 'CTR top %', direction: 'ascending' }, // "Top 5%" is better than "Top 90%"
+  { name: 'By budget band', property: 'Budget' }, // a select sorts in its option order, so High comes first
+  { name: 'By source', property: 'Source', direction: 'ascending' }
 ];
 
 async function children(blockId) {
@@ -55,7 +68,7 @@ async function ensureDatabase(hubId, title, properties, kids) {
   return { id: db.id, dataSourceId, url: db.url };
 }
 
-// Every view is a table of the whole database; only the sort differs, largest or newest first.
+// Every view is a table of the whole database; only the sort differs, largest or newest first unless the view says otherwise.
 async function ensureAdsViews(ads, fresh) {
   const listed = (await api(`views?database_id=${ads.id}`)).results ?? [];
   const views = [];
@@ -65,9 +78,22 @@ async function ensureAdsViews(ads, fresh) {
   let spare = fresh ? views.find(v => v.name === 'Default view' && !v.filter) : null;
   for (const view of ADS_VIEWS) {
     if (names.has(view.name)) continue;
-    const sorts = [{ property: view.property, direction: 'descending' }];
+    const sorts = [{ property: view.property, direction: view.direction ?? 'descending' }];
     if (spare) { await api(`views/${spare.id}`, 'PATCH', { name: view.name, sorts }); spare = null; }
     else await api('views', 'POST', { database_id: ads.id, data_source_id: ads.dataSourceId, name: view.name, type: 'table', sorts });
+  }
+}
+
+// An existing board gets the columns it lacks. Rows written before Source existed are all Meta's (their key is a bare number),
+// so they are filled in once; a row that already has a Source is never touched.
+async function upgradeAds(ads) {
+  const source = await api(`data_sources/${ads.dataSourceId}`);
+  const missing = Object.fromEntries(Object.entries(SOURCE_COLUMNS).filter(([name]) => !source.properties?.[name]));
+  if (Object.keys(missing).length) await api(`data_sources/${ads.dataSourceId}`, 'PATCH', { properties: missing });
+  const rows = await queryAll(ads.dataSourceId, { property: 'Source', select: { is_empty: true } });
+  for (const row of rows) {
+    if (row.properties.Source?.select || !/^\d+$/.test(plain(row.properties['Library ID']))) continue;
+    await api(`pages/${row.id}`, 'PATCH', { properties: { Source: { select: { name: SOURCE_NAMES.meta } } } });
   }
 }
 
@@ -90,6 +116,7 @@ export async function setupHub({ app, title, parentPageId, savedHubId }) {
   const apps = await ensureDatabase(hub.id, 'Competitor apps', APPS, kids);
   const adsExisted = kids.some(k => k.type === 'child_database' && k.child_database?.title === 'Competitor ads');
   const ads = await ensureDatabase(hub.id, 'Competitor ads', adsSchema(apps.dataSourceId), kids);
+  if (adsExisted) await upgradeAds(ads);
   await ensureAdsViews(ads, !adsExisted);
   return { hub_page_id: hub.id, hub_url: hub.url ?? (await api(`pages/${hub.id}`)).url, next_steps: nextSteps, apps, ads };
 }

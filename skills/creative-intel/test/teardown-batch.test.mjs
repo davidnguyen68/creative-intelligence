@@ -77,6 +77,7 @@ test('CRI-34 captain choice: board ticks mirror the frozen approved analysis sel
   const m = await machine();
   try {
     const step = await approvedStep(m, { analysisTop: 2 });
+    m.fake.state.pages.find(p => p.id === 'row0').properties['Send to analysis'].checkbox = false;
     const out = await m.cli('store', 'harudoku', step); assert.ok(out.ok, out.err);
     const rows = m.fake.state.pages.filter(p => p.parent.data_source_id === 'ds1');
     assert.deepEqual(rows.filter(p => p.properties['Send to analysis']?.checkbox).map(p => p.properties['Library ID'].title[0].plain_text), [TIKTOK, COPY]);

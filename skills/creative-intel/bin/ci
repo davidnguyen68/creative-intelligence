@@ -14,7 +14,7 @@ import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug } from '../lib/project.mjs';
-import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch } from '../lib/steps.mjs';
+import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
 const version = '1.1.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
@@ -144,11 +144,12 @@ async function main() {
     else if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
   } else if (command === 'setup') {
-    const [app] = positionals(); const o = parse({ parent: { type: 'string' }, title: { type: 'string' } });
+    const [app] = positionals(); const o = parse({ parent: { type: 'string' }, title: { type: 'string' }, 'awaiting-trial': { type: 'boolean' } });
     slug(app);
     const parentPageId = o.parent || s.hub_parent_page_id;
     if (!parentPageId) throw Error('Pass --parent <page-id> of a page inside the Hyper Cats Studio teamspace, shared with the integration');
     const created = await setupHub({ app, title: o.title || `${app} creative research`, parentPageId });
+    if (o['awaiting-trial']) await markBoard(created.ads.id, 'awaitingTrial');
     await writeJson(s, app, 'notion.json', created);
     console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));
   } else if (command === 'find') {
@@ -209,22 +210,22 @@ async function main() {
   } else if (command === 'store') {
     const [app, stepId] = positionals(); const st = await hub(s, app);
     const list = await readJson(s, app, 'shortlist.json');
-    if (!list?.approved) throw Error('The shortlist is not approved; approve the shortlist step again before storing');
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
     const ads = await readJson(s, app, 'ads.json');
-    if (!ads || ads.stepId !== stepId || ads.shortlist !== shortlistDigest(list) || ads.shortlistStep !== list.stepId || ads.stepEditedTime !== step.last_edited_time) throw Error(`The collected ads do not come from this approved step; run ci collect ${app} first`);
+    checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
     const { studios, max } = parseCollect(step.settings, list);
     const batch = ads.studios.flatMap(r => r.ads);
     validateBatch(batch, list, studios, max, ads.appleIds);
     const appRows = new Map((await queryAll(st.apps.dataSourceId)).map(p => [plain(p.properties.Package), p.id]));
     const result = await storeAds({ ads: batch, dataSourceId: st.ads.dataSourceId, appRows, observed: ads.runDate.slice(0, 10), log: console.log });
+    if (batch.length) await markBoard(st.ads.id, 'stored');
     result.selected = await initSelectionOnce({ databaseId: st.ads.id, dataSourceId: st.ads.dataSourceId });
     await logRun(s, app, 'store', JSON.stringify(result));
     console.log(JSON.stringify(result));
   } else if (command === 'migrate-trial') {
     const [app, trialId] = positionals(); const st = await hub(s, app);
-    const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log });
-    if (result.archived) { await markBoard(st.ads.id, 'trial'); result.selected = await initSelectionOnce({ databaseId: st.ads.id, dataSourceId: st.ads.dataSourceId }); }
+    const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log, beforeArchive: () => markBoard(st.ads.id, 'trial') });
+    if (result.archived) { result.selected = await initSelectionOnce({ databaseId: st.ads.id, dataSourceId: st.ads.dataSourceId }); }
     await logRun(s, app, 'migrate-trial', JSON.stringify(result));
     console.log(JSON.stringify(result, null, 2));
   } else if (command === 'release-note') {

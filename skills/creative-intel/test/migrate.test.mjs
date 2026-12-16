@@ -117,3 +117,22 @@ test('a poster listed before the video is not copied as the MP4, and a trial cha
     assert.match(result.failed.join('\n'), /trial changed/);
   } finally { await fake.close(); }
 });
+
+test('a Notion-hosted trial poster that is not a .jpg is a failure, and the shared trial fact is written before the trash', async () => {
+  const fake = await startFake();
+  try {
+    seed(fake);
+    fake.state.pages[2].properties.Poster = file(IDS[2], 'png');
+    const failed = await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile });
+    assert.equal(failed.archived, false);
+    assert.match(failed.failed.join('\n'), new RegExp(`${IDS[2]} Poster: the trial poster is not a .jpg`));
+    const fake2 = await startFake();
+    try {
+      seed(fake2);
+      let trashedWhenMarked = 'unset';
+      await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile, beforeArchive: async () => { trashedWhenMarked = fake2.state.databases.find(d => d.id === 'trial-db').in_trash; } });
+      assert.equal(trashedWhenMarked, undefined);
+      assert.equal(fake2.state.databases.find(d => d.id === 'trial-db').in_trash, true);
+    } finally { await fake2.close(); }
+  } finally { await fake.close(); }
+});

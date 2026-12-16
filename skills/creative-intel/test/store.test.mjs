@@ -176,17 +176,41 @@ test('the same Library ID twice in one batch is one row', async () => {
   } finally { await fake.close(); }
 });
 
-test('the top-10 default is applied once, only after the trial ads are in, in either command order, and never undoes a later choice', async () => {
+const seedBoard = async fake => {
+  fake.state.databases.push({ id: 'ads-db', parent: {}, data_sources: [{ id: 'ds1' }], title: [{ plain_text: 'Competitor ads' }] });
+  const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
+  return ads;
+};
+const ticked = fake => fake.state.pages.filter(p => p.raw['Send to analysis']?.checkbox).length;
+const once = () => initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' });
+
+test('a board with no trial gets the top-10 default once collected ads are stored, and a later choice is never undone', async () => {
   const fake = await startFake();
   try {
-    fake.state.databases.push({ id: 'ads-db', parent: {}, data_sources: [{ id: 'ds1' }], title: [{ plain_text: 'Competitor ads' }] });
-    const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
+    const ads = await seedBoard(fake);
+    assert.equal(await once(), null, 'nothing stored yet');
     await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
-    assert.equal(await initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' }), null, 'store before the trial arrived');
-    await markBoard('ads-db', 'trial');
-    assert.equal(await initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' }), 10);
+    await markBoard('ads-db', 'stored');
+    assert.equal(await once(), 10);
     fake.state.pages.forEach(p => { p.raw['Send to analysis'] = { checkbox: false }; p.properties['Send to analysis'] = { checkbox: false }; });
-    assert.equal(await initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' }), null);
-    assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 0);
+    assert.equal(await once(), null);
+    assert.equal(ticked(fake), 0);
   } finally { await fake.close(); }
+});
+
+test('a board waiting for trial ads is ranked once, after both the stored ads and the trial ads are in, in either order', async () => {
+  for (const order of [['stored', 'trial'], ['trial', 'stored']]) {
+    const fake = await startFake();
+    try {
+      const ads = await seedBoard(fake);
+      await markBoard('ads-db', 'awaitingTrial');
+      await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+      assert.equal(await once(), null);
+      await markBoard('ads-db', order[0]);
+      assert.equal(await once(), null, `${order[0]} alone is not the complete board`);
+      await markBoard('ads-db', order[1]);
+      assert.equal(await once(), 10);
+      assert.equal(await once(), null);
+    } finally { await fake.close(); }
+  }
 });

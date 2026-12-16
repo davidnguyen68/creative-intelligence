@@ -25,7 +25,7 @@ async function copyFile(name, property, libraryId, fetchFile) {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-export async function migrateTrial({ trialDatabaseId, dataSourceId, expect = TRIAL_ADS, log = () => {}, fetchFile = download }) {
+export async function migrateTrial({ trialDatabaseId, dataSourceId, expect = TRIAL_ADS, log = () => {}, fetchFile = download, beforeArchive = async () => {} }) {
   const trial = await api(`databases/${trialDatabaseId}`);
   const trialSourceId = trial.data_sources?.[0]?.id;
   const title = (trial.title ?? []).map(t => t.plain_text).join('');
@@ -47,7 +47,11 @@ export async function migrateTrial({ trialDatabaseId, dataSourceId, expect = TRI
     const files = {};
     for (const [property, needed] of [['Video', !found?.video], ['Poster', !found?.poster]]) {
       if (!needed) continue;
-      if (!trialFile(p[property], property === 'Video' ? 'mp4' : 'jpg')) { if (property === 'Video') result.failed.push(`${libraryId} Video: the trial row has no Notion-hosted MP4`); continue; }
+      if (!trialFile(p[property], property === 'Video' ? 'mp4' : 'jpg')) {
+        if (property === 'Video') result.failed.push(`${libraryId} Video: the trial row has no Notion-hosted MP4`);
+        else if ((p.Poster?.files ?? []).some(f => f.type === 'file')) result.failed.push(`${libraryId} Poster: the trial poster is not a .jpg, so it was not copied`);
+        continue;
+      }
       try { const copied = await copyFile(property, p[property], libraryId, fetchFile); files[property] = fileProperty(copied.id, `${libraryId}.${copied.ext}`); }
       catch (error) { result.failed.push(`${libraryId} ${property}: ${error.message}`); }
     }
@@ -76,6 +80,8 @@ export async function migrateTrial({ trialDatabaseId, dataSourceId, expect = TRI
   const nowVersions = versions(await queryAll(trialSourceId));
   if (nowVersions.size !== startVersions.size || [...startVersions].some(([key, edited]) => nowVersions.get(key) !== edited)) result.failed.push('the trial changed while it was being copied');
   result.archived = result.failed.length === 0;
+  // The shared "trial ads moved in" fact is written first: a trashed trial cannot be migrated again to set it later.
+  if (result.archived) await beforeArchive();
   if (result.archived) await api(`databases/${trialDatabaseId}`, 'PATCH', { in_trash: true });
   return result;
 }

@@ -50,17 +50,17 @@ async function ensureDatabase(hubId, title, properties, kids) {
   const db = await api('databases', 'POST', { parent: { type: 'page_id', page_id: hubId }, title: text(title), initial_data_source: { properties } });
   const dataSourceId = db.data_sources?.[0]?.id;
   if (!dataSourceId) throw Error(`Notion returned no data source for ${title}`);
-  return { id: db.id, dataSourceId, url: db.url, created: true };
+  return { id: db.id, dataSourceId, url: db.url };
 }
 
 // Every view is a table of the whole database; only the sort differs, largest or newest first.
-async function ensureAdsViews(ads) {
+async function ensureAdsViews(ads, fresh) {
   const listed = (await api(`views?database_id=${ads.id}`)).results ?? [];
   const views = [];
   for (const v of listed) views.push(v.name ? v : await api(`views/${v.id}`));
   const names = new Set(views.map(v => v.name));
   // Notion's starter view is reused only on a database created in this run; on an existing board every view belongs to the team.
-  let spare = ads.created ? views.find(v => v.name === 'Default view' && !v.filter) : null;
+  let spare = fresh ? views.find(v => v.name === 'Default view' && !v.filter) : null;
   for (const view of ADS_VIEWS) {
     if (names.has(view.name)) continue;
     const sorts = [{ property: view.property, direction: 'descending' }];
@@ -68,8 +68,6 @@ async function ensureAdsViews(ads) {
     else await api('views', 'POST', { database_id: ads.id, data_source_id: ads.dataSourceId, name: view.name, type: 'table', sorts });
   }
 }
-
-const strip = ({ created, ...rest }) => rest;
 
 export async function setupHub({ app, title, parentPageId }) {
   let hub = (await children(parentPageId)).find(k => k.type === 'child_page' && k.child_page?.title === title);
@@ -81,8 +79,8 @@ export async function setupHub({ app, title, parentPageId }) {
   const kids = await children(hub.id);
   const nextSteps = await ensureDatabase(hub.id, 'Next steps', NEXT_STEPS, kids);
   const apps = await ensureDatabase(hub.id, 'Competitor apps', APPS, kids);
+  const adsExisted = kids.some(k => k.type === 'child_database' && k.child_database?.title === 'Competitor ads');
   const ads = await ensureDatabase(hub.id, 'Competitor ads', adsSchema(apps.dataSourceId), kids);
-  await ensureAdsViews(ads);
-  const { created, ...adsIds } = ads;
-  return { hub_page_id: hub.id, hub_url: hub.url ?? (await api(`pages/${hub.id}`)).url, next_steps: strip(nextSteps), apps: strip(apps), ads: adsIds };
+  await ensureAdsViews(ads, !adsExisted);
+  return { hub_page_id: hub.id, hub_url: hub.url ?? (await api(`pages/${hub.id}`)).url, next_steps: nextSteps, apps, ads };
 }

@@ -46,6 +46,21 @@ test('a setup that died after the first database resumes with the missing databa
   } finally { await fake.close(); }
 });
 
+test('a team-sorted Default view on an existing board is kept as it is when the four views are added', async () => {
+  const fake = await startFake();
+  try {
+    await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1' });
+    const adsDb = fake.state.databases[2];
+    fake.state.views = fake.state.views.filter(v => v.database_id !== adsDb.id);
+    const teamSort = [{ property: 'Page', direction: 'ascending' }];
+    fake.state.views.push({ id: 'team-default', database_id: adsDb.id, name: 'Default view', sorts: teamSort });
+    await setupHub({ app: 'harudoku', title: 'harudoku creative research', parentPageId: 'parent-1' });
+    const kept = fake.state.views.find(v => v.id === 'team-default');
+    assert.equal(kept.name, 'Default view'); assert.deepEqual(kept.sorts, teamSort);
+    assert.equal(viewsOf(fake.state, adsDb.id).length, 5);
+  } finally { await fake.close(); }
+});
+
 test('a view the team made is never renamed or re-sorted when setup adds the missing views', async () => {
   const fake = await startFake();
   try {

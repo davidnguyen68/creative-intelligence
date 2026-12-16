@@ -43,6 +43,12 @@ export function parseCollect(settings, list) {
   return { studios, max };
 }
 
+// Stored ads must come from this exact collect step, run against the shortlist that is still the approved one.
+export function checkCollected({ list, ads, stepId, editedTime, app }) {
+  if (!list?.approved) throw Error('The shortlist is not approved; approve the shortlist step again before storing');
+  if (!ads || ads.stepId !== stepId || ads.shortlist !== shortlistDigest(list) || ads.shortlistStep !== list.stepId || ads.stepEditedTime !== editedTime) throw Error(`The collected ads do not come from this approved step; run ci collect ${app} first`);
+}
+
 // Everything about to be written must be an ad of an approved app, studio and cap, with its own Library link and
 // a store link for that app; nothing else reaches the board.
 export function validateBatch(ads, list, studios, max, appleIds = {}) {

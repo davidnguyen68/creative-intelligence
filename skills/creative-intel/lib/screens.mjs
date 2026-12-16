@@ -4,6 +4,13 @@ import { launch, sleep } from './browser.mjs';
 // Play serves one image at many sizes through the =w..-h.. suffix; the full-size form is what a person can read.
 export const fullSize = url => url.replace(/=(?:w\d+-h\d+|s\d+)[^/]*$/, '') + '=w1080-h1920';
 
+// Accepts both shapes of a picks file: the plain list, or {picks, rejected} when each pick carries its mechanic check.
+export function readPicksInput(input) {
+  const picks = Array.isArray(input) ? input : input?.picks;
+  if (!Array.isArray(picks)) throw Error('The picks file must be a list or {picks, rejected}');
+  return { picks, rejected: Array.isArray(input) ? [] : input.rejected ?? [] };
+}
+
 export async function screenshotUrls(ids, { perApp = 4, log = () => {} } = {}) {
   const browser = await launch();
   const page = await (await browser.newContext({ locale: 'en-US' })).newPage();

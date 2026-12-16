@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, appendFile, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, appendFile, access } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { setupHub } from '../lib/setup.mjs';
+import { readPicksInput, screenshotUrls } from '../lib/screens.mjs';
 import { findCandidates } from '../lib/play.mjs';
 import { qualifies, checkPicks } from '../lib/gplay.mjs';
 import { cardSettings, collectBlocks, parseSettings, settingsFromBlocks, shortlistBlocks, writeApps } from '../lib/shortlist.mjs';
@@ -175,17 +177,22 @@ async function main() {
     if (!ids.length) throw Error('Pass the package names to photograph');
     const urls = await screenshotUrls(ids, { log: console.log });
     await writeJson(s, app, 'screens.json', urls);
-    const dir = join(resolve(s.workspace), 'projects', app, 'screens'); await mkdir(dir, { recursive: true });
-    for (const [id, list] of Object.entries(urls)) for (const [i, url] of list.entries()) await writeFile(join(dir, `${id}-${i + 1}.jpg`), Buffer.from(await (await fetch(url)).arrayBuffer()));
-    console.log(`Screenshots saved in ${dir}; look at them against the mechanic checklist before choosing.`);
+    // Pictures are only looked at, never kept: they go to a private temp folder outside the working copy, which the
+    // caller deletes after viewing. The page carries the Play image links.
+    const dir = await mkdtemp(join(tmpdir(), 'creative-intel-screens-'));
+    for (const [id, list] of Object.entries(urls)) for (const [i, url] of list.entries()) {
+      const response = await fetch(url);
+      if (!response.ok) throw Error(`Google Play images answered ${response.status} for ${id}`);
+      await writeFile(join(dir, `${id}-${i + 1}.jpg`), Buffer.from(await response.arrayBuffer()));
+    }
+    console.log(`Screenshots saved in ${dir}; look at them against the mechanic checklist, then delete that folder.`);
   } else if (command === 'shortlist') {
     const [app, picksFile] = positionals(); const o = parse({ approver: { type: 'string', default: 'ua_manager' } });
     const found = await readJson(s, app, 'candidates.json');
     if (!found) throw Error(`Run ci find ${app} first`);
-    const input = JSON.parse(await readFile(picksFile, 'utf8'));
+    const { picks: chosen, rejected } = readPicksInput(JSON.parse(await readFile(picksFile, 'utf8')));
     const shots = await readJson(s, app, 'screens.json') ?? {};
-    const picks = checkPicks(Array.isArray(input) ? input : input.picks, found.candidates).map((p, i) => ({ ...p, checks: (Array.isArray(input) ? input : input.picks)[i].checks, screens: shots[p.id] ?? [] }));
-    const rejected = Array.isArray(input) ? [] : input.rejected ?? [];
+    const picks = checkPicks(chosen, found.candidates).map((p, i) => ({ ...p, checks: chosen[i].checks, screens: shots[p.id] ?? [] }));
     await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
     const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), blocks: shortlistBlocks(found.words, picks, rejected), approver: o.approver });
     console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));

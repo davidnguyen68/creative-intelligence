@@ -35,8 +35,11 @@ export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL
     for (const id of knownMatches) if (!candidates.has(id)) candidates.set(id, { id, title: id, studio: '', url: playUrl(id), foundBy: ['known match'], similarTo: [] });
     // Apps that several words agree on are the best seeds for the Similar games lists.
     const seeds = [...knownMatches.map(id => candidates.get(id)), ...[...candidates.values()].filter(c => !knownMatches.includes(c.id)).sort((a, b) => b.foundBy.length - a.foundBy.length)].slice(0, seedCount);
+    // A known match Google Play does not list (a game only on another store) is recorded and skipped, so the
+    // searches already read are not lost.
+    const missing = (app, error) => { if (!app.foundBy.includes('known match') || !/Google Play answered 404/.test(error.message)) throw error; app.notFound = true; };
     for (const seed of seeds) {
-      await navigate(seed.url);
+      try { await navigate(seed.url); } catch (error) { missing(seed, error); continue; }
       const similar = await page.locator('section').filter({ has: page.getByRole('heading', { name: /similar (?:apps|games)/i }) })
         .locator('a[href*="/store/apps/details?id="]').evaluateAll(links => links.map(a => new URL(a.href).searchParams.get('id')).filter(Boolean));
       for (const card of (await cards()).filter(c => similar.includes(c.id))) {
@@ -51,9 +54,12 @@ export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL
     for (const app of candidates.values()) {
       app.examined = chosen.has(app.id);
       if (!app.examined) continue;
-      await navigate(app.url);
+      try { await navigate(app.url); } catch (error) { missing(app, error); app.examined = false; continue; }
       Object.assign(app, readDetail(await page.locator('body').innerText()));
-      if (!app.studio) { app.title = (await page.locator('h1').first().innerText()).trim(); app.studio = (await page.locator('a[href*="/store/apps/dev"]').first().innerText()).trim(); }
+      if (!app.studio) {
+        const first = async selector => (await page.locator(selector).count()) ? (await page.locator(selector).first().innerText()).trim() : '';
+        app.title = await first('h1') || app.id; app.studio = await first('a[href*="/store/apps/dev"]');
+      }
     }
   } finally { await browser.close(); }
   return [...candidates.values()];

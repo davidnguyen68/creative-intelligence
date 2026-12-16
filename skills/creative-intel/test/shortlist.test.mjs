@@ -64,3 +64,41 @@ test('the collect page reads back to the collect settings, and a page without a 
   assert.equal(parseCollect(settingsFromBlocks(capEdited), list).max, 15);
   assert.equal(settingsFromBlocks([]), null);
 });
+
+// Intent: the shortlist page carries mechanic checks, screenshots and rejected games without changing what is approved (captain messages 613, 619, 624).
+import { fullSize, readPicksInput } from '../lib/screens.mjs';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const evidence = picks.map(p => ({ ...p, checks: 'colored regions, X notes, hearts', screens: ['https://play-lh.googleusercontent.com/a=w1080-h1920', 'https://play-lh.googleusercontent.com/b=w1080-h1920'] }));
+const REJECTED = [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', why: 'numbers, not colored regions' }];
+const readBack = blocks => blocks.map((b, i) => ({ id: String(i), type: b.type, [b.type]: { rich_text: (b[b.type].rich_text ?? []).map(r => ({ plain_text: r.text.content, href: r.text.link?.url ?? null, text: r.text })) } }));
+
+test('a page with checks, screenshots and a rejected list reads back to exactly the shortlist', () => {
+  const settings = settingsFromBlocks(readBack(shortlistBlocks(WORDS, evidence, REJECTED)));
+  assert.equal(settings, cardSettings(WORDS, picks));
+  assert.ok(!settings.includes('Sudoku.com') && !settings.includes('com.easybrain.sudoku.android'));
+});
+
+test('evidence stays inside its numbered item and a page over 100 blocks is refused', () => {
+  const blocks = shortlistBlocks(WORDS, evidence, REJECTED);
+  const item = blocks.find(b => b.type === 'numbered_list_item');
+  assert.deepEqual(item.numbered_list_item.children.map(b => b.type), ['paragraph', 'image', 'image']);
+  assert.throws(() => shortlistBlocks(WORDS, Array.from({ length: 100 }, () => picks[0])), /over 100 blocks/);
+});
+
+test('a Play screenshot link is asked for at full size and a picks file reads as a list or as {picks, rejected}', () => {
+  assert.equal(fullSize('https://play-lh.googleusercontent.com/abc=w526-h296-rw'), 'https://play-lh.googleusercontent.com/abc=w1080-h1920');
+  assert.deepEqual(readPicksInput([{ id: 'a' }]), { picks: [{ id: 'a' }], rejected: [] });
+  assert.deepEqual(readPicksInput({ picks: [{ id: 'a', checks: 'x' }], rejected: [{ id: 'b', why: 'y' }] }), { picks: [{ id: 'a', checks: 'x' }], rejected: [{ id: 'b', why: 'y' }] });
+  assert.throws(() => readPicksInput({}), /list or/);
+});
+
+test('ci screens reaches its own command and asks for package names', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-cfg-'));
+  writeFileSync(join(dir, 's.json'), JSON.stringify({ role: 'ua', video_home: false, teamspace: 'Hyper Cats Studio', approvers: { ua_manager: 'u1' }, time_limit_minutes: 60, workspace: dir }));
+  const run = spawnSync('node', ['bin/ci', 'screens', 'harudoku'], { env: { ...process.env, CREATIVE_INTEL_CONFIG: join(dir, 's.json') }, encoding: 'utf8' });
+  assert.match(run.stderr + run.stdout, /Pass the package names/);
+});

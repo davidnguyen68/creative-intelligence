@@ -30,6 +30,8 @@ export function parseSettings(settings, candidates, now = new Date()) {
 
 const rt = (content, extra = {}) => ({ type: 'text', text: { content: String(content).slice(0, 1900), ...(extra.link ? { link: { url: extra.link } } : {}) }, annotations: { bold: Boolean(extra.bold), code: Boolean(extra.code) } });
 const block = (type, ...rich) => ({ object: 'block', type, [type]: { rich_text: rich } });
+// Evidence sits inside its numbered item so Notion keeps counting 1, 2, 3; settingsFromBlocks reads top-level blocks only.
+const withChildren = (item, children) => children.length ? { ...item, [item.type]: { ...item[item.type], children } } : item;
 const callout = content => ({ object: 'block', type: 'callout', callout: { rich_text: [rt(content)], icon: { type: 'emoji', emoji: '✅' } } });
 
 // The Next step's page body. The body is what the UA Manager reads and edits (delete a bullet or a numbered
@@ -40,11 +42,10 @@ export function shortlistBlocks(words, picks, rejected = []) {
     block('heading_2', rt('Search words')),
     ...words.map(w => block('bulleted_list_item', rt(w))),
     block('heading_2', rt(`Shortlist (${picks.length} apps)`)),
-    ...picks.flatMap(p => [
+    ...picks.map(p => withChildren(
       block('numbered_list_item', rt(p.title, { bold: true, link: p.url }), rt(` · ${p.studio} · ${p.installs} installs · updated ${p.updated ?? 'unknown'}\nWhy: `), rt(p.why)),
-      ...(p.checks ? [block('paragraph', rt(`Mechanic check: ${p.checks}`))] : []),
-      ...(p.screens ?? []).slice(0, 3).map(url => ({ object: 'block', type: 'image', image: { type: 'external', external: { url } } }))
-    ])
+      [...(p.checks ? [block('paragraph', rt(`Mechanic check: ${p.checks}`))] : []),
+        ...(p.screens ?? []).slice(0, 3).map(url => ({ object: 'block', type: 'image', image: { type: 'external', external: { url } } }))]))
   ];
   if (rejected.length) blocks.push(block('heading_2', rt(`Rejected after checking (${rejected.length})`)), ...rejected.map(r => block('bulleted_list_item', rt(r.title ?? r.id, { bold: true }), rt(`: ${r.why}`))));
   if (blocks.length > 100) throw Error('The page would hold over 100 blocks; shorten the shortlist or its screenshots');

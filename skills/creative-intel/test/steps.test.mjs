@@ -54,7 +54,7 @@ test('collected ads are stored only for the approved shortlist and the exact ste
 });
 
 test('a teardown step runs only as the exact approved teardown action, and a step assigned to someone else names the role it expected', () => {
-  const settings = 'Depth: standard\nAd: 1120217957592147 | Oakever Games, 85 days running, 1 copies, 2:12';
+  const settings = 'Depth: standard\nAd: 1120217957592147 | Oakever Games, 85 days running, 1 copy, 2:12';
   const teardown = { ...good, action: ACTIONS.teardown, step: { ...good.step, action: ACTIONS.teardown, settings }, confirmed: snapshot({ action: ACTIONS.teardown, settings }) };
   assert.doesNotThrow(() => checkStep(teardown));
   assert.throws(() => checkStep({ ...teardown, action: ACTIONS.collect }), /exact step/);

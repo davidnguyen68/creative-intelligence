@@ -51,6 +51,13 @@ test('Pace is read from reav\'s measurements: shot count and average shot length
   assert.match(paceLine(td), /^8 shots in 0:15\.0, average shot 1\.881 s/);
 });
 
+test('a pace note sits beside the measured numbers and never replaces them', async () => {
+  const td = validateTeardown({ ...good(), pace_note: 'The sheet shows a title card the detector missed.' }, await readMeasured(await evidence()));
+  assert.equal(td.pace.shots, 8);
+  assert.match(paceLine(td), /average shot 1\.881 s \(measured by reav\)\. Reading note: The sheet shows a title card/);
+  assert.doesNotMatch(paceLine(validateTeardown(good(), await readMeasured(await evidence()))), /Reading note/);
+});
+
 test('a missing or empty reav measurement is refused instead of guessed', async () => {
   await assert.rejects(readMeasured(await mkdtemp(join(tmpdir(), 'ci-empty-'))), /no reav measurements/);
   await assert.rejects(readMeasured(await evidence([], 30)), /empty or unreadable/);
@@ -95,6 +102,8 @@ test('the approved step lists 1 to 20 different Library IDs and a quick or stand
   const settings = teardownSettings(rows);
   assert.deepEqual(parseTeardownSettings(settings), { depth: 'standard', ids: ['1120217957592147', '1129435459794319'] });
   assert.deepEqual(parseTeardownSettings(settings.replace('Depth: standard', 'Depth: quick').replace(' | Easybrain, 110 days running, 4 copies, 0:30', '')).ids, ['1120217957592147', '1129435459794319']);
+  assert.match(teardownSettings([{ libraryId: '1120217957592147', studio: 'Oakever Games', daysRunning: null, copies: null, length: '' }]), /Ad: 1120217957592147 \| Oakever Games, days running unknown, copies unknown, length unknown/);
+  assert.match(settings, /85 days running, 1 copy, 2:12/);
   assert.throws(() => parseTeardownSettings(settings.replace('standard', 'deep')), /Depth must be quick or standard/);
   assert.throws(() => parseTeardownSettings('Depth: standard'), /1 to 20/);
   assert.throws(() => parseTeardownSettings(`${settings}\nAd: 1120217957592147`), /1 to 20 different/);

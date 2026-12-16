@@ -47,7 +47,8 @@ export function validateTeardown(input, measured) {
     text_and_voice: need(input, 'text_and_voice'),
     sound: need(input, 'sound'),
     call_to_action: need(input, 'call_to_action'),
-    why_it_likely_works: need(input, 'why_it_likely_works')
+    why_it_likely_works: need(input, 'why_it_likely_works'),
+    ...(clean(input.pace_note) ? { pace_note: need(input, 'pace_note') } : {})
   };
   const absent = [...new Set(input.absent ?? [])];
   if (absent.some(name => !COMPONENTS.includes(name))) throw Error(`absent may only list ${COMPONENTS.join(', ')}`);
@@ -75,7 +76,8 @@ export function componentLines(td) {
   return td.components.map(c => `${timecode(c.start)}–${timecode(c.end)} ${LABELS[c.name]}: ${c.what}`)
     .concat(td.absent.map(name => `${LABELS[name]}: not in this ad`));
 }
-export const paceLine = td => `${td.pace.shots} shots in ${timecode(td.pace.duration_seconds)}, average shot ${td.pace.average_shot_seconds} s (measured by reav)`;
+// A note is for where the sheets contradict the detector (reav says to look before resting on a shot count); the measured numbers stay as they are.
+export const paceLine = td => `${td.pace.shots} shots in ${timecode(td.pace.duration_seconds)}, average shot ${td.pace.average_shot_seconds} s (measured by reav)${td.pace_note ? `. Reading note: ${td.pace_note}` : ''}`;
 export const hookLine = td => `Shown: ${td.hook.shown} On-screen text: ${td.hook.on_screen_text} Why it stops the scroll: ${td.hook.why_it_stops_the_scroll}`;
 
 export function renderMarkdown(td, { title, facts = [] }) {
@@ -169,8 +171,10 @@ export function patternsBlocks(stats, patterns, ads) {
   ];
 }
 
+export const ranFor = (days, copies) => `${days === null || days === undefined ? 'days running unknown' : `${days} days running`}, ${copies === null || copies === undefined ? 'copies unknown' : `${copies} ${copies === 1 ? 'copy' : 'copies'}`}`;
+
 // One line per ad: "Ad: <Library ID> | <note>". The note helps the approver choose; only the ID is read back.
-export const teardownSettings = (rows, depth = 'standard') => [`Depth: ${depth}`, ...rows.map(r => `Ad: ${r.libraryId} | ${clean(r.studio)}, ${r.daysRunning ?? '?'} days running, ${r.copies ?? 1} copies, ${clean(r.length) || 'length unknown'}`)].join('\n');
+export const teardownSettings = (rows, depth = 'standard') => [`Depth: ${depth}`, ...rows.map(r => `Ad: ${r.libraryId} | ${clean(r.studio)}, ${ranFor(r.daysRunning, r.copies)}, ${clean(r.length) || 'length unknown'}`)].join('\n');
 export function parseTeardownSettings(settings) {
   const lines = settings.split('\n').map(s => s.trim()).filter(Boolean);
   const depth = lines.find(l => l.startsWith('Depth:'))?.slice(6).trim();

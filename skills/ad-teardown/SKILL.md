@@ -17,6 +17,7 @@ Write one JSON file per video (a private temporary location) and let `bin/ci` ch
 - `visual_style`.
 - `components`: `{name, start, end, what}` in seconds, `name` one of `hook` (starts at 0, ends by 3.5), `gameplay`, `twist_or_fail`, `win`, `call_to_action`, `end_card`. List any the ad does not have in `absent`; every one of the six is on the timeline or absent.
 - `text_and_voice`, `sound`, `call_to_action`.
+- `pace_note` (optional): where the shot sheets contradict reav's shot count, say so here; the measured numbers stay.
 - `why_it_likely_works`: an inference, so it is labelled one. Do not claim results; the only public signals are days running and copies.
 
 Pace (shot count, average shot length) is never typed: `bin/ci` reads it from reav's measurements. Take every timecode and number from reav's `summary.md`, shot sheets and queries; give timecodes only to the precision reav measured.

@@ -16,7 +16,7 @@ import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
-import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
+import { aggregate, parseTeardownSettings, patternsBlocks, readMeasured, renderMarkdown, ranFor, renderPatterns, teardownSettings, validatePatterns, validateTeardown } from '../lib/teardown.mjs';
 import { adRows, ensureTeardownFields, upsertPatternsPage, writeTeardown } from '../lib/teardown-store.mjs';
 import { evidenceDir, fetchAndMeasure } from '../lib/reav.mjs';
 import { ACTIONS, checkStep, collectSettings, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
@@ -281,7 +281,7 @@ async function main() {
     const st = await hub(s, app);
     await ensureTeardownFields(st.ads.dataSourceId);
     const rows = (await adRows(st.ads.dataSourceId)).filter(r => r.send && r.videoUrl && (o.again || !r.torn))
-      .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || b.copies - a.copies).slice(0, 20);
+      .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || (b.copies ?? 0) - (a.copies ?? 0)).slice(0, 20);
     if (!rows.length) throw Error('No ad is ticked Send to analysis with its MP4 in Notion and no teardown yet (use --again to redo one)');
     const settings = teardownSettings(rows, o.depth); parseTeardownSettings(settings);
     const card = await propose(s, { app, title: `Analyse ${rows.length} ads for ${app} with reav`, action: ACTIONS.teardown, settings, approver: 'ua_manager' });
@@ -302,7 +302,7 @@ async function main() {
     if (!row) throw Error(`${libraryId} has no row on the board`);
     const td = validateTeardown(await readSmallJson(file), await readMeasured(evidenceDir(s, app, libraryId)));
     const dir = join(projectDir(s, app), 'teardowns'); await mkdir(dir, { recursive: true });
-    const facts = [`Studio: ${row.studio}`, `Running ${row.daysRunning ?? 'unknown'} days in ${row.copies} copies`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : [])];
+    const facts = [`Studio: ${row.studio}`, `Ad Library signals: ${ranFor(row.daysRunning, row.copies)}`, ...(row.adLink ? [`Ad Library: ${row.adLink}`] : [])];
     await writeFile(join(dir, `${libraryId}.md`), renderMarkdown(td, { title: libraryId, facts }));
     await writeFile(join(dir, `${libraryId}.json`), JSON.stringify({ libraryId, studio: row.studio, teardown: td }, null, 2) + '\n');
     await writeTeardown(row.pageId, td);

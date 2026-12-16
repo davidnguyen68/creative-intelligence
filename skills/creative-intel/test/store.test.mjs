@@ -163,3 +163,12 @@ test('rows written by another route get the top-10 default when the caller runs 
     assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis']?.checkbox).length, 10);
   } finally { await fake.close(); }
 });
+
+test('the same Library ID twice in one batch is one row', async () => {
+  const fake = await startFake();
+  try {
+    const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1), ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(result.added, 1); assert.equal(result.refreshed, 0);
+    assert.equal(fake.state.pages.length, 1);
+  } finally { await fake.close(); }
+});

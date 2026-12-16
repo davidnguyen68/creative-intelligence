@@ -40,7 +40,8 @@ export function parseEuReach(detailText) {
 export function storeTarget(link) {
   let u;
   try { u = new URL(link); } catch { return null; }
-  if (u.protocol !== 'https:') return null;
+  // Meta's own redirector wraps advertisers' links as http://play.google.com/..., so plain http counts for a store host.
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   if (u.hostname === 'play.google.com' && u.pathname === '/store/apps/details') return { store: 'play', id: u.searchParams.get('id') };
   if (u.hostname === 'apps.apple.com' || u.hostname === 'itunes.apple.com') { const m = u.pathname.match(/\/id(\d+)(?:\/|$)/); if (m) return { store: 'apple', id: m[1] }; }
   return null;

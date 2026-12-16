@@ -8,6 +8,8 @@ const apps = [{ id: 'com.oakever.meowdoku', title: 'Meowdoku', appleId: '6738000
 
 test('a Play store link with the package matches, a longer package does not', () => {
   assert.equal(matchApp(['https://play.google.com/store/apps/details?id=com.oakever.meowdoku&referrer=x'], apps)?.app.id, 'com.oakever.meowdoku');
+  assert.equal(matchApp(['http://play.google.com/store/apps/details?id=com.oakever.meowdoku'], apps)?.app.id, 'com.oakever.meowdoku'); // as Meta's redirector wrapped it in the live Library
+  assert.equal(matchApp(['ftp://play.google.com/store/apps/details?id=com.oakever.meowdoku'], apps), null);
   assert.equal(matchApp(['https://play.google.com/store/apps/details?id=com.oakever.meowdoku2'], apps), null);
   assert.equal(matchApp(['https://apps.apple.com/us/app/meowdoku/id6738000001'], apps)?.app.id, 'com.oakever.meowdoku');
   assert.equal(matchApp(['https://example.com/?id=com.oakever.meowdoku'], apps), null);

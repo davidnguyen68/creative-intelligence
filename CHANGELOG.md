@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0 — 2026-12-16
 
 - Introduce the portable creative-intel skill and the ad-teardown placeholder.
 - Record next-step proposals and status decisions in a team Notion database.

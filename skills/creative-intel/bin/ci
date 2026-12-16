@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, mkdir, appendFile } from 'node:fs/promises';
+import { readFile, mkdir, appendFile, access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -9,13 +9,14 @@ const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config
 const command = process.argv[2];
 const args = process.argv.slice(3);
 const fail = message => { console.error(message); process.exitCode = 1; };
-const text = s => [{ text: { content: String(s) } }];
+const text = s => { const chars = Array.from(String(s)); const chunks = []; for (let i = 0; i < chars.length; i += 1000) chunks.push({ text: { content: chars.slice(i, i + 1000).join('') } }); return chunks; };
 const rich = property => (property?.rich_text || []).map(x => x.plain_text).join('');
 async function settings() {
   const s = JSON.parse(await readFile(configPath, 'utf8'));
-  for (const key of ['role', 'video_home', 'agent_command', 'teamspace', 'approver', 'time_limit_minutes', 'notion_database_id', 'workspace']) {
+  for (const key of ['role', 'video_home', 'teamspace', 'approvers', 'time_limit_minutes', 'workspace']) {
     if (s[key] === undefined || s[key] === '') throw Error(`Missing setting: ${key}`);
   }
+  if (!s.approvers || typeof s.approvers !== 'object' || Array.isArray(s.approvers) || !Object.keys(s.approvers).length || Object.values(s.approvers).some(id => typeof id !== 'string' || !id)) throw Error('Invalid approvers map');
   if (typeof s.video_home !== 'boolean' || !Number.isFinite(s.time_limit_minutes) || s.time_limit_minutes <= 0 || typeof s.workspace !== 'string' || !isAbsolute(s.workspace)) throw Error('Invalid video_home, time_limit_minutes or workspace');
   return s;
 }
@@ -28,26 +29,45 @@ async function notion(path, method = 'GET', body) {
 }
 function item(page) {
   const p = page.properties;
-  return { id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: rich(p.Approver), result: rich(p.Result), last_edited_time: page.last_edited_time };
+  const approvers = (p.Approver?.people || []).map(person => person.id);
+  const editor = page.last_edited_by?.id;
+  if (p.Status?.select?.name === 'Approved' && (approvers.length !== 1 || !editor || editor !== approvers[0])) throw Error('Approved item was not last edited by its named approver');
+  return { last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
 }
 async function main() {
+  const s = await settings();
   if (command === 'doctor') {
-    const checks = { node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0, ffmpeg: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, uv: spawnSync('uv', ['--version'], { stdio: 'ignore' }).status === 0, reav: spawnSync('which', ['reav']).status === 0, notion_key: Boolean(process.env.NOTION_TOKEN) };
+    const exists = async path => { try { await access(path); return true; } catch { return false; } };
+    const reavPaths = ['.agents/skills/reav/SKILL.md', '.claude/skills/reav/SKILL.md', '.codex/skills/reav/SKILL.md', '.cursor/skills/reav/SKILL.md', '.gemini/skills/reav/SKILL.md', '.github/skills/reav/SKILL.md'];
+    const reav = (await Promise.all(reavPaths.flatMap(p => [exists(join(homedir(), p)), exists(join(s.workspace, p))]))).some(Boolean);
+    const checks = { node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0, notion_key: Boolean(process.env.NOTION_TOKEN) };
+    if (s.video_home) Object.assign(checks, { ffmpeg: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, uv: spawnSync('uv', ['--version'], { stdio: 'ignore' }).status === 0, reav });
     console.log(JSON.stringify(checks, null, 2));
     if (Object.values(checks).some(v => !v)) process.exitCode = 1;
     return;
   }
-  const s = await settings();
+  if (command === 'init') {
+    if (!args[0]) throw Error('Parent page ID required');
+    const data = await notion('databases', 'POST', { parent: { type: 'page_id', page_id: args[0] }, title: text('Next steps'), properties: { Name: { title: {} }, App: { rich_text: {} }, Status: { select: { options: ['Pending', 'Approved', 'Edit', 'Running', 'Done', 'Failed'].map(name => ({ name })) } }, Action: { rich_text: {} }, Settings: { rich_text: {} }, Approver: { people: {} }, Result: { rich_text: {} } } });
+    console.log(JSON.stringify({ id: data.id, url: data.url }, null, 2));
+    return;
+  }
   if (command === 'propose') {
     const input = JSON.parse(await readFile(args[0], 'utf8'));
-    for (const k of ['title', 'action', 'settings', 'approver']) if (typeof input[k] !== 'string' || !input[k].trim()) throw Error(`Missing ${k}`);
-    const properties = { Name: { title: text(input.title) }, Status: { select: { name: 'Pending' } }, Action: { rich_text: text(input.action) }, Settings: { rich_text: text(input.settings) }, Approver: { rich_text: text(input.approver) }, Result: { rich_text: text('') } };
-    console.log(JSON.stringify(item(await notion('pages', 'POST', { parent: { database_id: s.notion_database_id }, properties })), null, 2));
+    for (const k of ['app', 'title', 'action', 'settings', 'approver']) if (typeof input[k] !== 'string' || !input[k].trim()) throw Error(`Missing ${k}`);
+    if (!s.approvers[input.approver]) throw Error('Unknown approver role');
+    const database = s.databases?.[input.app];
+    if (!database) throw Error('No database configured for this app');
+    const properties = { App: { rich_text: text(input.app) }, Name: { title: text(input.title) }, Status: { select: { name: 'Pending' } }, Action: { rich_text: text(input.action) }, Settings: { rich_text: text(input.settings) }, Approver: { people: [{ object: 'user', id: s.approvers[input.approver] }] }, Result: { rich_text: text('') } };
+    console.log(JSON.stringify(item(await notion('pages', 'POST', { parent: { database_id: database }, properties })), null, 2));
   } else if (command === 'list') {
+    if (!args[0]) throw Error('App required');
+    const database = s.databases?.[args[0]];
+    if (!database) throw Error('No database configured for this app');
     const pages = [];
     let cursor;
     do {
-      const result = await notion(`databases/${encodeURIComponent(s.notion_database_id)}/query`, 'POST', cursor ? { start_cursor: cursor } : {});
+      const result = await notion(`databases/${encodeURIComponent(database)}/query`, 'POST', { filter: { property: 'App', rich_text: { equals: args[0] } }, ...(cursor ? { start_cursor: cursor } : {}) });
       pages.push(...result.results.map(item));
       cursor = result.has_more ? result.next_cursor : null;
       if (result.has_more && !cursor) throw Error('Notion omitted the next page cursor');
@@ -57,7 +77,7 @@ async function main() {
     if (!args[0]) throw Error('Page ID required');
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`)), null, 2));
   } else if (command === 'status') {
-    if (!args[0] || !['Approved', 'Edit', 'Running', 'Done', 'Failed'].includes(args[1])) throw Error('Page ID and valid status required');
+    if (!args[0] || !['Edit', 'Running', 'Done', 'Failed'].includes(args[1])) throw Error('Page ID and valid status required');
     const current = item(await notion(`pages/${encodeURIComponent(args[0])}`));
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);

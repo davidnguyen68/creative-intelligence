@@ -16,7 +16,7 @@ import { collectStudio, shortName } from '../lib/adlibrary.mjs';
 import { collectTikTok } from '../lib/tiktok.mjs';
 import { collectGoogle } from '../lib/googleads.mjs';
 import { appleId } from '../lib/itunes.mjs';
-import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
+import { storeAds, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
 import { queryAll, plain } from '../lib/notion.mjs';
 import { readJson, writeJson, slug, projectDir } from '../lib/project.mjs';
@@ -157,6 +157,20 @@ async function patternsContentDigest(s, app) {
   if (!actual || JSON.stringify(blockContent(actual)) !== JSON.stringify(expected)) throw Error('Patterns changed since approval; run ci patterns-propose again');
   return digest(JSON.stringify(expected));
 }
+async function analysisSelection(s, app, step, ads, rows, analysisTop) {
+  const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
+  const allowed = new Set(batch.map(ad => ad.libraryId));
+  let selection = ads.analysis;
+  if (!selection) {
+    const eligible = rows.filter(r => allowed.has(r.libraryId) && r.video && !r.torn);
+    selection = { stepId: step.id, snapshot: step.snapshot, ids: [...topForAnalysis(eligible, analysisTop)] };
+    ads.analysis = selection;
+    await writeJson(s, app, 'ads.json', ads);
+  }
+  if (selection.stepId !== step.id || selection.snapshot !== step.snapshot || !Array.isArray(selection.ids) || selection.ids.length > analysisTop || new Set(selection.ids).size !== selection.ids.length || selection.ids.some(id => !allowed.has(id))) throw Error('Analysis selection does not match this approved collect step');
+  return selection;
+}
+
 // A winner may be fetched, saved or written up only when it is on the exact approved step, whose results are the ones that were ranked.
 async function approvedWinners(s, app, stepId) {
   const step = await runningStep(s, app, stepId, ACTIONS.winners);
@@ -346,13 +360,17 @@ async function main() {
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
     const ads = await readJson(s, app, 'ads.json');
     checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
-    const { studios, max, sources, tiktok } = parseCollect(step.settings, list);
+    const { studios, max, sources, tiktok, analysisTop } = parseCollect(step.settings, list);
     const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
     validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
     const appRows = new Map((await queryAll(st.apps.dataSourceId)).map(p => [plain(p.properties.Package), p.id]));
     const result = await storeAds({ ads: batch, dataSourceId: st.ads.dataSourceId, appRows, observed: ads.runDate.slice(0, 10), log: console.log });
     if (batch.length) await markBoard(st.ads.id, 'stored');
-    result.selected = await initSelectionOnce({ databaseId: st.ads.id, dataSourceId: st.ads.dataSourceId });
+    const rows = await adRows(st.ads.dataSourceId);
+    const selection = await analysisSelection(s, app, step, ads, rows, analysisTop);
+    const selected = new Set(selection.ids);
+    for (const row of rows) if (row.send !== selected.has(row.libraryId)) await notion(`pages/${encodeURIComponent(row.pageId)}`, 'PATCH', { properties: { 'Send to analysis': { checkbox: selected.has(row.libraryId) } } });
+    result.selected = selection.ids.length;
     await logRun(s, app, 'store', JSON.stringify(result));
     console.log(JSON.stringify(result));
   } else if (command === 'teardown-propose') {
@@ -371,15 +389,9 @@ async function main() {
     validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
     const allowed = new Set(batch.map(ad => ad.libraryId));
     const st = await hub(s, app); await ensureTeardownFields(st.ads.dataSourceId);
-    const rows = (await adRows(st.ads.dataSourceId)).filter(r => allowed.has(r.libraryId) && r.video)
-      .sort((a, b) => (b.daysRunning ?? -1) - (a.daysRunning ?? -1) || (b.copies ?? 0) - (a.copies ?? 0) || a.libraryId.localeCompare(b.libraryId));
-    const selectionFile = `analysis-${digest(stepId)}.json`;
-    let selection = await readJson(s, app, selectionFile);
-    if (!selection) {
-      selection = { stepId, snapshot: step.snapshot, ids: [...topForAnalysis(rows.filter(r => !r.torn), analysisTop)] };
-      await writeJson(s, app, selectionFile, selection);
-    }
-    if (selection.stepId !== stepId || selection.snapshot !== step.snapshot || selection.ids.length > analysisTop || selection.ids.some(id => !allowed.has(id))) throw Error('Analysis selection does not match this approved collect step');
+    const allRows = await adRows(st.ads.dataSourceId);
+    const selection = await analysisSelection(s, app, step, ads, allRows, analysisTop);
+    const rows = allRows.filter(r => allowed.has(r.libraryId) && r.video);
     const selected = selection.ids.map(id => rows.find(r => r.libraryId === id)).filter(Boolean);
     const depthOf = id => analysisDepth === 'standard' || selection.ids.indexOf(id) < standardTop ? 'standard' : 'quick';
     if (command === 'fetch-all') {
@@ -681,7 +693,6 @@ async function main() {
   } else if (command === 'migrate-trial') {
     const [app, trialId] = positionals(); const st = await hub(s, app);
     const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log, beforeArchive: () => markBoard(st.ads.id, 'trial') });
-    if (result.archived) { result.selected = await initSelectionOnce({ databaseId: st.ads.id, dataSourceId: st.ads.dataSourceId }); }
     await logRun(s, app, 'migrate-trial', JSON.stringify(result));
     console.log(JSON.stringify(result, null, 2));
   } else if (command === 'release-note') {

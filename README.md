@@ -54,7 +54,7 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 **Owner:** agent; video work runs only on the designated video-home computer. **Approver:** Video Lead for patterns (UA Manager approves the collection/winner input step).
 
-1. The collect approval sets the top eligible collected ads to analyse (default 10, at most 3 per studio), ranked by days running and copies. The workflow uses the MP4 held in Notion; a Google ad with a YouTube link is read from that public link. Board ticks do not control this selection.
+1. The collect approval sets the top eligible collected ads to analyse (default 10, at most 3 per studio), ranked by days running and copies. The workflow uses the MP4 held in Notion; a Google ad with a YouTube link is read from that public link. Board ticks mirror this selection; changing a tick does not change the approved selection.
 2. On the video-home machine, `creative-intel` uses `ci fetch-all` to pass selected videos to reav. reav downloads and measures them locally, identifies duplicates, and keeps local copies, frames and evidence outside the repository.
 3. The agent records eight fields: hook, visual style, components with timecodes, pace, text and voice, sound, call to action, and why it likely works. It saves text to the Notion row and `projects/<app>/teardowns/`.
 4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 impressions, each network against its own average; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.

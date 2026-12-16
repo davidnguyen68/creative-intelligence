@@ -63,6 +63,18 @@ test('the Patterns page is created once and replaced in place on a rerun', async
   } finally { await fake.close(); }
 });
 
+test('CRI-22 review choice: replacing a legacy Patterns page removes its earlier content', async () => {
+  const fake = await startFake();
+  try {
+    const hub = await api('pages', 'POST', { parent: { type: 'page_id', page_id: 'root' }, properties: { title: { title: [{ text: { content: 'HaruDoku creative research' } }] } } });
+    const old = await api('pages', 'POST', { parent: { type: 'page_id', page_id: hub.id }, properties: { title: { title: [{ text: { content: 'Patterns: harudoku' } }] } }, children: [para('Earlier pattern')] });
+    await upsertPatternsPage(hub.id, 'harudoku', [para('Current pattern')]);
+    const pageBlocks = fake.state.blocks.get(old.id);
+    assert.deepEqual(pageBlocks.map(b => b.type), ['toggle']);
+    assert.equal(fake.state.blocks.get(pageBlocks[0].id)[1].paragraph.rich_text[0].text.content, 'Current pattern');
+  } finally { await fake.close(); }
+});
+
 test('a Patterns page longer than Notion\'s 100 blocks per request is written in order, in chunks', async () => {
   const fake = await startFake();
   try {

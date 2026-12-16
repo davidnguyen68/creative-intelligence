@@ -32,7 +32,7 @@ async function machine() {
   const dir = await mkdtemp(join(tmpdir(), 'ci-batch-'));
   const workspace = join(dir, 'work'); const media = join(dir, 'media');
   await mkdir(join(workspace, 'projects', 'harudoku'), { recursive: true });
-  await writeFile(join(workspace, 'projects', 'harudoku', 'notion.json'), JSON.stringify({ hub_page_id: 'hub1', ads: { id: 'adsdb', dataSourceId: 'ds1' } }));
+  await writeFile(join(workspace, 'projects', 'harudoku', 'notion.json'), JSON.stringify({ hub_page_id: 'hub1', ads: { id: 'adsdb', dataSourceId: 'ds1' }, apps: { dataSourceId: 'appsds' } }));
   // reav's scripts are never run: every evidence folder below is already measured, so fetchAndMeasure reuses it.
   await mkdir(join(workspace, '.agents', 'skills', 'reav', 'scripts'), { recursive: true });
   await writeFile(join(workspace, '.agents', 'skills', 'reav', 'scripts', 'fetch.py'), '');
@@ -48,6 +48,8 @@ async function machine() {
     properties: { 'Library ID': { title: [{ plain_text: id }] }, Studio: { rich_text: [{ plain_text: studio }] }, Length: { rich_text: [{ plain_text: '0:15' }] }, 'Days running': { number: days }, Copies: { number: 1 }, 'Send to analysis': { checkbox: true }, Video: video, 'Video link': { url: link } }
   }));
   fake.state.sources.set('ds1', {});
+  fake.state.databases.push({ id: 'adsdb', description: [], parent: { page_id: 'hub1' }, title: [{ plain_text: 'Competitor ads' }] });
+  for (const page of fake.state.pages.filter(p => p.parent.data_source_id === 'ds1')) page.properties.Poster = { files: [{ type: 'file', name: 'poster.jpg', file: { url: 'https://file.notion.so/poster.jpg' } }] };
   const evidence = async (id, cuts) => { const ev = join(media, 'harudoku', id); await mkdir(join(ev, 'measures'), { recursive: true }); await writeFile(join(ev, 'manifest.json'), JSON.stringify({ facts: { duration: 15.046531, aspect: '9:16' } })); await writeFile(join(ev, 'measures', 'shots.json'), JSON.stringify(cuts.map((t, i) => ({ shot: i + 1, start_time: t })))); };
   await evidence(TIKTOK, CUTS); await evidence(COPY, CUTS.map(t => t + 0.05)); await evidence(OTHER, DIFFERENT); await evidence(GOOGLE, DIFFERENT.map(t => t + 0.1));
   const file = join(dir, 'td.json'); await writeFile(file, JSON.stringify(reading()));
@@ -60,16 +62,28 @@ const approvedStep = async (m, analysis = {}) => {
   const list = { approved: true, stepId: 'shortlist-step', apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }, { id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix' }] };
   const options = { sources: ['meta', 'tiktok', 'google'], tiktok: { region: 'US', period: 30, max: 20, keep: 'all' } };
   const settings = collectSettings(list, ['Easybrain', 'Playrix'], 20, { ...options, ...analysis });
-  const meta = id => ({ libraryId: id, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${id}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` });
-  const google = id => ({ source: 'google', libraryId: id, studio: 'Playrix', pageUrl: 'https://adstransparency.google.com/advertiser/AR07574878651376730113', adLibraryLink: `https://adstransparency.google.com/advertiser/AR07574878651376730113/creative/${id.slice(7)}?region=anywhere`, videoUrl: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
-  const tiktok = { source: 'tiktok', libraryId: TIKTOK, region: 'US', period: 30, packageName: '', adLibraryLink: `https://ads.tiktok.com/business/creativecenter/topads/${TIKTOK.slice(7)}/pc/en` };
+  const meta = id => ({ libraryId: id, daysRunning: id === COPY ? 90 : 80, copies: 1, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${id}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` });
+  const google = id => ({ source: 'google', libraryId: id, daysRunning: id === GOOGLE ? 70 : 60, studio: 'Playrix', pageUrl: 'https://adstransparency.google.com/advertiser/AR07574878651376730113', adLibraryLink: `https://adstransparency.google.com/advertiser/AR07574878651376730113/creative/${id.slice(7)}?region=anywhere`, videoUrl: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
+  const tiktok = { source: 'tiktok', libraryId: TIKTOK, daysRunning: 100, region: 'US', period: 30, packageName: '', adLibraryLink: `https://ads.tiktok.com/business/creativecenter/topads/${TIKTOK.slice(7)}/pc/en` };
   const id = 'collect-card'; const page = { id, parent: { database_id: 'nsdb' }, last_edited_by: { id: 'bot' }, last_edited_time: 't1', raw: {}, properties: { App: { rich_text: [{ plain_text: 'harudoku' }] }, Name: { title: [{ plain_text: 'Collect ads' }] }, Status: { select: { name: 'Pending' } }, Action: { rich_text: [{ plain_text: ACTIONS.collect }] }, Settings: { rich_text: [{ plain_text: settings }] }, Approver: { people: [{ id: 'u-ua' }] } } };
   m.fake.state.pages.push(page); approve(m.fake, id);
   const project = join(m.workspace, 'projects', 'harudoku');
   await writeFile(join(project, 'shortlist.json'), JSON.stringify(list));
-  await writeFile(join(project, 'ads.json'), JSON.stringify({ stepId: id, stepEditedTime: 't1', shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: [meta(COPY), meta(OTHER)] }], google: [{ ads: [google(GOOGLE), google(NO_LINK)] }], tiktok: { ads: [tiktok] } }));
+  await writeFile(join(project, 'ads.json'), JSON.stringify({ runDate: '2026-12-16', stepId: id, stepEditedTime: 't1', shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: [meta(COPY), meta(OTHER)] }], google: [{ ads: [google(GOOGLE), google(NO_LINK)] }], tiktok: { ads: [tiktok] } }));
   return id;
 };
+
+test('CRI-34 captain choice: board ticks mirror the frozen approved analysis selection', async () => {
+  const m = await machine();
+  try {
+    const step = await approvedStep(m, { analysisTop: 2 });
+    const out = await m.cli('store', 'harudoku', step); assert.ok(out.ok, out.err);
+    const rows = m.fake.state.pages.filter(p => p.parent.data_source_id === 'ds1');
+    assert.deepEqual(rows.filter(p => p.properties['Send to analysis']?.checkbox).map(p => p.properties['Library ID'].title[0].plain_text), [TIKTOK, COPY]);
+    const fetched = await m.cli('fetch-all', 'harudoku', step); assert.ok(fetched.ok, fetched.err);
+    assert.deepEqual(JSON.parse(fetched.out).ads.map(a => a.libraryId), [TIKTOK, COPY]);
+  } finally { await m.fake.close(); }
+});
 
 test('the collect approval selects TikTok and Google videos and skips unreadable ads', async () => {
   const m = await machine();

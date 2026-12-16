@@ -32,7 +32,7 @@ const children = async id => {
   return out;
 };
 
-// Legacy pages are left intact; only a marked generated section is replaced.
+// The first regeneration replaces legacy content; later runs replace only the marked section.
 export async function upsertPatternsPage(hubId, app, blocks) {
   const title = `Patterns: ${app}`;
   const existing = (await children(hubId)).find(b => b.type === 'child_page' && b.child_page?.title === title);

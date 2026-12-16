@@ -24,11 +24,12 @@ export async function readGeneratedSection(pageId) {
 }
 
 export async function replaceGeneratedSection(pageId, blocks) {
-  const existing = (await children(pageId)).filter(block => block.type === 'toggle' && (block.toggle?.rich_text ?? []).map(t => t.plain_text ?? t.text?.content ?? '').join('') === MARKER);
+  const before = await children(pageId);
+  const existing = before.filter(block => block.type === 'toggle' && (block.toggle?.rich_text ?? []).map(t => t.plain_text ?? t.text?.content ?? '').join('') === MARKER);
   const created = await api(`blocks/${pageId}/children`, 'PATCH', { ...(existing.length ? { after: existing.at(-1).id } : {}), children: [{ object: 'block', type: 'toggle', toggle: { rich_text: [{ text: { content: MARKER } }] } }] });
   const id = created.results?.[0]?.id;
   if (!id) throw Error('Notion did not return the generated section');
   blocks = [{ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ text: { content: NOTE } }] } }, ...blocks];
   for (let i = 0; i < blocks.length; i += 100) await api(`blocks/${id}/children`, 'PATCH', { children: blocks.slice(i, i + 100) });
-  for (const block of existing) await api(`blocks/${block.id}`, 'DELETE');
+  for (const block of (existing.length ? existing : before)) await api(`blocks/${block.id}`, 'DELETE');
 }

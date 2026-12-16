@@ -7,6 +7,7 @@
 - Include top-ad analysis in the collect approval and the production hand-off in brief approval.
 - Replace only marked generated sections on Patterns and Draft brief pages, preserving team notes and legacy content.
 - Mark creative-intel as the only skill ready for use; ad-teardown remains unpublished and in refinement.
+- The first regeneration of a legacy Patterns or Draft brief page removes its earlier page blocks, including any notes there; later regenerations keep notes outside the generated section.
 - In-flight old collect, teardown and brief-approval steps must be proposed again; old Running snapshots do not authorize the new workflow.
 
 ## 1.9.0 — 2026-12-16

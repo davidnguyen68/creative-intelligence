@@ -1,0 +1,52 @@
+// Phase 1 reader: Google Play search and "Similar games" in a fresh logged-out Chrome.
+import { launch, sleep } from './browser.mjs';
+import { readDetail } from './gplay.mjs';
+
+const PAUSE = 3000;
+const MAX_DETAIL_PAGES = 80; // keeps a run to a few minutes at the polite pace
+
+export async function findCandidates({ words, seedCount = 15 }) {
+  const browser = await launch();
+  const page = await (await browser.newContext({ locale: 'en-US' })).newPage();
+  const candidates = new Map();
+  const navigate = async url => {
+    await sleep(PAUSE);
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    if (!response?.ok()) throw Error(`Google Play answered ${response?.status() ?? 'nothing'} for ${url}`);
+    await sleep(1500);
+  };
+  const cards = () => page.locator('a[href*="/store/apps/details?id="]').evaluateAll(links => links.map(a => {
+    const id = new URL(a.href).searchParams.get('id');
+    const lines = a.innerText.split('\n').map(s => s.trim()).filter(Boolean);
+    return { id, title: lines[0], studio: lines[1] };
+  }).filter(x => x.id && x.title && x.studio));
+  const playUrl = id => `https://play.google.com/store/apps/details?id=${encodeURIComponent(id)}&hl=en&gl=US`;
+  try {
+    for (const word of words) {
+      await navigate(`https://play.google.com/store/search?c=apps&hl=en&gl=US&q=${encodeURIComponent(word)}`);
+      for (const app of await cards()) {
+        const known = candidates.get(app.id) ?? { ...app, url: playUrl(app.id), foundBy: [], similarTo: [] };
+        if (!known.foundBy.includes(word)) known.foundBy.push(word);
+        candidates.set(app.id, known);
+      }
+    }
+    // Apps that several words agree on are the best seeds for the Similar games lists.
+    const seeds = [...candidates.values()].sort((a, b) => b.foundBy.length - a.foundBy.length).slice(0, seedCount);
+    for (const seed of seeds) {
+      await navigate(seed.url);
+      const similar = await page.locator('section').filter({ has: page.getByRole('heading', { name: /similar (?:apps|games)/i }) })
+        .locator('a[href*="/store/apps/details?id="]').evaluateAll(links => links.map(a => new URL(a.href).searchParams.get('id')).filter(Boolean));
+      for (const card of (await cards()).filter(c => similar.includes(c.id))) {
+        const known = candidates.get(card.id) ?? { ...card, url: playUrl(card.id), foundBy: [], similarTo: [] };
+        if (!known.similarTo.includes(seed.id)) known.similarTo.push(seed.id);
+        candidates.set(card.id, known);
+      }
+    }
+    // The installs and update date sit on each app's own page, so every candidate page is read once.
+    for (const app of [...candidates.values()].slice(0, MAX_DETAIL_PAGES)) {
+      await navigate(app.url);
+      Object.assign(app, readDetail(await page.locator('body').innerText()));
+    }
+  } finally { await browser.close(); }
+  return [...candidates.values()];
+}

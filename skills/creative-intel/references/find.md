@@ -1,5 +1,9 @@
-# Find
+# Find (phase 1)
 
-**Find similar apps.** Read the GDD directly; derive search terms and identify comparable Google Play apps with at least one million installs and recent updates. Record studio, app, package, sources and evidence. The UA Manager approves the terms and shortlist. The collector implementation is delivered separately.
+Read the app's GDD or spec directly; there is no separate brief. Pick 4-6 Google Play search words that a player would type for this game. Run `bin/ci find <app> --words "w1,w2,..."`: it searches Google Play and each seed app's Similar games in a fresh logged-out Chrome, then reads every candidate's page for installs and last update.
 
-Each step must have an explicit owner, a named approver, inputs and outputs, a time limit and a proposed action. Ask for missing facts instead of guessing. Do not launch campaigns or move budgets merely because a workflow item is approved.
+Keep apps with at least 1,000,000 installs and an update within the last 90 days (`qualifies` in the candidates file). Rank them against the GDD and choose 10-15, each with one line saying why it is comparable. Write the choice as `[{"id": "<package>", "why": "..."}]` in a private temporary file and run `bin/ci shortlist <app> <file>`. This saves `projects/<app>/shortlist.json` (not yet approved) and posts one Next step card holding the search words and the shortlist for the UA Manager.
+
+On approval and `Running`, run `bin/ci approve-shortlist <app> <step-id>`: it re-reads the card, so edited words, edited reasons and deleted lines count, then fills Competitor apps. An app cannot be added by editing the card; run the search again with new words.
+
+Only Google Play pages are read; no paid service and no sign-in.

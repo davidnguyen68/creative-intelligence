@@ -1,0 +1,48 @@
+// Google Play parsing and the Phase 1 filter: pure functions over page text.
+
+const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+
+export function parseInstalls(text) {
+  const m = String(text ?? '').match(/^([\d,.]+)\s*([KMB])?\+?$/i);
+  if (!m) return null;
+  return Math.round(Number(m[1].replace(/,/g, '')) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2]?.toUpperCase()] ?? 1));
+}
+
+// Play prints "Oct 29, 2026"; returns an ISO date.
+export function parseUpdated(text) {
+  const m = String(text ?? '').match(/([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}), (\d{4})/);
+  if (!m || !(m[1] in MONTHS)) return null;
+  return new Date(Date.UTC(Number(m[3]), MONTHS[m[1]], Number(m[2]))).toISOString().slice(0, 10);
+}
+
+export function readDetail(pageText) {
+  return {
+    installs: pageText.match(/([\d,.]+[KMB]?\+)\s*\n\s*Downloads/i)?.[1] ?? null,
+    updated: parseUpdated(pageText.match(/Updated on\s*\n?\s*([^\n]+)/i)?.[1]),
+    description: pageText.split(/About this (?:game|app)/)[1]?.split(/Updated on/)[0]?.replace(/^\s*arrow_forward\s*/, '').trim() ?? ''
+  };
+}
+
+export const MIN_INSTALLS = 1_000_000;
+export const MAX_AGE_DAYS = 90;
+
+// An app is kept only when both facts were read: an unread fact is never assumed to pass.
+export function qualifies(app, now = new Date()) {
+  const installs = parseInstalls(app.installs);
+  if (installs === null || installs < MIN_INSTALLS || !app.updated) return false;
+  return (now - new Date(`${app.updated}T00:00:00Z`)) / 864e5 <= MAX_AGE_DAYS;
+}
+
+export function checkPicks(picks, candidates, now = new Date()) {
+  if (!Array.isArray(picks) || picks.length < 10 || picks.length > 15) throw Error('Choose 10-15 apps.');
+  const seen = new Set();
+  return picks.map(({ id, why }) => {
+    const app = candidates.find(c => c.id === id);
+    if (!app || seen.has(id)) throw Error(`Unknown or duplicate app: ${id}`);
+    if (!app.studio || !app.url) throw Error(`Missing studio or Play link: ${id}`);
+    if (!qualifies(app, now)) throw Error(`Below 1M installs or not updated in 90 days: ${id}`);
+    if (!why?.trim()) throw Error(`One line why is required: ${id}`);
+    seen.add(id);
+    return { id: app.id, title: app.title, studio: app.studio, url: app.url, installs: app.installs, updated: app.updated, why: why.trim() };
+  });
+}

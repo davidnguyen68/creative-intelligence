@@ -3,8 +3,19 @@ import { readFile, mkdir, appendFile, access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { setupHub } from '../lib/setup.mjs';
+import { findCandidates } from '../lib/play.mjs';
+import { qualifies, checkPicks } from '../lib/gplay.mjs';
+import { cardSettings, parseSettings, writeApps } from '../lib/shortlist.mjs';
+import { collectStudio } from '../lib/adlibrary.mjs';
+import { appleId } from '../lib/itunes.mjs';
+import { storeAds } from '../lib/store.mjs';
+import { migrateTrial } from '../lib/migrate.mjs';
+import { queryAll, plain } from '../lib/notion.mjs';
+import { readJson, writeJson, slug } from '../lib/project.mjs';
 
-const version = '1.0.0';
+const version = '1.1.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -34,6 +45,31 @@ function item(page) {
   const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
   return { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
 }
+async function nextStepsDatabase(s, app) {
+  return s.databases?.[app] ?? (await readJson(s, app, 'notion.json'))?.next_steps?.id;
+}
+async function propose(s, input) {
+  for (const k of ['app', 'title', 'action', 'settings', 'approver']) if (typeof input[k] !== 'string' || !input[k].trim()) throw Error(`Missing ${k}`);
+  if (!s.approvers[input.approver]) throw Error('Unknown approver role');
+  const database = await nextStepsDatabase(s, input.app);
+  if (!database) throw Error('No database configured for this app');
+  const properties = { App: { rich_text: text(input.app) }, Name: { title: text(input.title) }, Status: { select: { name: 'Pending' } }, Action: { rich_text: text(input.action) }, Settings: { rich_text: text(input.settings) }, Approver: { people: [{ object: 'user', id: s.approvers[input.approver] }] }, Result: { rich_text: text('') } };
+  return item(await notion('pages', 'POST', { parent: { database_id: database }, properties }));
+}
+async function logRun(s, app, phase, outcome) {
+  const dir = join(resolve(s.workspace), 'projects', app); await mkdir(dir, { recursive: true });
+  await appendFile(join(dir, 'runs.jsonl'), JSON.stringify({ at: new Date().toISOString(), workflow_version: version, phase, outcome }) + '\n');
+}
+// A step may run only while its Next step item is Running, which the status command allows only after an approval.
+async function runningStep(app, pageId) {
+  const step = item(await notion(`pages/${encodeURIComponent(pageId)}`));
+  if (step.status !== 'Running' || step.app !== app) throw Error(`Step must be Running and belong to ${app}`);
+  return step;
+}
+const hub = async (s, app) => { const st = await readJson(s, app, 'notion.json'); if (!st) throw Error(`Run ci setup ${app} first`); return st; };
+const parse = options => parseArgs({ args, allowPositionals: true, options }).values;
+const positionals = () => parseArgs({ args, allowPositionals: true, strict: false }).positionals;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function main() {
   if (command === 'doctor') {
     let s;
@@ -67,16 +103,10 @@ async function main() {
     return;
   }
   if (command === 'propose') {
-    const input = JSON.parse(await readFile(args[0], 'utf8'));
-    for (const k of ['app', 'title', 'action', 'settings', 'approver']) if (typeof input[k] !== 'string' || !input[k].trim()) throw Error(`Missing ${k}`);
-    if (!s.approvers[input.approver]) throw Error('Unknown approver role');
-    const database = s.databases?.[input.app];
-    if (!database) throw Error('No database configured for this app');
-    const properties = { App: { rich_text: text(input.app) }, Name: { title: text(input.title) }, Status: { select: { name: 'Pending' } }, Action: { rich_text: text(input.action) }, Settings: { rich_text: text(input.settings) }, Approver: { people: [{ object: 'user', id: s.approvers[input.approver] }] }, Result: { rich_text: text('') } };
-    console.log(JSON.stringify(item(await notion('pages', 'POST', { parent: { database_id: database }, properties })), null, 2));
+    console.log(JSON.stringify(await propose(s, JSON.parse(await readFile(args[0], 'utf8'))), null, 2));
   } else if (command === 'list') {
     if (!args[0]) throw Error('App required');
-    const database = s.databases?.[args[0]];
+    const database = await nextStepsDatabase(s, args[0]);
     if (!database) throw Error('No database configured for this app');
     const pages = [];
     let cursor;
@@ -105,6 +135,72 @@ async function main() {
     if (args[1] === 'Edit') properties['Approval source'] = { select: null };
     if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
     console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
+  } else if (command === 'setup') {
+    const [app] = positionals(); const o = parse({ parent: { type: 'string' }, title: { type: 'string' } });
+    slug(app);
+    if (await readJson(s, app, 'notion.json')) throw Error(`${app} already has a hub; nothing was created`);
+    const parentPageId = o.parent || s.hub_parent_page_id;
+    if (!parentPageId) throw Error('Pass --parent <page-id> of a page inside the Hyper Cats Studio teamspace, shared with the integration');
+    const created = await setupHub({ app, title: o.title || `${app} creative research`, parentPageId });
+    await writeJson(s, app, 'notion.json', created);
+    console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));
+  } else if (command === 'find') {
+    const [app] = positionals(); const o = parse({ words: { type: 'string' } });
+    slug(app);
+    const words = (o.words || '').split(',').map(w => w.trim()).filter(Boolean);
+    if (words.length < 4 || words.length > 6) throw Error('Pass 4-6 comma-separated search words, derived from the GDD, with --words');
+    const now = new Date();
+    const candidates = (await findCandidates({ words })).map(c => ({ ...c, qualifies: qualifies(c, now) }));
+    await writeJson(s, app, 'candidates.json', { app, words, searchedAt: now.toISOString(), candidates });
+    console.log(`${candidates.length} candidates; ${candidates.filter(c => c.qualifies).length} have 1M+ installs and an update within 90 days. Rank those against the GDD, then run ci shortlist.`);
+  } else if (command === 'shortlist') {
+    const [app, picksFile] = positionals(); const o = parse({ approver: { type: 'string', default: 'ua_manager' } });
+    const found = await readJson(s, app, 'candidates.json');
+    if (!found) throw Error(`Run ci find ${app} first`);
+    const picks = checkPicks(JSON.parse(await readFile(picksFile, 'utf8')), found.candidates);
+    await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
+    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: `Approve the search words and ${picks.length} competitor apps (1M+ installs, updated within 90 days). Edit the lines to change them; delete a line to drop an app. Phase 2 then reads each studio's ads from the public Ad Library.`, settings: cardSettings(found.words, picks), approver: o.approver });
+    console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));
+  } else if (command === 'approve-shortlist') {
+    const [app, stepId] = positionals(); const found = await readJson(s, app, 'candidates.json'); const st = await hub(s, app);
+    const step = await runningStep(app, stepId);
+    const { words, picks } = parseSettings(step.settings, found.candidates);
+    await writeJson(s, app, 'shortlist.json', { app, words, approved: true, apps: picks });
+    await writeApps(st.apps.dataSourceId, picks);
+    await logRun(s, app, 'find', `shortlist approved: ${picks.length} apps`);
+    console.log(`${picks.length} apps recorded in Competitor apps.`);
+  } else if (command === 'collect') {
+    const [app, stepId] = positionals(); const o = parse({ studio: { type: 'string' }, max: { type: 'string', default: '20' } });
+    await runningStep(app, stepId);
+    const list = await readJson(s, app, 'shortlist.json');
+    if (!list?.approved) throw Error('The shortlist is not approved yet');
+    const studios = [...new Set(list.apps.map(a => a.studio))].filter(x => !o.studio || x === o.studio);
+    const reports = []; const now = new Date();
+    for (const studio of studios) {
+      const apps = list.apps.filter(a => a.studio === studio).map(a => ({ ...a }));
+      for (const a of apps) a.appleId = await appleId(a, studio);
+      const report = await collectStudio({ studio, apps, max: Number(o.max), now, log: console.log });
+      reports.push(report);
+      if (report.stopped) { console.error(`Stopped: ${report.stopped}. No sign-in or retry was attempted.`); process.exitCode = 3; break; }
+      await pause(8000);
+    }
+    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), studios: reports });
+    await logRun(s, app, 'collect', `${reports.reduce((n, r) => n + r.ads.length, 0)} ads from ${reports.length} studios${process.exitCode ? ', stopped' : ''}`);
+    console.log(`Collected ${reports.reduce((n, r) => n + r.ads.length, 0)} ads from ${reports.length} studios.`);
+  } else if (command === 'store') {
+    const [app, stepId] = positionals(); const st = await hub(s, app);
+    await runningStep(app, stepId);
+    const ads = await readJson(s, app, 'ads.json');
+    if (!ads) throw Error(`Run ci collect ${app} first`);
+    const appRows = new Map((await queryAll(st.apps.dataSourceId)).map(p => [plain(p.properties.Package), p.id]));
+    const result = await storeAds({ ads: ads.studios.flatMap(r => r.ads), dataSourceId: st.ads.dataSourceId, appRows, log: console.log });
+    await logRun(s, app, 'store', JSON.stringify(result));
+    console.log(JSON.stringify(result));
+  } else if (command === 'migrate-trial') {
+    const [app, trialId] = positionals(); const st = await hub(s, app);
+    const result = await migrateTrial({ trialDatabaseId: trialId, dataSourceId: st.ads.dataSourceId, log: console.log });
+    await logRun(s, app, 'migrate-trial', JSON.stringify(result));
+    console.log(JSON.stringify(result, null, 2));
   } else if (command === 'release-note') {
     if (!s.workflow_versions_page_id || !args[0]) throw Error('Workflow versions page ID and release summary required');
     const page = await notion('pages', 'POST', { parent: { page_id: s.workflow_versions_page_id }, properties: { title: { type: 'title', title: text(`Workflow ${version}`) } }, children: [{ object: 'block', type: 'paragraph', paragraph: { rich_text: text(args[0]) } }] });
@@ -112,8 +208,7 @@ async function main() {
   } else if (command === 'log') {
     const [app, phase, outcome] = args;
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(app || '') || !phase || !outcome) throw Error('Valid app slug, phase and outcome required');
-    const dir = join(resolve(s.workspace), 'projects', app); await mkdir(dir, { recursive: true });
-    await appendFile(join(dir, 'runs.jsonl'), JSON.stringify({ at: new Date().toISOString(), workflow_version: version, phase, outcome }) + '\n');
+    await logRun(s, app, phase, outcome);
     console.log('Run logged');
   } else throw Error('Unknown command');
 }

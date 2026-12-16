@@ -1,4 +1,4 @@
-// Intent: phase 1 keeps only apps with 1M+ installs updated within 90 days and a shortlist of 10-15 with a reason (CRI-2 brief).
+// Intent: phase 1 keeps only apps with 1M+ installs updated within 90 days and a shortlist of at most 15 with a reason; the captain accepted a 3-app shortlist when only 3 games share the mechanic (CRI-4 floor card).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,12 +24,14 @@ test('the filter needs 1M installs and an update within 90 days', () => {
   assert.equal(qualifies({ installs: null, updated: '2026-12-10' }, now), false);
 });
 
-test('a shortlist needs 10-15 qualifying apps with a reason', () => {
+test('a shortlist holds 1-15 qualifying apps with a reason', () => {
   const now = new Date('2026-12-16T00:00:00Z');
   const cands = Array.from({ length: 12 }, (_, i) => ({ id: `com.x.a${i}`, title: `A${i}`, studio: 'S', url: `https://play.google.com/store/apps/details?id=com.x.a${i}`, installs: '5M+', updated: '2026-12-01' }));
   const picks = cands.map(c => ({ id: c.id, why: 'same mechanic' }));
   assert.equal(checkPicks(picks, cands, now).length, 12);
-  assert.throws(() => checkPicks(picks.slice(0, 9), cands, now), /10-15/);
+  assert.equal(checkPicks(picks.slice(0, 3), cands, now).length, 3);
+  assert.throws(() => checkPicks([], cands, now), /1-15/);
+  assert.throws(() => checkPicks([...picks, picks[0], picks[1], picks[2], picks[3]], cands, now), /1-15/);
   assert.throws(() => checkPicks([...picks.slice(0, 11), { id: 'com.x.a11', why: ' ' }], cands, now), /why/);
   cands[3].installs = '100K+';
   assert.throws(() => checkPicks(picks, cands, now), /1M installs/);

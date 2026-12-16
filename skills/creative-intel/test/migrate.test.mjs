@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { startFake } from './fake-notion.mjs';
 
 const { migrateTrial } = await import('../lib/migrate.mjs');
+const { download } = await import('../lib/media.mjs');
 const IDS = ['1120217957592147', '2200733270819687', '1129435459794319'];
 const file = (id, ext) => ({ files: [{ name: `${id}.${ext}`, type: 'file', file: { url: `https://prod-files-secure.s3.us-west-2.amazonaws.com/${id}.${ext}` } }] });
 const fetchFile = async (_url, path) => writeFile(path, Buffer.alloc(2048));
@@ -84,7 +85,8 @@ test('a trial file link outside Notion\'s file hosting is refused and blocks the
   try {
     seed(fake);
     fake.state.pages[0].properties.Video.files[0].file.url = 'http://127.0.0.1:9/secret.mp4';
-    const result = await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3 });
+    const noNetwork = (url, path, hosts) => download(url, path, hosts, async () => { throw Error('network is off in tests'); });
+    const result = await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile: noNetwork });
     assert.equal(result.archived, false);
     assert.match(result.failed.join('\n'), /Media link refused/);
   } finally { await fake.close(); }
@@ -98,5 +100,20 @@ test('the trial is not archived when Notion accepted the rows but the team datab
     assert.equal(result.archived, false);
     assert.equal(result.failed.filter(f => /not in the team database with an MP4/.test(f)).length, 3);
     assert.equal(fake.state.databases.find(d => d.id === 'trial-db').in_trash, undefined);
+  } finally { await fake.close(); }
+});
+
+test('a poster listed before the video is not copied as the MP4, and a trial changed under the same IDs blocks the archive', async () => {
+  const fake = await startFake();
+  try {
+    seed(fake);
+    const first = fake.state.pages[0].properties;
+    first.Video = { files: [...file(IDS[0], 'jpg').files, ...file(IDS[0], 'mp4').files] };
+    const urls = [];
+    const result = await migrateTrial({ trialDatabaseId: 'trial-db', dataSourceId: 'team-ds', expect: 3, fetchFile: async (url, path) => { urls.push(url); if (url.endsWith(`${IDS[0]}.mp4`)) fake.state.pages[1].last_edited_time = 'edited by a person'; return writeFile(path, Buffer.alloc(2048)); } });
+    assert.equal(fake.state.pages.find(p => p.parent.data_source_id === 'team-ds' && p.raw['Library ID'].title[0].text.content === IDS[0]).raw.Video.files[0].name, `${IDS[0]}.mp4`);
+    assert.ok(urls.some(u => u.endsWith(`${IDS[0]}.mp4`)), 'the real MP4 was fetched');
+    assert.equal(result.archived, false);
+    assert.match(result.failed.join('\n'), /trial changed/);
   } finally { await fake.close(); }
 });

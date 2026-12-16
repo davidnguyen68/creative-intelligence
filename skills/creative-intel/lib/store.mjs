@@ -48,6 +48,24 @@ export async function initSelection(dataSourceId) {
   return top.size;
 }
 
+// The board's own description carries two shared facts, so any machine or rerun sees them: the trial's ads have arrived,
+// and the top-10 default has been applied. Later choices, including ticking none, are never undone.
+const MARKS = { trial: 'Trial ads moved in.', selection: 'Top-10 default applied.' };
+const boardText = async databaseId => ((await api(`databases/${databaseId}`)).description ?? []).map(t => t.plain_text).join('');
+export async function markBoard(databaseId, fact) {
+  const now = await boardText(databaseId);
+  if (!now.includes(MARKS[fact])) await api(`databases/${databaseId}`, 'PATCH', { description: text(`${now ? `${now} ` : ''}${MARKS[fact]}`) });
+}
+// Runs only on the complete pilot board (trial ads moved in and at least one row), and only once.
+export async function initSelectionOnce({ databaseId, dataSourceId }) {
+  const marks = await boardText(databaseId);
+  if (!marks.includes(MARKS.trial) || marks.includes(MARKS.selection)) return null;
+  const ticked = await initSelection(dataSourceId);
+  if (!ticked) return null;
+  await markBoard(databaseId, 'selection');
+  return ticked;
+}
+
 // Reruns never delete: a row whose ad has left the Library keeps its row and its old Last seen date.
 // `observed` is the day the ads were read, not the day they are stored, and never moves Last seen backwards.
 export async function storeAds({ ads, dataSourceId, appRows = new Map(), observed = new Date().toISOString().slice(0, 10), log = () => {}, fetchFile }) {

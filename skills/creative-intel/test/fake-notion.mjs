@@ -53,7 +53,7 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
       state.databases.push(db); state.views.push({ id: id(), database_id: db.id, name: 'Default view' }); return send(200, db);
     }
     if (req.method === 'GET' && (m = path.match(/^databases\/([^/]+)$/))) { const d = state.databases.find(x => x.id === m[1]); return d ? send(200, d) : send(404, { message: 'no database' }); }
-    if (req.method === 'PATCH' && (m = path.match(/^databases\/([^/]+)$/))) { state.databases.find(x => x.id === m[1]).in_trash = body.in_trash; return send(200, {}); }
+    if (req.method === 'PATCH' && (m = path.match(/^databases\/([^/]+)$/))) { const d = state.databases.find(x => x.id === m[1]); if (body.in_trash !== undefined) d.in_trash = body.in_trash; if (body.description) d.description = body.description.map(t => ({ plain_text: t.text.content })); return send(200, {}); }
     if (req.method === 'GET' && (m = path.match(/^views\?database_id=(.+)$/))) return send(200, { results: state.views.filter(v => v.database_id === m[1]).map(v => ({ id: v.id })) });
     if (req.method === 'GET' && (m = path.match(/^views\/([^/]+)$/))) return send(200, state.views.find(v => v.id === m[1]));
     if (req.method === 'PATCH' && (m = path.match(/^views\/([^/]+)$/))) { Object.assign(state.views.find(v => v.id === m[1]), body); return send(200, {}); }

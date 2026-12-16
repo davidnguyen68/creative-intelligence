@@ -6,7 +6,7 @@ import { readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { startFake } from './fake-notion.mjs';
 
-const { storeAds, initSelection } = await import('../lib/store.mjs');
+const { storeAds, initSelection, initSelectionOnce, markBoard } = await import('../lib/store.mjs');
 
 const ad = (libraryId, started, copies, extra = {}) => ({
   libraryId, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, competitorApp: 'Meowdoku', packageName: 'com.oakever.meowdoku',
@@ -41,12 +41,15 @@ test('a new ad becomes one row with every column, and the MP4 and poster', async
 test('only the 10 longest-running ads are ticked for analysis', async () => {
   const fake = await startFake();
   try {
-    const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
-    await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+    const unique = Array.from({ length: 11 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
+    const ads = [...unique, unique[0], unique[0], unique[1]];
+    const result = await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(result.added, 11); assert.equal(fake.state.pages.length, 11);
     assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 0);
     assert.equal(await initSelection('ds1'), 10);
     assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 10);
-    assert.equal(fake.state.pages.find(p => title(p) === '1000000000000011').raw['Send to analysis'].checkbox, false);
+    assert.equal(fake.state.pages.find(p => title(p) === '1000000000000010').raw['Send to analysis'].checkbox, false);
+    assert.equal(fake.state.pages.find(p => title(p) === '1000000000000000').raw['Send to analysis'].checkbox, true);
   } finally { await fake.close(); }
 });
 
@@ -170,5 +173,20 @@ test('the same Library ID twice in one batch is one row', async () => {
     const result = await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1), ad('1120217957592147', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16' });
     assert.equal(result.added, 1); assert.equal(result.refreshed, 0);
     assert.equal(fake.state.pages.length, 1);
+  } finally { await fake.close(); }
+});
+
+test('the top-10 default is applied once, only after the trial ads are in, in either command order, and never undoes a later choice', async () => {
+  const fake = await startFake();
+  try {
+    fake.state.databases.push({ id: 'ads-db', parent: {}, data_sources: [{ id: 'ds1' }], title: [{ plain_text: 'Competitor ads' }] });
+    const ads = Array.from({ length: 12 }, (_, i) => ad(`${1000000000000000 + i}`, new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), 1));
+    await storeAds({ ads, dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(await initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' }), null, 'store before the trial arrived');
+    await markBoard('ads-db', 'trial');
+    assert.equal(await initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' }), 10);
+    fake.state.pages.forEach(p => { p.raw['Send to analysis'] = { checkbox: false }; p.properties['Send to analysis'] = { checkbox: false }; });
+    assert.equal(await initSelectionOnce({ databaseId: 'ads-db', dataSourceId: 'ds1' }), null);
+    assert.equal(fake.state.pages.filter(p => p.raw['Send to analysis'].checkbox).length, 0);
   } finally { await fake.close(); }
 });

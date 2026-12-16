@@ -2,6 +2,7 @@
   "name": "creative-intelligence-skill-pack",
   "version": "1.1.0",
   "private": true,
+  "scripts": { "test": "node --test test/ci.test.mjs" },
   "type": "module",
   "engines": { "node": ">=22" }
 }

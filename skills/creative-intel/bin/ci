@@ -32,7 +32,7 @@ function item(page) {
   const approvers = (p.Approver?.people || []).map(person => person.id);
   const editor = page.last_edited_by?.id;
   const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
-  return { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  return { verified, approvers, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
 }
 async function main() {
   if (command === 'doctor') {
@@ -95,7 +95,17 @@ async function main() {
     const current = item(await notion(`pages/${encodeURIComponent(args[0])}`));
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);
-    if (args[1] === 'Approved' && args[2] !== '--chat') throw Error('Chat approval requires --chat');
+    if (args[1] === 'Approved') {
+      const words = args[3]?.trim();
+      if (args[2] !== '--chat' || !words) throw Error('Chat approval requires --chat and the approver\'s exact words');
+      // The integration cannot prove who typed in the chat, so a chat approval is
+      // accepted only for the step's single named approver on the machine set up
+      // for that person's role, and their words go on the item before the status
+      // changes, where the team can read them in Notion.
+      const own = s.approvers[s.role];
+      if (!own || current.approvers.length !== 1 || current.approver !== own) throw Error(`Chat approval is limited to the step's named approver on the machine set up for their role (${s.role}); the approver can approve in Notion instead`);
+      await notion(`blocks/${encodeURIComponent(args[0])}/children`, 'PATCH', { children: [{ object: 'block', type: 'paragraph', paragraph: { rich_text: text(`Approved in chat by the named approver (${s.role}) at ${new Date().toISOString()}: "${words}"`) } }] });
+    }
     if (args[1] === 'Running' && !current.verified) {
       const bot = await notion('users/me');
       if (current.approval_source !== 'Approved in chat' || current.last_edited_by !== bot.id) throw Error('Approval is not attributable to the approver or the recording integration');

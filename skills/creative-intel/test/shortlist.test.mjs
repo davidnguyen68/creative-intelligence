@@ -101,4 +101,7 @@ test('ci screens reaches its own command and asks for package names', () => {
   writeFileSync(join(dir, 's.json'), JSON.stringify({ role: 'ua', video_home: false, teamspace: 'Hyper Cats Studio', approvers: { ua_manager: 'u1' }, time_limit_minutes: 60, workspace: dir }));
   const run = spawnSync('node', ['bin/ci', 'screens', 'harudoku'], { env: { ...process.env, CREATIVE_INTEL_CONFIG: join(dir, 's.json') }, encoding: 'utf8' });
   assert.match(run.stderr + run.stdout, /Pass the package names/);
+  const withIds = spawnSync('node', ['bin/ci', 'screens', 'harudoku', 'com.oakever.meowdoku'], { env: { ...process.env, CREATIVE_INTEL_CONFIG: join(dir, 's.json'), CHROME_PATH: join(dir, 'no-chrome') }, encoding: 'utf8' });
+  assert.notEqual(withIds.status, 0);
+  assert.doesNotMatch(withIds.stderr, /is not defined/);
 });

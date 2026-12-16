@@ -63,7 +63,7 @@ test('the named approver on their own machine records a chat approval with their
   assert.equal(result.page.properties.Status.select.name, 'Approved');
   assert.equal(result.page.properties['Approval source'].select.name, 'Approved in chat');
   assert.equal(result.blocks.length, 1);
-  assert.match(result.blocks[0].paragraph.rich_text.map(r => r.plain_text).join(''), /^Approved in chat by the named approver \(ua_manager\) at \d{4}-\d\d-\d\dT[\d:.]+Z: "Approve, go ahead with those four search words"$/);
+  assert.match(result.blocks[0].quote.rich_text.map(r => r.plain_text).join(''), /^Approved in chat by the named approver \(ua_manager\) at \d{4}-\d\d-\d\dT[\d:.]+Z: "Approve, go ahead with those four search words"$/);
 });
 
 test('a chat approval for a step whose approver is not this machine\'s person is refused and nothing is written', t => {
@@ -94,12 +94,13 @@ test('a recorded chat approval starts the step only while the integration is sti
   const state = JSON.parse(readFileSync(space.state, 'utf8'));
   state.pages[itemId].last_edited_by = { object: 'user', id: productLead };
   writeFileSync(space.state, JSON.stringify(state));
-  const refused = run(space, 'status', itemId, 'Running');
+  const snapshot = JSON.parse(run(space, 'read', itemId).stdout).snapshot;
+  const refused = run(space, 'status', itemId, 'Running', '--confirm', snapshot);
   assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /not attributable/);
   assert.equal(refused.page.properties.Status.select.name, 'Approved');
   state.pages[itemId].last_edited_by = { object: 'user', id: bot };
   writeFileSync(space.state, JSON.stringify(state));
-  const snapshot = JSON.parse(run(space, 'read', itemId).stdout).snapshot;
   const started = run(space, 'status', itemId, 'Running', '--confirm', snapshot);
   assert.equal(started.status, 0, started.stderr);
   assert.equal(started.page.properties.Status.select.name, 'Running');

@@ -149,7 +149,7 @@ async function main() {
       // changes, where the team can read them in Notion.
       const own = s.approvers[s.role];
       if (!own || current.approvers.length !== 1 || current.approver !== own) throw Error(`Chat approval is limited to the step's named approver on the machine set up for their role (${s.role}); the approver can approve in Notion instead`);
-      await notion(`blocks/${encodeURIComponent(args[0])}/children`, 'PATCH', { children: [{ object: 'block', type: 'paragraph', paragraph: { rich_text: text(`Approved in chat by the named approver (${s.role}) at ${new Date().toISOString()}: "${words}"`) } }] });
+      await notion(`blocks/${encodeURIComponent(args[0])}/children`, 'PATCH', { children: [{ object: 'block', type: 'quote', quote: { rich_text: text(`Approved in chat by the named approver (${s.role}) at ${new Date().toISOString()}: "${words}"`) } }] });
     }
     // Running is the point a person's approval is bound to exact words: the caller must repeat the snapshot it showed them.
     if (args[1] === 'Running' && args[2] !== '--confirm') throw Error(`Moving to Running needs --confirm <snapshot>; the step's snapshot is ${current.snapshot}`);

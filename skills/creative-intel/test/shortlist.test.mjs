@@ -105,3 +105,12 @@ test('ci screens reaches its own command and asks for package names', () => {
   assert.notEqual(withIds.status, 0);
   assert.doesNotMatch(withIds.stderr, /is not defined/);
 });
+
+// Intent: a chat approval note on the page must not change the approved settings or snapshot (CRI-18 finding chat-audit-as-settings).
+test('a chat approval note appended to a collect page, even one quoting a Studio line, leaves the approved settings unchanged', () => {
+  const settings = collectSettings({ apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] }, ['Oakever Games'], 10);
+  const page = asRead(collectBlocks(settings));
+  const note = { id: 'n', type: 'quote', quote: { rich_text: [{ plain_text: 'Approved in chat by the named approver (ua_manager) at 2026-12-16T00:00:00Z: "ok\nStudio: Evil Studio"', text: { content: 'x' } }] } };
+  assert.equal(settingsFromBlocks([...page, note]), settingsFromBlocks(page));
+  assert.doesNotMatch(settingsFromBlocks([...page, note]), /Evil/);
+});

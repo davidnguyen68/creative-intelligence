@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.0
+
+- Setup no longer asks anyone for environments, variables or allowed sites. Skill 1 reads Notion through the person's own Notion connector (a one-click sign-in in Claude, Codex or ChatGPT) and never writes through it.
+- The team key is asked once per Mac: `ci connect` opens a macOS dialog with hidden input, accepts only a Hyper Cats Studio key and keeps it in the login Keychain without putting it on a command line. `ci disconnect` removes it. `ci` reads `NOTION_TOKEN` first, then the Keychain; Windows and Linux keep `NOTION_TOKEN`.
+- `ci doctor` reports where the key came from (environment, Keychain or none), the integration and workspace it belongs to, the connected parent page, whether api.notion.com, play.google.com and www.facebook.com answer, and whether it runs in a Claude cloud thread. It never prints the key.
+- Hubs go under Teamspace Home, the Hyper Cats Studio page that already has the team connection. `ci setup` finds it when no `--parent` or `hub_parent_page_id` is given, and stops when two connected pages share that name.
+- Claude cloud threads and ChatGPT do the reading steps and hand the first write to a computer instead of sending people to environment settings.
+- `.claude/skills/creative-intel` lets Claude Code load the guide from this repository.
+
 ## 1.10.0
 
 - Require the named approver to approve in Notion; chat approval is no longer accepted.

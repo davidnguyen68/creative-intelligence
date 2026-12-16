@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// Stands in for macOS security(1) on PATH so tests never touch a real keychain. It keeps generic-password items in the
+// JSON file KEYCHAIN_STAND_IN, answers with security's exit codes (44: item not found), and appends each call's
+// arguments to STAND_IN_CALLS. Standard input, where bin/ci sends the key, is not logged.
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
+
+const file = process.env.KEYCHAIN_STAND_IN;
+const items = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+const args = process.argv.slice(2);
+appendFileSync(process.env.STAND_IN_CALLS, JSON.stringify({ program: 'security', args }) + '\n');
+const flag = (list, name) => list[list.indexOf(name) + 1];
+const id = list => `${flag(list, '-s')}/${flag(list, '-a')}`;
+const notFound = () => { process.stderr.write('security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n'); process.exit(44); };
+
+if (args[0] === 'find-generic-password') {
+  if (!(id(args) in items)) notFound();
+  process.stdout.write(`${items[id(args)]}\n`);
+} else if (args[0] === 'delete-generic-password') {
+  if (!(id(args) in items)) notFound();
+  delete items[id(args)]; writeFileSync(file, JSON.stringify(items));
+} else if (args[0] === '-i') {
+  for (const line of readFileSync(0, 'utf8').split('\n').filter(Boolean)) {
+    const words = line.trim().split(/\s+/);
+    if (words[0] !== 'add-generic-password') continue;
+    if (id(words) in items && !words.includes('-U')) { process.stderr.write('security: SecKeychainItemCreateFromContent: The specified item already exists in the keychain.\n'); continue; }
+    items[id(words)] = flag(words, '-w');
+  }
+  writeFileSync(file, JSON.stringify(items));
+} else process.exit(2);

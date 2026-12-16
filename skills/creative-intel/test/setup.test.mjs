@@ -3,6 +3,10 @@
 // rerun, after a failure or from another machine, without creating a second hub, and upgrades a board made before Source existed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
 import { startFake } from './fake-notion.mjs';
 
 const { setupHub } = await import('../lib/setup.mjs');
@@ -110,4 +114,30 @@ test('a board made before Source existed gets the new columns and its numbered a
     assert.equal(fake.state.requests.filter(r => r.method === 'PATCH' && r.path.startsWith('pages/')).length, 1, 'only the one blank numbered row is written');
     assert.equal(viewsOf(fake.state, adsDb.id).length, 9);
   } finally { await fake.close(); }
+});
+
+// Intent: Hyper Cats Studio's Teamspace Home already has the team connection (captain's answer on the CRI-44 plan), so setup
+// finds it and builds the hub there instead of asking for a parent page; two connected pages of that name are never guessed between.
+const teamspaceHome = id => ({ id, url: `https://www.notion.so/Teamspace-Home-${id}`, parent: { type: 'workspace', workspace: true }, title: 'Teamspace Home' });
+
+test('setup with no parent given builds the hub under the connected Teamspace Home, and refuses when two pages have that name', async () => {
+  const fake = await startFake();
+  const dir = await mkdtemp(join(tmpdir(), 'ci-parent-'));
+  try {
+    await writeFile(join(dir, 's.json'), JSON.stringify({ role: 'ua_manager', video_home: false, teamspace: 'Hyper Cats Studio', approvers: { ua_manager: 'u1' }, time_limit_minutes: 60, workspace: dir }));
+    // Async, because the stand-in Notion server shares this process and a blocking spawn would starve it.
+    const ci = (...a) => new Promise(resolve => execFile('node', ['bin/ci', ...a], { env: { ...process.env, CREATIVE_INTEL_CONFIG: join(dir, 's.json') } }, (error, stdout, stderr) => resolve({ status: error ? 1 : 0, stdout, stderr })));
+    fake.state.hubs.push(teamspaceHome('2b1d872b594c80c49e11c3f0a7d2b845'));
+    const made = await ci('setup', 'palm-reader');
+    assert.equal(made.status, 0, made.stderr);
+    const hub = fake.state.hubs.find(h => h.title === 'palm-reader creative research');
+    assert.equal(hub.parent.page_id, '2b1d872b594c80c49e11c3f0a7d2b845');
+    assert.equal(JSON.parse(await readFile(join(dir, 'projects', 'palm-reader', 'notion.json'), 'utf8')).hub_page_id, hub.id);
+
+    fake.state.hubs.push(teamspaceHome('3c2e983c605d91d50f22d4a1b8e3c956'));
+    const refused = await ci('setup', 'harudoku');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /2 pages named Teamspace Home/);
+    assert.ok(!fake.state.hubs.some(h => h.title === 'harudoku creative research'));
+  } finally { await rm(dir, { recursive: true, force: true }); await fake.close(); }
 });

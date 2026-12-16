@@ -32,6 +32,8 @@ export async function startFake({ refuseLinks = false, refuseUploads = false, sh
     if (req.method === 'GET' && (m = path.match(/^file_uploads\/([^/]+)$/))) { const u = state.uploads.get(m[1]); return send(200, { ...u, content_length: u.content_length - shortBy }); }
     if (req.method === 'POST' && (m = path.match(/^data_sources\/([^/]+)\/query$/))) return send(200, { results: state.pages.filter(p => p.parent.data_source_id === m[1]), has_more: false });
     if (req.method === 'POST' && (m = path.match(/^databases\/([^/]+)\/query$/))) return send(200, { results: state.pages.filter(p => p.parent.database_id === m[1]), has_more: false });
+    // Search answers only with pages the integration reaches, by title, as Notion's does.
+    if (req.method === 'POST' && path === 'search') return send(200, { results: state.hubs.filter(h => h.title.includes(body.query)).map(h => ({ object: 'page', id: h.id, url: h.url, in_trash: false, parent: h.parent, properties: { title: { id: 'title', type: 'title', title: [{ plain_text: h.title }] } } })), has_more: false });
     if (req.method === 'POST' && path === 'pages') {
       if (body.parent.type === 'page_id' || body.parent.page_id) { const hub = { id: id(), url: 'https://notion.test/hub', parent: body.parent, title: body.properties.title.title[0].text.content }; state.hubs.push(hub); state.blocks.set(hub.id, (body.children ?? []).map(b => ({ ...b, id: id() }))); return send(200, hub); }
       const page = { id: id(), url: `https://notion.test/${state.nextId}`, last_edited_by: { id: 'bot' }, last_edited_time: `t${state.nextId}`, parent: body.parent, properties: Object.fromEntries(Object.entries(body.properties).map(([k, v]) => [k, richRead(v)])), raw: body.properties };

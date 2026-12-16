@@ -2,6 +2,7 @@
 import { api, text, queryAll, plain } from './notion.mjs';
 import { TEARDOWN_PROPERTIES } from './teardown.mjs';
 import { SOURCE_NAMES } from './ads.mjs';
+import { PARENT_TITLE } from './key.mjs';
 
 const select = names => ({ select: { options: names.map(name => ({ name })) } });
 
@@ -98,6 +99,23 @@ async function upgradeAds(ads) {
 }
 
 const bare = id => String(id).replace(/-/g, '');
+const titleOf = page => (Object.values(page.properties ?? {}).find(p => p.type === 'title')?.title ?? []).map(t => t.plain_text).join('');
+const summary = page => ({ id: page.id, title: titleOf(page), url: page.url });
+
+// The page hubs go under: the saved one, else Teamspace Home. The integration's search sees only pages the team
+// connection reaches, so a page with that exact title is the connected one; two are ambiguous and pick neither.
+export async function connectedParent(savedId) {
+  if (savedId) return summary(await api(`pages/${savedId}`));
+  const found = []; let cursor;
+  do {
+    const result = await api('search', 'POST', { query: PARENT_TITLE, filter: { property: 'object', value: 'page' }, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) });
+    found.push(...result.results);
+    cursor = result.has_more ? result.next_cursor : null;
+  } while (cursor);
+  const homes = found.filter(page => !page.in_trash && !page.archived && titleOf(page) === PARENT_TITLE);
+  if (homes.length > 1) throw Error(`The team connection reaches ${homes.length} pages named ${PARENT_TITLE} (${homes.map(page => page.url).join(', ')}); set hub_parent_page_id to the one to use`);
+  return homes[0] ? summary(homes[0]) : null;
+}
 
 // A saved hub that is still alive under another parent means the caller passed the wrong parent; creating a hub there
 // would leave the saved board behind and make the next store write to an empty one.

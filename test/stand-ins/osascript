@@ -1,0 +1,8 @@
+#!/usr/bin/env node
+// Stands in for macOS osascript(1) on PATH: the dialog's answer is DIALOG_STAND_IN, or "cancel" for the Cancel button,
+// which osascript reports as error -128. Each call's arguments are appended to STAND_IN_CALLS.
+import { appendFileSync } from 'node:fs';
+
+appendFileSync(process.env.STAND_IN_CALLS, JSON.stringify({ program: 'osascript', args: process.argv.slice(2) }) + '\n');
+if (process.env.DIALOG_STAND_IN === 'cancel') { process.stderr.write('execution error: User canceled. (-128)\n'); process.exit(1); }
+process.stdout.write(`${process.env.DIALOG_STAND_IN}\n`);

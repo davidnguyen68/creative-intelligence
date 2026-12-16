@@ -6,7 +6,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { setupHub } from '../lib/setup.mjs';
+import { connectedParent, setupHub } from '../lib/setup.mjs';
+import { PARENT_TITLE, SITES, WORKSPACE, answers, connect, disconnect, notionKey, requireKey, whoIs } from '../lib/key.mjs';
 import { readPicksInput, screenshotUrls } from '../lib/screens.mjs';
 import { findCandidates } from '../lib/play.mjs';
 import { qualifies, checkPicks, floorLabel } from '../lib/gplay.mjs';
@@ -33,7 +34,7 @@ import { DECISIONS, actionText, parseExport, parseReviewSettings, proposals, ren
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
 import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
-const version = '1.10.0';
+const version = '1.11.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
 const command = process.argv[2];
 const args = process.argv.slice(3);
@@ -50,8 +51,7 @@ async function settings() {
   return s;
 }
 async function notion(path, method = 'GET', body) {
-  if (!process.env.NOTION_TOKEN) throw Error('NOTION_TOKEN is not set');
-  const response = await fetch(`${process.env.NOTION_API_BASE || 'https://api.notion.com/v1'}/${path}`, { method, headers: { Authorization: `Bearer ${process.env.NOTION_TOKEN}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const response = await fetch(`${process.env.NOTION_API_BASE || 'https://api.notion.com/v1'}/${path}`, { method, headers: { Authorization: `Bearer ${requireKey()}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) throw Error(`Notion API ${response.status}: ${data.message || 'request failed'}`);
   return data;
@@ -189,10 +189,24 @@ async function main() {
     const exists = async path => { try { await access(path); return true; } catch { return false; } };
     const reavPaths = ['.agents/skills/reav/SKILL.md', '.claude/skills/reav/SKILL.md', '.codex/skills/reav/SKILL.md', '.cursor/skills/reav/SKILL.md', '.gemini/skills/reav/SKILL.md', '.github/skills/reav/SKILL.md'];
     const reav = (await Promise.all(reavPaths.flatMap(p => [exists(join(homedir(), p)), ...(typeof s.workspace === 'string' && isAbsolute(s.workspace) ? [exists(join(s.workspace, p))] : [])]))).some(Boolean);
-    const checks = { settings_present: typeof s.video_home === 'boolean', node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0, notion_key: Boolean(process.env.NOTION_TOKEN) };
+    // Facts, never secrets: where the key came from, whose it is, and what this runner can reach.
+    const { key, source } = notionKey();
+    const me = key ? await whoIs(key).catch(error => ({ error: error.message })) : null;
+    const parent = me?.workspace === WORKSPACE ? await connectedParent(s.hub_parent_page_id).catch(error => ({ error: error.message })) : null;
+    const sites = Object.fromEntries(await Promise.all(SITES.map(async host => [host, await answers(host)])));
+    const checks = { settings_present: typeof s.video_home === 'boolean', node: Number(process.versions.node.split('.')[0]) >= 22, chrome: spawnSync('test', ['-d', '/Applications/Google Chrome.app']).status === 0 || spawnSync('which', ['google-chrome']).status === 0 };
     if (s.video_home) Object.assign(checks, { ffmpeg: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, ffprobe: spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status === 0, uv: spawnSync('uv', ['--version'], { stdio: 'ignore' }).status === 0, reav });
-    console.log(JSON.stringify(checks, null, 2));
-    if (Object.values(checks).some(v => !v)) process.exitCode = 1;
+    const notion = { notion_key: source, notion_integration: me?.integration ?? null, notion_workspace: me?.workspace ?? null, ...(me?.error ? { notion_error: me.error } : {}), hyper_cats_studio: me?.workspace === WORKSPACE, parent_page: parent && !parent.error ? parent : null, ...(parent?.error ? { parent_error: parent.error } : {}) };
+    console.log(JSON.stringify({ ...checks, ...notion, sites, claude_cloud_thread: process.env.CLAUDE_CODE_REMOTE === 'true' }, null, 2));
+    if (Object.values(checks).some(v => !v) || !notion.hyper_cats_studio || !notion.parent_page || Object.values(sites).some(v => !v)) process.exitCode = 1;
+    return;
+  }
+  if (command === 'connect') {
+    console.log(JSON.stringify(await connect(), null, 2));
+    return;
+  }
+  if (command === 'disconnect') {
+    console.log(JSON.stringify(disconnect(), null, 2));
     return;
   }
   if (command === 'users') {
@@ -257,8 +271,8 @@ async function main() {
   } else if (command === 'setup') {
     const [app] = positionals(); const o = parse({ parent: { type: 'string' }, title: { type: 'string' }, 'awaiting-trial': { type: 'boolean' } });
     slug(app);
-    const parentPageId = o.parent || s.hub_parent_page_id;
-    if (!parentPageId) throw Error('Pass --parent <page-id> of a page inside the Hyper Cats Studio teamspace, shared with the integration');
+    const parentPageId = o.parent || s.hub_parent_page_id || (await connectedParent())?.id;
+    if (!parentPageId) throw Error(`The team connection reaches no page named ${PARENT_TITLE} in ${WORKSPACE}; add it there (••• › Connections) or pass --parent <page-id>`);
     const created = await setupHub({ app, title: o.title || `${app} creative research`, parentPageId, savedHubId: (await readJson(s, app, 'notion.json'))?.hub_page_id });
     if (o['awaiting-trial']) await markBoard(created.ads.id, 'awaitingTrial');
     await writeJson(s, app, 'notion.json', created);

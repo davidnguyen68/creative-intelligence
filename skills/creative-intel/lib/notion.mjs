@@ -1,5 +1,6 @@
-// Notion client for the collector: the official API with the team integration token from the environment.
+// Notion client for the collector: the official API with the team integration key from the environment or the Keychain.
 import { open, stat } from 'node:fs/promises';
+import { requireKey } from './key.mjs';
 
 const VERSION = '2025-09-03'; // the first version with data sources and the views API
 const SINGLE_PART_MAX = 20 * 1024 * 1024;
@@ -9,9 +10,9 @@ const base = () => process.env.NOTION_API_BASE || 'https://api.notion.com/v1';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function api(path, method = 'GET', body, { form } = {}) {
-  if (!process.env.NOTION_TOKEN) throw Error('NOTION_TOKEN is not set');
+  const key = requireKey();
   for (let attempt = 0; ; attempt++) {
-    const headers = { Authorization: `Bearer ${process.env.NOTION_TOKEN}`, 'Notion-Version': VERSION };
+    const headers = { Authorization: `Bearer ${key}`, 'Notion-Version': VERSION };
     if (!form) headers['Content-Type'] = 'application/json';
     const response = await fetch(`${base()}/${path}`, { method, headers, body: form ?? (body && JSON.stringify(body)) });
     const data = await response.json().catch(() => ({}));

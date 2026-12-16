@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 — 2026-12-16
+
+- Add our own winners to phase 3. `ci winners-propose` reads an app's Creative videos lists in Notion (read-only), joins them to a Google and Meta results export by YouTube link or exact title, ranks the videos (installs per 1,000 views by default, or 7-day payback; at least 100 spend and 40 installs each, top 10 by default) and posts one Next step for the UA Manager. Videos without a YouTube link are left out and counted.
+- Add `ci winners-fetch`, `ci winners-save` and `ci winners-section`. Each winner on the approved step is read by reav on the video home computer from its public YouTube page and gets the same eight-field teardown; `projects/<app>/own-winners/` holds text only. The section adds **Our winners** at the top of the app's Patterns page, before the competitor patterns, and a Next step for the Video Lead.
+- Read-only on campaigns: results come from a file the person who owns the ad accounts supplies; nothing signs in to Google Ads or Meta or changes a campaign, budget or ad.
+- `ci patterns` saves its input in `projects/<app>/patterns-input.json` and rebuilds the whole page, so a rerun of either step keeps the other. Pages longer than 100 blocks are written in chunks.
+- New setting `creative_lists` (app to the Notion page or list ids of its Creative videos lists). The skill pack tells the agent that briefs start from Our winners.
+
 ## 1.2.0 — 2026-12-16
 
 - Fill the `ad-teardown` skill (phase 3, video home computer only). For ads ticked Send to analysis, `ci fetch` takes a fresh link to the MP4 kept in Notion and hands it to reav, which downloads it into an evidence folder on that computer and measures it. There is no 4-day link deadline.

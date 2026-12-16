@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { setupHub } from '../lib/setup.mjs';
 import { findCandidates } from '../lib/play.mjs';
 import { qualifies, checkPicks } from '../lib/gplay.mjs';
-import { cardSettings, parseSettings, writeApps } from '../lib/shortlist.mjs';
+import { cardSettings, collectBlocks, parseSettings, settingsFromBlocks, shortlistBlocks, writeApps } from '../lib/shortlist.mjs';
 import { collectStudio } from '../lib/adlibrary.mjs';
 import { appleId } from '../lib/itunes.mjs';
 import { storeAds, initSelectionOnce, markBoard } from '../lib/store.mjs';
@@ -39,13 +39,22 @@ async function notion(path, method = 'GET', body) {
   if (!response.ok) throw Error(`Notion API ${response.status}: ${data.message || 'request failed'}`);
   return data;
 }
-function item(page) {
+async function itemOf(page) {
+  const body = await blocksOf(page.id);
+  return item(page, settingsFromBlocks(body));
+}
+function item(page, bodySettings = null) {
   const p = page.properties;
   const approvers = (p.Approver?.people || []).map(person => person.id);
   const editor = page.last_edited_by?.id;
   const verified = approvers.length === 1 && Boolean(editor) && editor === approvers[0];
-  const step = { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
+  const step = { verified, approval_source: p['Approval source']?.select?.name || null, last_edited_by: editor, app: rich(p.App), id: page.id, url: page.url, title: (p.Name?.title || []).map(x => x.plain_text).join(''), status: p.Status?.select?.name, action: rich(p.Action), settings: bodySettings ?? rich(p.Settings), approver: approvers[0], result: rich(p.Result), last_edited_time: page.last_edited_time };
   return { ...step, snapshot: snapshot(step) };
+}
+async function blocksOf(id) {
+  const out = []; let cursor;
+  do { const r = await notion(`blocks/${encodeURIComponent(id)}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`); out.push(...r.results); cursor = r.has_more ? r.next_cursor : null; } while (cursor);
+  return out;
 }
 async function nextStepsDatabase(s, app) {
   return s.databases?.[app] ?? (await readJson(s, app, 'notion.json'))?.next_steps?.id;
@@ -55,8 +64,8 @@ async function propose(s, input) {
   if (!s.approvers[input.approver]) throw Error('Unknown approver role');
   const database = await nextStepsDatabase(s, input.app);
   if (!database) throw Error('No database configured for this app');
-  const properties = { App: { rich_text: text(input.app) }, Name: { title: text(input.title) }, Status: { select: { name: 'Pending' } }, Action: { rich_text: text(input.action) }, Settings: { rich_text: text(input.settings) }, Approver: { people: [{ object: 'user', id: s.approvers[input.approver] }] }, Result: { rich_text: text('') } };
-  return item(await notion('pages', 'POST', { parent: { database_id: database }, properties }));
+  const properties = { App: { rich_text: text(input.app) }, Name: { title: text(input.title) }, Status: { select: { name: 'Pending' } }, Action: { rich_text: text(input.action) }, Settings: { rich_text: text(input.blocks ? 'The details are in this page, below.' : input.settings) }, Approver: { people: [{ object: 'user', id: s.approvers[input.approver] }] }, Result: { rich_text: text('') } };
+  return itemOf(await notion('pages', 'POST', { parent: { database_id: database }, properties, ...(input.blocks ? { children: input.blocks } : {}) }));
 }
 async function logRun(s, app, phase, outcome) {
   const dir = join(resolve(s.workspace), 'projects', app); await mkdir(dir, { recursive: true });
@@ -66,7 +75,7 @@ async function logRun(s, app, phase, outcome) {
 // moved to Running by this integration and not edited since.
 async function runningStep(s, app, pageId, action) {
   const page = await notion(`pages/${encodeURIComponent(pageId)}`);
-  const step = item(page);
+  const step = await itemOf(page);
   checkStep({ step, page, app, database: await nextStepsDatabase(s, app), approverId: s.approvers.ua_manager, botId: (await notion('users/me')).id, action, confirmed: /^confirmed ([0-9a-f]{16})$/.exec(step.result)?.[1] });
   return step;
 }
@@ -123,10 +132,10 @@ async function main() {
     console.log(JSON.stringify(pages, null, 2));
   } else if (command === 'read') {
     if (!args[0]) throw Error('Page ID required');
-    console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`)), null, 2));
+    console.log(JSON.stringify(await itemOf(await notion(`pages/${encodeURIComponent(args[0])}`)), null, 2));
   } else if (command === 'status') {
     if (!args[0] || !['Approved', 'Edit', 'Running', 'Done', 'Failed'].includes(args[1])) throw Error('Page ID and valid status required');
-    const current = item(await notion(`pages/${encodeURIComponent(args[0])}`));
+    const current = await itemOf(await notion(`pages/${encodeURIComponent(args[0])}`));
     const transitions = { Pending: ['Approved', 'Edit'], Edit: [], Approved: ['Edit', 'Running'], Running: ['Done', 'Failed'], Done: [], Failed: [] };
     if (!transitions[current.status]?.includes(args[1])) throw Error(`Invalid transition: ${current.status} to ${args[1]}`);
     if (args[1] === 'Approved' && args[2] !== '--chat') throw Error('Chat approval requires --chat');
@@ -142,7 +151,7 @@ async function main() {
     if (args[1] === 'Edit') properties['Approval source'] = { select: null };
     if (args[1] === 'Running') properties.Result = { rich_text: text(`confirmed ${current.snapshot}`) };
     else if (args[2] && args[1] !== 'Approved') properties.Result = { rich_text: text(args[2]) };
-    console.log(JSON.stringify(item(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
+    console.log(JSON.stringify(await itemOf(await notion(`pages/${encodeURIComponent(args[0])}`, 'PATCH', { properties })), null, 2));
   } else if (command === 'setup') {
     const [app] = positionals(); const o = parse({ parent: { type: 'string' }, title: { type: 'string' }, 'awaiting-trial': { type: 'boolean' } });
     slug(app);
@@ -167,7 +176,7 @@ async function main() {
     if (!found) throw Error(`Run ci find ${app} first`);
     const picks = checkPicks(JSON.parse(await readFile(picksFile, 'utf8')), found.candidates);
     await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
-    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), approver: o.approver });
+    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), blocks: shortlistBlocks(found.words, picks), approver: o.approver });
     console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));
   } else if (command === 'approve-shortlist') {
     const [app, stepId] = positionals(); const found = await readJson(s, app, 'candidates.json'); const st = await hub(s, app);
@@ -187,7 +196,7 @@ async function main() {
     const studios = o.studio?.length ? o.studio : [...new Set(list.apps.map(a => a.studio))];
     const settings = collectSettings(list, studios, Number(o.max));
     parseCollect(settings, list);
-    const card = await propose(s, { app, title: `Collect ads for ${app}`, action: ACTIONS.collect, settings, approver: o.approver });
+    const card = await propose(s, { app, title: `Collect ads for ${app}`, action: ACTIONS.collect, settings, blocks: collectBlocks(settings), approver: o.approver });
     console.log(JSON.stringify({ card: card.url }, null, 2));
   } else if (command === 'collect') {
     const [app, stepId] = positionals();

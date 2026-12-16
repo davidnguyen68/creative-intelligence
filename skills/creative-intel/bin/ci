@@ -162,12 +162,12 @@ async function main() {
     await writeJson(s, app, 'notion.json', created);
     console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));
   } else if (command === 'find') {
-    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' } });
+    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' }, known: { type: 'string' } });
     slug(app);
     const words = (o.words || '').split(',').map(w => w.trim()).filter(Boolean);
     if (words.length < 4 || words.length > 6) throw Error('Pass 4-6 comma-separated search words, derived from the GDD, with --words');
     const now = new Date();
-    const candidates = (await findCandidates({ words, reads: Math.min(Math.max(Number(o.reads) || 80, 1), 300) })).map(c => ({ ...c, qualifies: qualifies(c, now) }));
+    const candidates = (await findCandidates({ words, reads: Math.min(Math.max(Number(o.reads) || 80, 1), 300), knownMatches: (o.known || '').split(',').map(x => x.trim()).filter(Boolean) })).map(c => ({ ...c, qualifies: qualifies(c, now) }));
     await writeJson(s, app, 'candidates.json', { app, words, searchedAt: now.toISOString(), candidates });
     console.log(`${candidates.length} candidates, ${candidates.filter(c => c.examined === false).length} not examined (page budget); ${candidates.filter(c => c.qualifies).length} have 1M+ installs and an update within 90 days. Rank those against the GDD, then run ci shortlist.`);
   } else if (command === 'screens') {

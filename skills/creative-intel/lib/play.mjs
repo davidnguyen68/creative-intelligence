@@ -5,7 +5,7 @@ import { readDetail, chooseDetailReads } from './gplay.mjs';
 const PAUSE = 3000;
 const MAX_DETAIL_PAGES = 80; // the default keeps a run to a few minutes at the polite pace; `ci find --reads` raises it
 
-export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL_PAGES }) {
+export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL_PAGES, knownMatches = [] }) {
   const browser = await launch();
   const page = await (await browser.newContext({ locale: 'en-US' })).newPage();
   const candidates = new Map();
@@ -30,8 +30,11 @@ export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL
         candidates.set(app.id, known);
       }
     }
+    // Games a person already knows share the mechanic are searched for Similar games first; their own words rarely
+    // appear in titles (themed names such as Meowdoku), so word search alone misses them.
+    for (const id of knownMatches) if (!candidates.has(id)) candidates.set(id, { id, title: id, studio: '', url: playUrl(id), foundBy: ['known match'], similarTo: [] });
     // Apps that several words agree on are the best seeds for the Similar games lists.
-    const seeds = [...candidates.values()].sort((a, b) => b.foundBy.length - a.foundBy.length).slice(0, seedCount);
+    const seeds = [...knownMatches.map(id => candidates.get(id)), ...[...candidates.values()].filter(c => !knownMatches.includes(c.id)).sort((a, b) => b.foundBy.length - a.foundBy.length)].slice(0, seedCount);
     for (const seed of seeds) {
       await navigate(seed.url);
       const similar = await page.locator('section').filter({ has: page.getByRole('heading', { name: /similar (?:apps|games)/i }) })
@@ -50,6 +53,7 @@ export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL
       if (!app.examined) continue;
       await navigate(app.url);
       Object.assign(app, readDetail(await page.locator('body').innerText()));
+      if (!app.studio) { app.title = (await page.locator('h1').first().innerText()).trim(); app.studio = (await page.locator('a[href*="/store/apps/dev"]').first().innerText()).trim(); }
     }
   } finally { await browser.close(); }
   return [...candidates.values()];

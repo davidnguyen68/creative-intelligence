@@ -1,13 +1,21 @@
 # Changelog
 
-## 1.3.0 — 2026-12-16
+## 1.4.0 — 2026-12-16
 
 - Add the briefs stage of phase 4. `ci briefs-save <app> <file>` turns the agent's concept into an Ad briefs row in the app's hub and a file in `projects/<app>/briefs/`: concept, the pattern it uses (a pattern on the approved Patterns page, with reference ads that pattern cites), a control plus 3 to 5 variants that each change one thing (hook, length or ratio), length, cuts in 9:16, 4:5 and 1:1, our own footage to use, a reav recipe, and the owner (Video Team). The board relates each brief to its reference rows on Competitor ads and to the Patterns page.
 - Name every variant with the studio's creative naming guide (`game_vid_theme_recipe_intro_outro_dims_vN`, lowercase, `na` for an unused intro). The name is built by `ci`, never typed, and is the same in the brief, the Meta ad name and BI, so phase 5 can join results on it. The control is `v1`. The app's game code is fixed in `projects/<app>/naming.json` on first use; `index.json` in the briefs folder maps every variant name to its brief.
 - The reav recipe is read from the reference ads' saved teardowns (measured shot length, component order and start times scaled to the brief's length), not typed. Competitor footage is reference only: a footage field that names a competitor Library ID, an Ad Library link or a Meta or Notion file host is refused.
 - Add the hand-offs as Next steps with Approve and Edit: `ci briefs-propose` posts one step per approver, and `ci briefs-advance` moves the brief only when every approver approved the same brief version. Draft to Approved needs the UA Manager and the Product Lead; Approved to In production the Video Lead; In production to Final cut approved the Product Lead; Final cut approved to Live the UA Manager. A brief edited after its step was proposed does not move.
-- `ci patterns` now keeps each pattern's title and ads in `projects/<app>/patterns.json` (rerun it once for an app patterned by 1.2.0). `ci briefs-list` shows each brief's status and next hand-off. Settings gain `approvers.product_lead`.
+- `ci patterns` now keeps each pattern's title and ads in `projects/<app>/patterns.json` (rerun it once for an app patterned before 1.4.0). `ci briefs-list` shows each brief's status and next hand-off. Settings gain `approvers.product_lead`.
 - Briefs start only after the Video Lead approved the patterns step.
+
+## 1.3.0 — 2026-12-16
+
+- Add two optional ad sources to the collect step, beside the Meta Ad Library: TikTok Creative Center Top Ads and Google's Ads Transparency Center. Both are read in a fresh logged-out Chrome, on demand, with no sign-in, key or paid service; a wall stops that source at once and the others still run.
+- TikTok: filter by industry (`Games` or `Apps`), region and period; keep likes, CTR rank (the page's "Top N%"), the budget band (Low, Medium, High) and each ad's MP4. Brands are tied to a shortlisted app only by exact name.
+- Google: by advertiser named exactly like each studio; keep first and last shown and the ad's Center page. Google serves these videos as YouTube videos or HTML5 players, not files, so a row keeps the YouTube link and thumbnail where there is one and is marked MP4 not attached with the reason.
+- Add a Source column on Competitor ads and the Likes, CTR top % and Budget columns, plus views By last seen, By likes, By CTR rank, By budget band and By source. Run `ci setup <app>` once to add them to an existing board; it fills Source with Meta Ad Library on the board's existing numbered ads and never deletes a column, view or row.
+- The collect card lists its sources and TikTok filters for the UA Manager to keep, edit or delete; `store` refuses an ad from a source not on the approved card. TikTok and Google rows use the keys `tiktok-<id>` and `google-<creative id>` in the Library ID column. Meta behaves as before; a collect card proposed under 1.1.0 must be proposed again because its action text changed.
 
 ## 1.2.0 — 2026-12-16
 

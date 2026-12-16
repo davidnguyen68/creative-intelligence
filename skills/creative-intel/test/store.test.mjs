@@ -4,7 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { startFake } from './fake-notion.mjs';
+import { parseMaterial } from '../lib/tiktok.mjs';
+import { parseCreatives, toAd } from '../lib/googleads.mjs';
+import { shortName } from '../lib/adlibrary.mjs';
+import { AD_MEDIA_HOSTS, TIKTOK_MEDIA_HOSTS, POSTER_ONLY_HOSTS } from '../lib/media.mjs';
 
 const { storeAds, initSelection, initSelectionOnce, markBoard } = await import('../lib/store.mjs');
 
@@ -93,7 +98,7 @@ test('a video link outside Meta\'s media hosts is never fetched or handed to Not
 test('a Library ID that is not a number is refused before any write', async () => {
   const fake = await startFake();
   try {
-    await assert.rejects(storeAds({ ads: [ad('../../etc/passwd', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16' }), /Not a Library ID/);
+    await assert.rejects(storeAds({ ads: [ad('../../etc/passwd', '2026-11-15', 1)], dataSourceId: 'ds1', observed: '2026-12-16' }), /Not an ad key/);
     assert.equal(fake.state.pages.length, 0);
   } finally { await fake.close(); }
 });
@@ -213,4 +218,84 @@ test('a board waiting for trial ads is ranked once, after both the stored ads an
       assert.equal(await once(), null);
     } finally { await fake.close(); }
   }
+});
+
+// Intent: rows from TikTok and Google carry a Source and each source's own signals, MP4s are kept in Notion where the library
+// serves a file, and a Google ad that is only a YouTube video is marked as having no file, not as a failure (goal: extra sources).
+const tiktokAds = JSON.parse(await readFile(new URL('./fixtures/tiktok-games-us-180.json', import.meta.url), 'utf8')).data.materials
+  .map(m => parseMaterial(m, { region: 'US', period: 180, apps: [], shortName }));
+const googleCreatives = parseCreatives(JSON.parse(await readFile(new URL('./fixtures/google-playrix-creatives.json', import.meta.url), 'utf8')));
+const NOW = new Date('2026-12-16T09:00:00Z');
+const googleAd = (creative, videoId) => toAd(creative, { studio: 'Playrix', now: NOW, videoId, advertiserId: 'AR07574878651376730113' });
+
+test('a TikTok ad becomes a row with its Source, likes, CTR rank, budget band and MP4, and none of Meta\'s columns', async () => {
+  const fake = await startFake();
+  try {
+    const result = await storeAds({ ads: [tiktokAds[0]], dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.deepEqual([result.added, result.attached, result.flagged], [1, 1, 0]);
+    const row = fake.state.pages[0].raw;
+    assert.equal(title(fake.state.pages[0]), 'tiktok-7157957505971716098');
+    assert.equal(row.Source.select.name, 'TikTok Creative Center');
+    assert.deepEqual([row.Likes.number, row['CTR top %'].number, row.Budget.select.name], [239518, 13, 'High']);
+    assert.deepEqual([row['Start date'].date, row['Days running'].number, row.Copies, row['Competitor app']], [null, null, undefined, undefined]);
+    assert.deepEqual(row.Platforms.multi_select, [{ name: 'TikTok' }]);
+    assert.equal(row.Video.files[0].name, 'tiktok-7157957505971716098.mp4');
+    assert.equal(row['MP4 not attached'].checkbox, false);
+    assert.equal(row['Video link'].url, tiktokAds[0].videoUrl);
+  } finally { await fake.close(); }
+});
+
+test('a refused TikTok link is downloaded only from TikTok\'s hosts, and a Meta ad from Meta\'s', async () => {
+  const fake = await startFake({ refuseLinks: true });
+  try {
+    const seen = [];
+    const spy = async (url, path, hosts) => { seen.push([url, hosts]); await writeFile(path, Buffer.alloc(8)); };
+    await storeAds({ ads: [{ ...tiktokAds[0], posterUrl: null }], dataSourceId: 'ds1', observed: '2026-12-16', fetchFile: spy });
+    assert.deepEqual(seen.map(([url, hosts]) => [url, hosts]), [[tiktokAds[0].videoUrl, TIKTOK_MEDIA_HOSTS]]);
+    seen.length = 0;
+    await storeAds({ ads: [ad('1120217957592147', '2026-11-15', 1, { posterUrl: null })], dataSourceId: 'ds1', observed: '2026-12-16', fetchFile: spy });
+    assert.deepEqual(seen.map(([, hosts]) => hosts), [AD_MEDIA_HOSTS]);
+  } finally { await fake.close(); }
+});
+
+test('a Google ad becomes a row with first and last shown, the YouTube link and thumbnail, and is marked as having no file', async () => {
+  const fake = await startFake();
+  try {
+    const youtube = googleAd(googleCreatives[2], 'uM6M-RLK2bo');
+    const html5 = googleAd(googleCreatives[0], null);
+    const result = await storeAds({ ads: [youtube, html5], dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.deepEqual([result.added, result.attached, result.flagged, result.noFile], [2, 0, 0, 2]);
+    const row = fake.state.pages[0].raw;
+    assert.equal(row.Source.select.name, 'Google Ads Transparency Center');
+    assert.deepEqual([row['Start date'].date.start, row['Last seen'].date.start, row['Days running'].number], ['2026-11-20', '2026-12-16', 26]);
+    assert.equal(row['Video link'].url, 'https://www.youtube.com/watch?v=uM6M-RLK2bo');
+    assert.equal(row.Poster.files[0].name, 'google-CR00209655057572954113.jpg');
+    assert.equal(row['MP4 not attached'].checkbox, true);
+    assert.match(row['MP4 error'].rich_text[0].text.content, /not a file/);
+    assert.equal(row.Video, undefined);
+    assert.equal(fake.state.pages[1].raw['Video link'].url, null);
+    assert.equal(fake.state.requests.filter(r => r.path === 'file_uploads' && r.body.filename.endsWith('.mp4')).length, 0, 'no MP4 is requested for a Google ad');
+    assert.deepEqual(POSTER_ONLY_HOSTS, ['i.ytimg.com']);
+  } finally { await fake.close(); }
+});
+
+test('Meta, TikTok and Google rows of one run sit side by side with their own Source and a rerun keeps one row each', async () => {
+  const fake = await startFake();
+  try {
+    const batch = [ad('1120217957592147', '2026-11-15', 1), tiktokAds[0], googleAd(googleCreatives[2], 'uM6M-RLK2bo')];
+    await storeAds({ ads: batch, dataSourceId: 'ds1', observed: '2026-12-16' });
+    const again = await storeAds({ ads: batch, dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.deepEqual([again.added, again.refreshed], [0, 3]);
+    assert.deepEqual(fake.state.pages.map(p => p.raw.Source.select.name), ['Meta Ad Library', 'TikTok Creative Center', 'Google Ads Transparency Center']);
+  } finally { await fake.close(); }
+});
+
+test('a Google rerun never moves Last seen back to an earlier last-shown day', async () => {
+  const fake = await startFake();
+  try {
+    const creative = googleAd(googleCreatives[2], 'uM6M-RLK2bo');
+    await storeAds({ ads: [creative], dataSourceId: 'ds1', observed: '2026-12-16' });
+    await storeAds({ ads: [{ ...creative, lastShown: '2026-12-14' }], dataSourceId: 'ds1', observed: '2026-12-16' });
+    assert.equal(fake.state.pages[0].raw['Last seen'].date.start, '2026-12-16');
+  } finally { await fake.close(); }
 });

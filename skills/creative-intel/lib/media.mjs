@@ -1,11 +1,14 @@
-// Where media may come from and how it reaches disk. Ad media is served from Meta's CDN and trial files from
-// Notion's own file storage; anything else, over any redirect, is refused so no private address is fetched.
+// Where media may come from and how it reaches disk. Ad media is served from each library's own CDN (Meta's, TikTok's,
+// YouTube's thumbnail host) and trial files from Notion's own file storage; anything else, over any redirect, is refused
+// so no private address is fetched.
 // A host starting with "." matches its subdomains; any other entry must match exactly.
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 export const AD_MEDIA_HOSTS = ['.fbcdn.net', '.cdninstagram.com'];
+export const TIKTOK_MEDIA_HOSTS = ['.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokcdn-eu.com'];
+export const POSTER_ONLY_HOSTS = ['i.ytimg.com'];
 export const NOTION_FILE_HOSTS = ['prod-files-secure.s3.us-west-2.amazonaws.com', 'file.notion.so'];
 export const MAX_BYTES = 1024 ** 3;
 
@@ -21,6 +24,15 @@ export const assertLibraryId = id => {
   if (!/^\d{8,25}$/.test(String(id))) throw Error(`Not a Library ID: ${String(id).slice(0, 40)}`);
   return String(id);
 };
+
+// A row's key: Meta's Library ID as it always was, TikTok's and Google's ids behind their own prefix, so no two
+// libraries can ever share a key. The key also names the MP4 file, so it is never anything but these shapes.
+export const assertAdKey = key => {
+  if (!/^(?:\d{8,25}|tiktok-\d{8,25}|google-CR\d{10,25})$/.test(String(key))) throw Error(`Not an ad key: ${String(key).slice(0, 40)}`);
+  return String(key);
+};
+export const sourceOfKey = key => key.startsWith('tiktok-') ? 'tiktok' : key.startsWith('google-') ? 'google' : 'meta';
+export const mediaHostsFor = source => source === 'tiktok' ? TIKTOK_MEDIA_HOSTS : source === 'google' ? POSTER_ONLY_HOSTS : AD_MEDIA_HOSTS;
 
 // Follows at most three redirects, checking every hop, and streams to the exact path given, stopping as soon as
 // the body passes the byte limit rather than after buffering it.

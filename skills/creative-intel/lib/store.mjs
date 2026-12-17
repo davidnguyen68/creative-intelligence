@@ -34,6 +34,23 @@ const attachVideo = (ad, fetchFile) => sourceOfKey(ad.libraryId) === 'google'
 const attachPoster = (ad, fetchFile) => ad.posterUrl ? attachMedia({ url: ad.posterUrl, filename: `${ad.libraryId}.jpg`, contentType: 'image/jpeg', hosts: mediaHostsFor(sourceOfKey(ad.libraryId)), fetchFile }) : { error: 'no poster link' };
 
 const optionalNumber = n => ({ number: Number.isFinite(n) ? n : null });
+const formatName = ad => ({ video: 'Video', image: 'Image + text', text: 'Text only' }[ad.format ?? 'video']);
+
+async function attachImages(ad, fetchFile) {
+  if (sourceOfKey(ad.libraryId) !== 'meta' || ad.format !== 'image') return {};
+  if (!Array.isArray(ad.imageUrls) || !ad.imageUrls.length || ad.imageUrls.length > 10) return { error: 'No valid image list' };
+  const files = [];
+  for (const [index, url] of ad.imageUrls.entries()) {
+    let ext;
+    try { ext = new URL(url).pathname.match(/\.(jpe?g|png|webp|gif)$/i)?.[1]?.toLowerCase() ?? 'jpg'; } catch { return { error: 'Invalid image URL' }; }
+    const filename = `${ad.libraryId}-${index + 1}.${ext}`;
+    const contentType = ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' })[ext];
+    const result = await attachMedia({ url, filename, contentType, hosts: mediaHostsFor('meta'), fetchFile });
+    if (!result.id) return { error: result.error };
+    files.push({ type: 'file_upload', file_upload: { id: result.id }, name: filename });
+  }
+  return { files };
+}
 
 // A source writes only the columns it has signals for: TikTok's likes, CTR rank and budget band, Meta's copies and EU reach,
 // Google's first and last shown dates (Start date and Last seen).
@@ -44,7 +61,8 @@ function refreshed(ad, observed) {
     'Ad Library link': { url: ad.adLibraryLink }, 'Video link': { url: ad.videoUrl ?? null },
     'Last seen': date(ad.lastShown ?? observed), 'Days running': optionalNumber(ad.daysRunning),
     Platforms: { multi_select: (ad.platforms ?? []).map(name => ({ name })) },
-    Status: { select: { name: 'Active' } },
+    Status: { select: { name: 'Active' } }, Format: { select: { name: formatName(ad) } },
+    ...(typeof ad.adText === 'string' ? { 'Ad text': { rich_text: text(ad.adText) } } : {}),
     ...(source === 'meta' ? { Copies: optionalNumber(ad.copies) } : {}),
     ...(ad.euReach != null ? { 'EU reach': { number: ad.euReach } } : {}),
     ...(source === 'tiktok' ? { Likes: optionalNumber(ad.likes), 'CTR top %': optionalNumber(ad.ctrTopPercent), Budget: { select: ad.budget ? { name: ad.budget } : null } } : {})
@@ -92,7 +110,7 @@ export async function storeAds({ ads, dataSourceId, appRows = new Map(), observe
   const unique = new Map();
   for (const ad of ads) { assertAdKey(ad.libraryId); if (!unique.has(ad.libraryId)) unique.set(ad.libraryId, ad); }
   const existing = new Map((await queryAll(dataSourceId)).map(page => [plain(page.properties['Library ID']), {
-    id: page.id, hasVideo: hostedMedia(page.properties.Video, 'mp4'), hasPoster: hostedMedia(page.properties.Poster, 'jpg'),
+    id: page.id, hasVideo: hostedMedia(page.properties.Video, 'mp4'), hasPoster: hostedMedia(page.properties.Poster, 'jpg'), hasImages: Boolean(page.properties.Images?.files?.length),
     lastSeen: page.properties['Last seen']?.date?.start ?? null, daysRunning: page.properties['Days running']?.number ?? null, copies: page.properties.Copies?.number ?? 1
   }]));
   const result = { added: 0, refreshed: 0, stale: 0, attached: 0, flagged: 0, noFile: 0, postersMissing: 0 };
@@ -102,37 +120,46 @@ export async function storeAds({ ads, dataSourceId, appRows = new Map(), observe
       if (row.lastSeen && row.lastSeen > observed) { result.stale++; log(`${ad.libraryId}: newer data already stored, skipped`); continue; }
       const properties = refreshed(ad, observed);
       properties['Last seen'] = date([row.lastSeen, ad.lastShown ?? observed].filter(Boolean).sort().at(-1));
-      if (!row.hasVideo) {
+      if ((ad.format ?? 'video') === 'video' && !row.hasVideo) {
         const video = await attachVideo(ad, fetchFile);
         if (video.id) { properties.Video = fileProperty(video.id, `${ad.libraryId}.mp4`); properties['MP4 not attached'] = { checkbox: false }; properties['MP4 error'] = { rich_text: [] }; result.attached++; }
         else { properties['MP4 not attached'] = { checkbox: true }; properties['MP4 error'] = { rich_text: text(video.error) }; video.noFile ? result.noFile++ : result.flagged++; }
       }
-      if (!row.hasPoster) {
+      if ((ad.format ?? 'video') === 'video' && !row.hasPoster) {
         const poster = await attachPoster(ad, fetchFile);
         if (poster.id) properties.Poster = fileProperty(poster.id, `${ad.libraryId}.jpg`); else result.postersMissing++;
+      }
+      if (ad.format === 'image' && !row.hasImages && sourceOfKey(ad.libraryId) === 'meta') {
+        const images = await attachImages(ad, fetchFile);
+        if (images.files) { properties.Images = { files: images.files }; properties['Images error'] = { rich_text: [] }; }
+        else { properties['Images error'] = { rich_text: text(images.error) }; result.flagged++; }
       }
       await api(`pages/${row.id}`, 'PATCH', { properties });
       result.refreshed++;
       log(`${ad.libraryId}: refreshed`);
       continue;
     }
-    const video = await attachVideo(ad, fetchFile);
-    const poster = await attachPoster(ad, fetchFile);
-    if (!poster.id) result.postersMissing++;
+    const isVideo = (ad.format ?? 'video') === 'video';
+    const video = isVideo ? await attachVideo(ad, fetchFile) : {};
+    const poster = isVideo ? await attachPoster(ad, fetchFile) : {};
+    const images = await attachImages(ad, fetchFile);
+    if (isVideo && !poster.id) result.postersMissing++;
+    if (images.error) result.flagged++;
     const appRow = appRows.get(ad.packageName);
     const properties = {
       ...refreshed(ad, observed),
       'Library ID': { title: text(ad.libraryId) }, Studio: { rich_text: text(ad.studio) }, Package: { rich_text: text(ad.packageName) },
       'Start date': date(ad.started), Page: { rich_text: link(ad.pageName ?? '', ad.pageUrl) }, Headline: { rich_text: text(ad.headline) },
       Length: { rich_text: text(ad.duration) }, 'On video home': { checkbox: false }, 'Send to analysis': { checkbox: false },
-      'MP4 not attached': { checkbox: !video.id }, 'MP4 error': { rich_text: text(video.error ?? '') },
+      'MP4 not attached': { checkbox: isVideo && !video.id }, 'MP4 error': { rich_text: text(video.error ?? '') },
+      ...(images.files ? { Images: { files: images.files } } : {}), ...(images.error ? { 'Images error': { rich_text: text(images.error) } } : {}),
       ...(appRow ? { 'Competitor app': { relation: [{ id: appRow }] } } : {}),
       ...(video.id ? { Video: fileProperty(video.id, `${ad.libraryId}.mp4`) } : {}),
       ...(poster.id ? { Poster: fileProperty(poster.id, `${ad.libraryId}.jpg`) } : {})
     };
     const page = await api('pages', 'POST', { parent: { type: 'data_source_id', data_source_id: dataSourceId }, properties });
     existing.set(ad.libraryId, { id: page.id });
-    result.added++; video.id ? result.attached++ : video.noFile ? result.noFile++ : result.flagged++;
+    result.added++; if (isVideo) video.id ? result.attached++ : video.noFile ? result.noFile++ : result.flagged++;
     log(`${ad.libraryId}: row added${video.id ? ' with MP4' : ' WITHOUT MP4'}`);
   }
   return result;

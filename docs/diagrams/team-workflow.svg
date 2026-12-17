@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1120" role="img" aria-labelledby="title desc">
-<title id="title">Creative workflow from product brief to weekly learning</title><desc id="desc">Five numbered phases descend from app context through research, analysis, briefs, approved production and weekly measurement. Approval gates separate every hand-off; weekly learning loops back to analysis or testing.</desc>
+<title id="title">Creative workflow from product brief to weekly learning</title><desc id="desc">Five numbered phases descend from app context through research, analysis, briefs, approved production and weekly measurement. Approval gates separate every hand-off; weekly learning loops back to analysis or testing. TikTok Ad Library is not collected by the tool; while official API approval is pending, teammates may manually review a handful in their own browser because TikTok terms restrict scraping by hand.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker></defs>
 <rect width="900" height="1120" rx="24" fill="#f7f9fc"/>
 <text x="450" y="48" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#172b4d">From product context to measured learning</text>

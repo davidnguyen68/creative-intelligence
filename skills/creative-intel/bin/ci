@@ -168,7 +168,13 @@ async function analysisSelection(s, app, step, ads, rows, analysisTop) {
     ads.analysis = selection;
     await writeJson(s, app, 'ads.json', ads);
   }
-  if (selection.stepId !== step.id || selection.snapshot !== step.snapshot || !Array.isArray(selection.ids) || selection.ids.length > analysisTop || new Set(selection.ids).size !== selection.ids.length || selection.ids.some(id => !allowed.has(id))) throw Error('Analysis selection does not match this approved collect step');
+  if (selection.stepId !== step.id || selection.snapshot !== step.snapshot || !Array.isArray(selection.ids) || selection.ids.length > analysisTop || new Set(selection.ids).size !== selection.ids.length || selection.ids.some(id => !allowed.has(id) || !rows.find(row => row.libraryId === id)?.video)) throw Error('Analysis selection does not match this approved collect step or contains a non-video ad');
+  const byStudio = new Map();
+  for (const id of selection.ids) {
+    const studio = rows.find(row => row.libraryId === id).studio?.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (studio) byStudio.set(studio, (byStudio.get(studio) ?? 0) + 1);
+  }
+  if ([...byStudio.values()].some(count => count > 3)) throw Error('Analysis selection exceeds three ads per studio');
   return selection;
 }
 

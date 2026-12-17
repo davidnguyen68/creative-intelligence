@@ -77,7 +77,7 @@ export async function initSelection(dataSourceId) {
     const libraryId = plain(p.properties['Library ID']);
     return {
       pageId: p.id, libraryId, studio: plain(p.properties.Studio), daysRunning: p.properties['Days running']?.number ?? null, copies: p.properties.Copies?.number ?? 1,
-      analysable: Boolean(videoSource({ libraryId, mp4: hostedMedia(p.properties.Video, 'mp4'), videoLink: p.properties['Video link']?.url }))
+      analysable: (!p.properties.Format?.select?.name || p.properties.Format.select.name === 'Video') && Boolean(videoSource({ libraryId, mp4: hostedMedia(p.properties.Video, 'mp4'), videoLink: p.properties['Video link']?.url }))
     };
   });
   const top = topForAnalysis(rows, 10);

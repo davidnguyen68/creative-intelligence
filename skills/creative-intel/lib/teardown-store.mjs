@@ -18,7 +18,7 @@ export async function adRows(dataSourceId) {
     const video = (p.Video?.files ?? []).find(f => f.type === 'file' && f.name?.toLowerCase().endsWith('.mp4'));
     const libraryId = plain(p['Library ID']);
     return {
-      pageId: page.id, libraryId, video: videoSource({ libraryId, mp4: video?.file?.url, videoLink: p['Video link']?.url }), studio: plain(p.Studio), length: plain(p.Length), daysRunning: p['Days running']?.number ?? null,
+      pageId: page.id, libraryId, video: p.Format?.select?.name && p.Format.select.name !== 'Video' ? null : videoSource({ libraryId, mp4: video?.file?.url, videoLink: p['Video link']?.url }), studio: plain(p.Studio), length: plain(p.Length), daysRunning: p['Days running']?.number ?? null,
       copies: p.Copies?.number ?? null, send: Boolean(p['Send to analysis']?.checkbox), videoUrl: video?.file?.url ?? null, torn: Boolean(plain(p.Hook)), adLink: p['Ad Library link']?.url ?? null
     };
   });

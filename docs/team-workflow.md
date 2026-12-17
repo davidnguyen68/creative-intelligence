@@ -49,7 +49,7 @@ The separation is intentional: public collection and Notion keep the team’s sh
 **Owner:** agent. **Approver:** UA Manager.
 
 1. The agent reads the app's existing GDD/specifications; there is no duplicate app-brief step.
-2. It searches Google Play for similar apps and games, normally requiring at least one million installs and an update within 90 days. Search and filter settings can be reviewed.
+2. It searches Google Play for similar apps and games, requiring the approved install floor (100,000 by default), with no update cutoff. Unread installs never pass, and the floor is editable.
 3. It proposes a shortlist with the app/game name, publisher or studio, package name, and a reason for inclusion.
 4. The UA Manager approves or edits the shortlist in a Notion Next step. Only the approved, unedited shortlist proceeds.
 
@@ -59,21 +59,21 @@ The separation is intentional: public collection and Notion keep the team’s sh
 
 **Owner:** collector on a machine with the configured browser. **Approver:** UA Manager.
 
-1. The agent proposes the source list and collection settings for approval.
-2. It searches the public Meta Ad Library by exact studio name, then shortlisted app names, because ads may use a short game name. It keeps running video ads whose store link matches the app package. The team flow collects video ads only, because its analysis, patterns and briefs read video; default local research also returns image and text ads (see the [README](../README.md)).
-3. Optional sources are TikTok Creative Center Top Ads and Google's Ads Transparency Center. They run on demand in a fresh logged-out Chrome; a wall stops that source while other sources can continue.
-4. The agent stores one Notion row per library ID, with source-specific dates and available signals. The board supports views by date/last seen, days running, copies, EU reach, likes, CTR rank, budget band and source where available.
-5. It attaches the MP4 when the source supplies one. Google ads that are served as YouTube or HTML5 rather than an MP4 are marked accordingly with their public reference.
-6. The UA Manager approves one collection step covering the collection and top-ad analysis before the agent runs it.
+1. The agent proposes the sources, studios, install floor and limits per format for the UA Manager to approve.
+2. Meta returns active video, image + text and text ads with a matching app store link. Google returns recently shown ads for an exact advertiser, as unverified advertiser-level links. Creative Center Top Ads is optional and separate from ranked picks; TikTok Ad Library is not collected.
+3. Within each format, the agent folds duplicate creatives, keeps the longest-running copy with its copy count, ranks by days running then copies, and keeps up to the approved limit (20 by default). There is no per-app or per-studio collection cap.
+4. The UA Manager separately approves the exact selected batch before storage and video analysis. Existing collect cards need a new proposal.
+5. The integration adds Format, Ad text and image attachments to Competitor ads without deleting existing rows, notes or media. Failed attachments are reported; Google remains link-only.
 
+The six rules and reasons are shared with local research: feature match and the editable 100,000-install floor find proven comparable apps; active Meta and recent Google ads show current creative; separate formats avoid crowding; deduplication gives places to distinct creatives; days then copies show persistence, not performance; editable limits let reviewers set the scope.
 **Why:** public libraries reveal active creative without entering an ad account. Keeping source and library identifiers makes records traceable; separating unavailable media from an attached video avoids implying that every source provides a downloadable file.
 
 ### 3. Analyse competitor ads and our own winners
 
 **Owner:** agent; video work runs only on the designated video-home computer. **Approver:** Video Lead for patterns (UA Manager approves the collection/winner input step).
 
-1. The collect approval sets the top eligible collected ads to analyse (default 10, at most 3 per studio), ranked by days running and copies. The workflow uses the MP4 held in Notion; a Google ad with a YouTube link is read from that public link. Board ticks mirror this selection; changing a tick does not change the approved selection.
-2. On the video-home machine, `creative-intel` uses `ci fetch-all` to pass selected videos to reav. reav downloads and measures them locally, identifies duplicates, and keeps local copies, frames and evidence outside the repository.
+1. The collection and exact-batch approvals set the top eligible videos to analyse (default 10, at most 3 per studio), ranked by days running and copies. The workflow uses the MP4 held in Notion; a Google ad with a YouTube link is read from that public link. Board ticks mirror this selection; changing a tick does not change the approved selection.
+2. On the video-home machine, `creative-intel` uses `ci fetch-all` with both approved step IDs to pass selected videos to reav. reav downloads and measures them locally, identifies duplicates, and keeps local copies, frames and evidence outside the repository.
 3. The agent records eight fields: hook, visual style, components with timecodes, pace, text and voice, sound, call to action, and why it likely works. It saves text to the Notion row and `projects/<app>/teardowns/`.
 4. For our own winners, the UA Manager supplies a Google/Meta results export. The agent reads configured Creative videos lists, joins by YouTube link or exact title, ranks candidates (default installs per 1,000 impressions, each network against its own average; at least 100 spend and 40 installs; top 10), and proposes the candidates for approval. No ad account is accessed.
 5. Approved own winners with public YouTube links receive the same reav teardown. Text is saved under `projects/<app>/own-winners/`.

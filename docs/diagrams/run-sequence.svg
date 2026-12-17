@@ -37,6 +37,6 @@
 <path d="M473 578h16" stroke="#7253a4" stroke-width="3"/><path d="M488 572v12l10 -6z" fill="#7253a4"/>
 <rect x="504" y="525" width="150" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="579.0" y="563" text-anchor="middle" font-size="16" font-weight="700">3 · Wait</text><text x="579.0" y="593" text-anchor="middle" font-size="13">Named approval</text>
 <path d="M660 578h16" stroke="#7253a4" stroke-width="3"/><path d="M675 572v12l10 -6z" fill="#7253a4"/>
-<rect x="691" y="525" width="130" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="756.0" y="563" text-anchor="middle" font-size="16" font-weight="700">4 · Run</text><text x="756.0" y="593" text-anchor="middle" font-size="13">Record result</text>
+<rect x="691" y="525" width="130" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="756.0" y="563" text-anchor="middle" font-size="16" font-weight="700">4 · Run</text><text x="756.0" y="593" text-anchor="middle" font-size="13">Approve batch, store</text>
 <text x="450" y="690" text-anchor="middle" font-size="14" fill="#42526e">Shared workflow approvals do not apply to local research, and local approval allows no shared write.</text>
 </g></svg>

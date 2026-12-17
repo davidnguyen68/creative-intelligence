@@ -18,9 +18,9 @@ Find comparable apps and public ads locally with skill 1. The teammate approves 
 | Formats | Video, image + text (one picture or a carousel) and text only, counted separately. | One format cannot crowd out the others. |
 | Distinct | Copies of one video, picture or ad text count once; the longest-running copy is kept with its copy count. No cap per app. | The places go to different creatives, wherever they come from. |
 | Order | Within each format, longest running first, then most copies. | An ad a competitor keeps running and copies is one they keep paying for. Days running is not a result. |
-| Keep | Up to 20 per format (editable), so at most 60 distinct ads. | Each format gets its own places, and the teammate can widen or narrow a run when approving. |
+| Keep | Up to 20 per format (editable), so at most 60 distinct ads by default. | Each format gets its own places, and the teammate can widen or narrow a run when approving. |
 
-![The six criteria for skill 1 local research, each with its rule and the reason for it, beside the team Notion flow's own rules.](docs/diagrams/selection-criteria.svg)
+![The six criteria for skill 1 local research, each with its rule and the reason for it, for both local and team research.](docs/diagrams/selection-criteria.svg)
 
 Collection reads every picked studio's running ads before choosing, so a run takes longer than one that stops at the first matches.
 
@@ -28,7 +28,7 @@ No GDD, Notion connection, team key or reviewer setup is needed for local resear
 
 ## Separate shared workflow
 
-The existing Notion-based team workflow, its approvals and its setup remain available when explicitly requested. It collects video ads only, with its own criteria: at least 1,000,000 installs and an update within 90 days, a cap per studio, and the top 10 ads for analysis with at most 3 per studio. See [the shared team guide](docs/team-workflow.md) and [the team skill instructions](skills/creative-intel/references/team-workflow.md). Local approval does not authorize shared writes. The shared workflow retains its own workspace and approval rules. No campaign or budget action is automated.
+The existing Notion-based team workflow, its approvals and its setup remain available when explicitly requested. It applies the same six criteria to Meta and Google, with a separate named approval for the selected batch before storage. Video analysis remains limited to the top 10 eligible videos, at most 3 per studio by default. See [the shared team guide](docs/team-workflow.md) and [the team skill instructions](skills/creative-intel/references/team-workflow.md). Local approval does not authorize shared writes. The shared workflow retains its own workspace and approval rules. No campaign or budget action is automated.
 
 Only `creative-intel` is published as ready. `ad-teardown` remains unpublished and is being fine-tuned; it is not needed for local research.
 
@@ -36,9 +36,9 @@ Only `creative-intel` is published as ready. `ad-teardown` remains unpublished a
 
 Skill 1 defaults to local-first research; an app name is enough to begin, and an accessible GDD or specification can add context. Each step of a local run applies one of the criteria above. The separate team workflow uses Notion for shared records and named approvals.
 
-![Local research in seven steps, from the approved scope through the install floor and three ad formats to the summary, above the separate video-only team workflow.](docs/diagrams/workflow.svg)
+![Local research in seven steps, from the approved scope through the install floor and three ad formats to the summary, above the separate team workflow.](docs/diagrams/workflow.svg)
 
-Local findings stay in `research-local/<app>/<run>/`, outside Git: videos, pictures, ad text and the summary. In team workflows, Notion is the shared board and holds competitor MP4 attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
+Local findings stay in `research-local/<app>/<run>/`, outside Git: videos, pictures, ad text and the summary. In team workflows, Notion is the shared board and holds approved competitor MP4 and picture attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
 
 ![Local research files (summary, videos, pictures and ad text) stay on the teammate's computer, separate from shared Notion records and human campaign controls.](docs/diagrams/system-boundaries.svg)
 

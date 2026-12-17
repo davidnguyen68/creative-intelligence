@@ -8,7 +8,7 @@
 - Local research picks ads by six criteria, stated with their reasons in the summary, the README and the skill: picked apps need at least 100,000 Google Play installs (editable; every pick's Play page is read, unread installs never pass); running ads only; each format counted separately; copies of one creative count once, with the longest-running copy kept and its copies counted; longest running first, then most copies; up to 20 per format (editable), with no cap per app.
 - Local settings take `limits` (one number per format, 0 leaves a format out) and `minInstalls` instead of `limit`; a run started with the old settings must be approved and started again.
 - A local run reads every picked studio's running ads before choosing, so it takes longer than before.
-- The team Notion workflow is unchanged and still collects video ads only. Its guide again shows its own five-phase, boundary and run diagrams; the README's diagrams show local research and its criteria.
+- The separate team Notion workflow applies the same six criteria to Meta and Google and requires a named approval of the selected batch before storage. Format, ad text and image attachments are added without deleting existing records or media. Video analysis remains video-only. Creative Center stays separate from ranked picks.
 
 ## 1.11.0
 

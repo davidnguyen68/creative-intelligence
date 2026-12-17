@@ -23,15 +23,13 @@ export function readDetail(pageText) {
   };
 }
 
-export const MIN_INSTALLS = 1_000_000;
+export const MIN_INSTALLS = 100_000;
 export const floorLabel = min => min >= 1e6 ? `${min / 1e6}M` : `${min / 1e3}K`;
-export const MAX_AGE_DAYS = 90;
 
-// An app is kept only when both facts were read: an unread fact is never assumed to pass.
+// Unread installs never pass, even when the approved floor is zero.
 export function qualifies(app, now = new Date(), min = MIN_INSTALLS) {
   const installs = parseInstalls(app.installs);
-  if (installs === null || installs < min || !app.updated) return false;
-  return (now - new Date(`${app.updated}T00:00:00Z`)) / 864e5 <= MAX_AGE_DAYS;
+  return installs !== null && installs >= min;
 }
 
 // 10-15 is the target; fewer are allowed because only the apps that truly share the mechanic at the install floor
@@ -43,7 +41,7 @@ export function checkPicks(picks, candidates, now = new Date(), min = MIN_INSTAL
     const app = candidates.find(c => c.id === id);
     if (!app || seen.has(id)) throw Error(`Unknown or duplicate app: ${id}`);
     if (!app.studio || !app.url) throw Error(`Missing studio or Play link: ${id}`);
-    if (!qualifies(app, now, min)) throw Error(`Below ${floorLabel(min)} installs or not updated in 90 days: ${id}`);
+    if (!qualifies(app, now, min)) throw Error(`Below ${floorLabel(min)} installs or installs unread: ${id}`);
     if (!why?.trim()) throw Error(`One line why is required: ${id}`);
     seen.add(id);
     return { id: app.id, title: app.title, studio: app.studio, url: app.url, installs: app.installs, updated: app.updated, why: why.trim() };

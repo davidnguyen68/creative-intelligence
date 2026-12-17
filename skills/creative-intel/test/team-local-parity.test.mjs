@@ -18,7 +18,7 @@ test('CRI-61 recorded Play app has identical local and team eligibility without 
 });
 
 test('CRI-61 team collection approval carries the local per-format limits', () => {
-  const list = { apps: [app] };
+  const list = { apps: [app], minInstalls: DEFAULT_MIN_INSTALLS };
   const settings = collectSettings(list, [app.studio], undefined, { limits: DEFAULT_LIMITS, minInstalls: DEFAULT_MIN_INSTALLS });
   const parsed = parseCollect(settings, list);
   assert.deepEqual(parsed.limits, { video: 20, image: 20, text: 20 });

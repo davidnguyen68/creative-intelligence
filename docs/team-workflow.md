@@ -60,13 +60,13 @@ The separation is intentional: public collection and Notion keep the team’s sh
 **Owner:** collector on a machine with the configured browser. **Approver:** UA Manager.
 
 1. The agent proposes the sources, studios, install floor and limits per format for the UA Manager to approve.
-2. Meta returns active video, image + text and text ads with a matching app store link. Google returns recently shown ads for an exact advertiser, as unverified advertiser-level links. Creative Center Top Ads is optional and separate from ranked picks; TikTok Ad Library is not collected.
+2. Meta returns active video, image + text and text ads with a matching app store link. Google returns recently shown ads for an exact advertiser, as unverified advertiser-level links. Creative Center Top Ads is optional and separate from ranked picks; TikTok Ad Library is not collected by the tool. When unavailable, a teammate can search library.tiktok.com in their own browser, solve any CAPTCHA themselves, watch a handful of ads and record each link, advertiser and dates for the report. TikTok's terms restrict scraping even by hand, so this is a small manual review, not bulk copying. It is a temporary fallback until TikTok approves its official API; the tool never browses the Library.
 3. Within each format, the agent folds duplicate creatives, keeps the longest-running copy with its copy count, ranks by days running then copies, and keeps up to the approved limit (20 by default). There is no per-app or per-studio collection cap.
 4. The UA Manager separately approves the exact selected batch before storage and video analysis. Existing collect cards need a new proposal.
 5. The integration adds Format, Ad text and image attachments to Competitor ads without deleting existing rows, notes or media. Failed attachments are reported; Google remains link-only.
 
 The six rules and reasons are shared with local research: feature match and the editable 100,000-install floor find proven comparable apps; active Meta and recent Google ads show current creative; separate formats avoid crowding; deduplication gives places to distinct creatives; days then copies show persistence, not performance; editable limits let reviewers set the scope.
-**Why:** public libraries reveal active creative without entering an ad account. Keeping source and library identifiers makes records traceable; separating unavailable media from an attached video avoids implying that every source provides a downloadable file.
+**Why:** public libraries reveal active creative without entering an ad account. TikTok's terms restrict scraping without approval, including scraping by hand, so the temporary route is limited to a handful of ads watched and recorded by a teammate until the official API is approved. Keeping source and library identifiers makes records traceable; separating unavailable media from an attached video avoids implying that every source provides a downloadable file.
 
 ### 3. Analyse competitor ads and our own winners
 

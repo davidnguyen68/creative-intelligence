@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Bind local research to the approved features and settings, with an optional maximum of comparable apps; changed settings need a new run and approval.
+- Produce a reviewed text-only report and safe CSV alongside local results. A teammate may separately confirm a connector save under a verified Hyper Cats Studio page; failed or uncertain saves fall back to the manual export and never retry blindly. Media remains local and the team workflow remains separate.
+
 - Make local, teammate-approved competitor research the default for skill 1; keep the shared Notion workflow separate.
 - Save ignored local summaries, records and playable Meta videos; report blocked sources, Google advertiser-only links and the unavailable TikTok Ad Library collector. When TikTok is unavailable, skill 1 directs the teammate to a small manual review in their own browser: watch a handful of ads and record links, advertisers and dates. TikTok's terms restrict scraping even by hand; the tool does not browse the Library or handle CAPTCHAs. This fallback lasts until TikTok approves the official API.
 - Local research returns three ad formats: video, image + text (a single picture or a carousel) and text only. Meta pictures are saved in `images/` and opened in Chrome; Google image and text ads keep the Center's archived picture link.

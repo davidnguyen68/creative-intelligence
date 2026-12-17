@@ -176,31 +176,36 @@ export async function chooseAds(pool, limits, keep, progress = async () => {}) {
   for (const [format, limit] of Object.entries(limits)) {
     if (!limit) continue;
     const ranked = rankAds(pool.filter(ad => ad.format === format));
-    const byKey = new Map();
+    const byKey = new Map(); const candidates = []; const failed = [];
     const tally = result[format] = { limit, matched: ranked.length, kept: 0, duplicates: 0, failed: 0 };
     let failedInRow = 0;
-    const fold = (record, ad) => { record.copies = (record.copies ?? 1) + (ad.copies ?? 1); record.sameCreative.push(ad.libraryId); tally.duplicates++; };
+    const fold = (record, ad) => { record.ad.copies = (record.ad.copies ?? 1) + (ad.copies ?? 1); record.ad.sameCreative.push(ad.libraryId); };
     for (const ad of ranked) {
       const key = creativeKey(ad);
       if (key && byKey.has(key)) { fold(byKey.get(key), ad); continue; }
-      if (tally.kept >= limit || failedInRow >= MAX_FAILED_IN_ROW) continue;
+      if (failedInRow >= MAX_FAILED_IN_ROW) continue;
       const saved = await keep(ad);
       if (saved.hash && byKey.has(`hash:${saved.hash}`)) { await saved.discard?.(); fold(byKey.get(`hash:${saved.hash}`), ad); continue; }
       if (saved.verify) {
         try { await saved.verify(); }
         catch (error) { await saved.discard?.(); Object.assign(saved, { status: 'failed', reason: `Saved file did not open in Chrome: ${error.message.split('\n')[0]}`, files: undefined, hash: undefined }); }
       }
-      const record = { ...ad, sameCreative: [], status: saved.status, ...(saved.files ? { files: saved.files } : {}), ...(saved.reason ? { reason: saved.reason } : {}) };
-      chosen.push(record);
-      if (saved.status === 'failed') { tally.failed++; failedInRow++; }
+      const record = { ad: { ...ad, sameCreative: [], status: saved.status, ...(saved.files ? { files: saved.files } : {}), ...(saved.reason ? { reason: saved.reason } : {}) }, discard: saved.discard };
+      if (saved.status === 'failed') { tally.failed++; failedInRow++; failed.push(record.ad); }
       else {
-        failedInRow = 0;
+        failedInRow = 0; candidates.push(record);
         if (key) byKey.set(key, record);
         if (saved.hash) byKey.set(`hash:${saved.hash}`, record);
-        tally.kept++;
       }
-      await progress(chosen, result);
+      const best = rankAds(candidates.map(item => item.ad)).slice(0, limit);
+      tally.kept = best.length; tally.duplicates = best.reduce((n, item) => n + item.sameCreative.length, 0);
+      await progress([...chosen, ...best, ...failed], result);
     }
+    const best = rankAds(candidates.map(item => item.ad)).slice(0, limit);
+    const kept = new Set(best);
+    for (const item of candidates) if (!kept.has(item.ad)) await item.discard?.();
+    tally.kept = best.length; tally.duplicates = best.reduce((n, item) => n + item.sameCreative.length, 0);
+    chosen.push(...rankAds([...best, ...failed]));
   }
   return { ads: chosen, result };
 }

@@ -16,6 +16,7 @@ import { topForAnalysis } from '../lib/ads.mjs';
 import { collectStudio, shortName } from '../lib/adlibrary.mjs';
 import { collectTikTok } from '../lib/tiktok.mjs';
 import { collectGoogle } from '../lib/googleads.mjs';
+import { selectTeamAds } from '../lib/team-selection.mjs';
 import { appleId } from '../lib/itunes.mjs';
 import { storeAds, markBoard } from '../lib/store.mjs';
 import { migrateTrial } from '../lib/migrate.mjs';
@@ -32,7 +33,7 @@ import { GATES, GAME_CODE, briefDigest, gateKey, gateSettings, nextGate, parseGa
 import { briefRows, briefsDir, ensureBriefsDatabase, readBriefs, setBriefStatus, writeBriefFiles, writeBriefRow } from '../lib/briefs-store.mjs';
 import { DECISIONS, actionText, parseExport, parseReviewSettings, proposals, renderScorecard, reviewSettings, scoreWeek, validateReadings, variantProperties } from '../lib/review.mjs';
 import { saveWins, ensureVariantsDatabase, keptWins, previousScores, readScorecard, setDecision, variantRows, writeScorecard, writeVariantRow } from '../lib/review-store.mjs';
-import { ACTIONS, SOURCES, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
+import { ACTIONS, SOURCES, batchSettings, checkBatchApproval, checkStep, collectSettings, isApproved, parseCollect, shortlistDigest, snapshot, validateBatch, checkCollected } from '../lib/steps.mjs';
 
 const version = '1.11.0';
 const configPath = process.env.CREATIVE_INTEL_CONFIG || join(homedir(), '.config', 'creative-intel', 'settings.json');
@@ -167,7 +168,13 @@ async function analysisSelection(s, app, step, ads, rows, analysisTop) {
     ads.analysis = selection;
     await writeJson(s, app, 'ads.json', ads);
   }
-  if (selection.stepId !== step.id || selection.snapshot !== step.snapshot || !Array.isArray(selection.ids) || selection.ids.length > analysisTop || new Set(selection.ids).size !== selection.ids.length || selection.ids.some(id => !allowed.has(id))) throw Error('Analysis selection does not match this approved collect step');
+  if (selection.stepId !== step.id || selection.snapshot !== step.snapshot || !Array.isArray(selection.ids) || selection.ids.length > analysisTop || new Set(selection.ids).size !== selection.ids.length || selection.ids.some(id => !allowed.has(id) || !rows.find(row => row.libraryId === id)?.video)) throw Error('Analysis selection does not match this approved collect step or contains a non-video ad');
+  const byStudio = new Map();
+  for (const id of selection.ids) {
+    const studio = rows.find(row => row.libraryId === id).studio?.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (studio) byStudio.set(studio, (byStudio.get(studio) ?? 0) + 1);
+  }
+  if ([...byStudio.values()].some(count => count > 3)) throw Error('Analysis selection exceeds three ads per studio');
   return selection;
 }
 
@@ -278,16 +285,16 @@ async function main() {
     await writeJson(s, app, 'notion.json', created);
     console.log(JSON.stringify({ hub: created.hub_url, next_steps: created.next_steps.url, apps: created.apps.url, ads: created.ads.url }, null, 2));
   } else if (command === 'find') {
-    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' }, known: { type: 'string' }, 'min-installs': { type: 'string', default: '1000000' } });
+    const [app] = positionals(); const o = parse({ words: { type: 'string' }, reads: { type: 'string', default: '80' }, known: { type: 'string' }, 'min-installs': { type: 'string', default: '100000' } });
     slug(app);
     const words = (o.words || '').split(',').map(w => w.trim()).filter(Boolean);
     if (words.length < 4 || words.length > 6) throw Error('Pass 4-6 comma-separated search words, derived from the GDD, with --words');
     const now = new Date();
     const min = Number(o['min-installs']);
-    if (!Number.isInteger(min) || min < 1000) throw Error('--min-installs must be a whole number of at least 1000');
+    if (!Number.isSafeInteger(min) || min < 0) throw Error('--min-installs must be a non-negative whole number');
     const candidates = (await findCandidates({ words, reads: Math.min(Math.max(Number(o.reads) || 80, 1), 300), knownMatches: (o.known || '').split(',').map(x => x.trim()).filter(Boolean) })).map(c => ({ ...c, qualifies: qualifies(c, now, min) }));
     await writeJson(s, app, 'candidates.json', { app, words, minInstalls: min, searchedAt: now.toISOString(), candidates });
-    console.log(`${candidates.length} candidates, ${candidates.filter(c => c.examined === false).length} not examined (page budget); ${candidates.filter(c => c.qualifies).length} have ${floorLabel(min)}+ installs and an update within 90 days. Rank those against the GDD, then run ci shortlist.`);
+    console.log(`${candidates.length} candidates, ${candidates.filter(c => c.examined === false).length} not examined (page budget); ${candidates.filter(c => c.qualifies).length} have ${floorLabel(min)}+ installs. Rank those against the GDD, then run ci shortlist.`);
   } else if (command === 'screens') {
     const [app, ...ids] = positionals();
     if (!ids.length) throw Error('Pass the package names to photograph');
@@ -309,30 +316,30 @@ async function main() {
     const { picks: chosen, rejected } = readPicksInput(JSON.parse(await readFile(picksFile, 'utf8')));
     const shots = await readJson(s, app, 'screens.json') ?? {};
     const picks = checkPicks(chosen, found.candidates, new Date(), found.minInstalls).map((p, i) => ({ ...p, checks: chosen[i].checks, screens: shots[p.id] ?? [] }));
-    await writeJson(s, app, 'shortlist.json', { app, words: found.words, approved: false, apps: picks });
-    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks), blocks: shortlistBlocks(found.words, picks, rejected), approver: o.approver });
+    await writeJson(s, app, 'shortlist.json', { app, words: found.words, minInstalls: found.minInstalls, approved: false, apps: picks });
+    const card = await propose(s, { app, title: `Approve search words and shortlist for ${app}`, action: ACTIONS.shortlist, settings: cardSettings(found.words, picks, found.minInstalls), blocks: shortlistBlocks(found.words, picks, rejected, found.minInstalls), approver: o.approver });
     console.log(JSON.stringify({ card: card.url, apps: picks.length }, null, 2));
   } else if (command === 'approve-shortlist') {
     const [app, stepId] = positionals(); const found = await readJson(s, app, 'candidates.json'); const st = await hub(s, app);
     if (!found) throw Error(`Run ci find ${app} first`);
     const step = await runningStep(s, app, stepId, ACTIONS.shortlist);
-    const { words, picks } = parseSettings(step.settings, found.candidates, new Date(), found.minInstalls);
+    const { words, picks, minInstalls } = parseSettings(step.settings, found.candidates, new Date(), found.minInstalls);
     const before = await readJson(s, app, 'shortlist.json');
     const kept = picks.map(p => { const appleId = before?.apps?.find(a => a.id === p.id)?.appleId; return appleId ? { ...p, appleId } : p; });
     await writeApps(st.apps.dataSourceId, kept);
-    await writeJson(s, app, 'shortlist.json', { app, words, approved: true, stepId, apps: kept });
+    await writeJson(s, app, 'shortlist.json', { app, words, minInstalls, approved: true, stepId, apps: kept });
     await logRun(s, app, 'find', `shortlist approved: ${kept.length} apps`);
     console.log(`${kept.length} apps recorded in Competitor apps.`);
   } else if (command === 'propose-collect') {
     const [app] = positionals();
-    const o = parse({ studio: { type: 'string', multiple: true }, max: { type: 'string', default: '20' }, approver: { type: 'string', default: 'ua_manager' }, source: { type: 'string', multiple: true }, 'tiktok-industry': { type: 'string' }, 'tiktok-region': { type: 'string' }, 'tiktok-period': { type: 'string', default: '30' }, 'tiktok-max': { type: 'string', default: '20' }, 'tiktok-keep': { type: 'string', default: 'all' } });
+    const o = parse({ studio: { type: 'string', multiple: true }, video: { type: 'string', default: '20' }, image: { type: 'string', default: '20' }, text: { type: 'string', default: '20' }, approver: { type: 'string', default: 'ua_manager' }, source: { type: 'string', multiple: true }, 'tiktok-industry': { type: 'string' }, 'tiktok-region': { type: 'string' }, 'tiktok-period': { type: 'string', default: '30' }, 'tiktok-max': { type: 'string', default: '20' }, 'tiktok-keep': { type: 'string', default: 'all' } });
     const list = await readJson(s, app, 'shortlist.json');
     if (!list?.approved) throw Error('The shortlist is not approved yet');
     const studios = o.studio?.length ? o.studio : [...new Set(list.apps.map(a => a.studio))];
     const sources = o.source?.length ? o.source : ['meta'];
     if (sources.some(x => !SOURCES[x])) throw Error(`--source must be one of ${Object.keys(SOURCES).join(', ')}`);
     const tiktok = sources.includes('tiktok') ? { industry: o['tiktok-industry'], region: o['tiktok-region'], period: Number(o['tiktok-period']), max: Number(o['tiktok-max']), keep: o['tiktok-keep'] } : null;
-    const settings = collectSettings(list, studios, Number(o.max), { sources, tiktok });
+    const settings = collectSettings(list, studios, undefined, { sources, tiktok, limits: { video: Number(o.video), image: Number(o.image), text: Number(o.text) }, minInstalls: list.minInstalls });
     parseCollect(settings, list);
     const card = await propose(s, { app, title: `Collect ads for ${app}`, action: ACTIONS.collect, settings, blocks: collectBlocks(settings), approver: o.approver });
     console.log(JSON.stringify({ card: card.url }, null, 2));
@@ -341,20 +348,21 @@ async function main() {
     const list = await readJson(s, app, 'shortlist.json');
     if (!list?.approved) throw Error('The shortlist is not approved yet');
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
-    const { studios, max, sources, tiktok } = parseCollect(step.settings, list);
+    const { studios, limits, sources, tiktok } = parseCollect(step.settings, list);
+    const formats = Object.keys(limits).filter(format => limits[format] > 0);
     const reports = []; const googleReports = []; let tiktokReport = null; const appleIds = {}; const now = new Date(); const stopped = [];
     // A wall stops that source at once, with no retry or sign-in; the other sources still run.
     const walled = report => { if (report.stopped) { stopped.push(`${report.source ?? 'meta'}: ${report.stopped}`); console.error(`Stopped: ${report.stopped}. No sign-in or retry was attempted.`); process.exitCode = 3; } return Boolean(report.stopped); };
     if (sources.includes('meta')) for (const studio of studios) {
       const apps = list.apps.filter(a => a.studio === studio).map(a => ({ ...a }));
       for (const a of apps) { a.appleId = await appleId(a); if (a.appleId) appleIds[a.id] = a.appleId; }
-      const report = await collectStudio({ studio, apps, max, now, log: console.log });
+      const report = await collectStudio({ studio, apps, max: Infinity, formats, now, log: console.log });
       reports.push(report);
       if (walled(report)) break;
       await pause(8000);
     }
     if (sources.includes('google')) for (const studio of studios) {
-      const report = await collectGoogle({ studio, max, now, log: console.log });
+      const report = await collectGoogle({ studio, max: Infinity, formats, now, log: console.log });
       googleReports.push(report);
       if (walled(report)) break;
       await pause(8000);
@@ -364,19 +372,37 @@ async function main() {
       if (tiktok.keep === 'matched') tiktokReport.ads = tiktokReport.ads.filter(ad => ad.packageName).slice(0, tiktok.max);
       walled(tiktokReport);
     }
+    const selected = await selectTeamAds([...reports.flatMap(r => r.ads), ...googleReports.flatMap(r => r.ads)], limits);
+    const kept = new Map(selected.ads.filter(ad => ad.status !== 'failed').map(ad => [ad.libraryId, ad]));
+    const seen = new Set();
+    for (const report of [...reports, ...googleReports]) report.ads = report.ads.filter(ad => kept.has(ad.libraryId) && !seen.has(ad.libraryId) && seen.add(ad.libraryId)).map(ad => kept.get(ad.libraryId));
+    const failedSaves = selected.ads.filter(ad => ad.status === 'failed').map(ad => ({ libraryId: ad.libraryId, reason: ad.reason }));
     const count = reports.reduce((n, r) => n + r.ads.length, 0) + googleReports.reduce((n, r) => n + r.ads.length, 0) + (tiktokReport?.ads.length ?? 0);
-    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), stepId, stepEditedTime: step.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds, studios: reports, google: googleReports, tiktok: tiktokReport });
+    await writeJson(s, app, 'ads.json', { app, runDate: now.toISOString(), stepId, stepEditedTime: step.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds, studios: reports, google: googleReports, tiktok: tiktokReport, formatsResult: selected.result, failedSaves });
     await logRun(s, app, 'collect', `${count} ads from ${sources.map(x => SOURCES[x]).join(', ')}${stopped.length ? `, stopped: ${stopped.join('; ')}` : ''}`);
     console.log(`Collected ${count} ads: ${reports.reduce((n, r) => n + r.ads.length, 0)} Meta, ${googleReports.reduce((n, r) => n + r.ads.length, 0)} Google, ${tiktokReport?.ads.length ?? 0} TikTok.`);
-  } else if (command === 'store') {
-    const [app, stepId] = positionals(); const st = await hub(s, app);
+  } else if (command === 'propose-store') {
+    const [app, stepId] = positionals(); const o = parse({ approver: { type: 'string', default: 'ua_manager' } });
     const list = await readJson(s, app, 'shortlist.json');
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
     const ads = await readJson(s, app, 'ads.json');
     checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
-    const { studios, max, sources, tiktok, analysisTop } = parseCollect(step.settings, list);
+    const { studios, limits, sources, tiktok } = parseCollect(step.settings, list);
     const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
-    validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
+    validateBatch(batch, list, studios, limits, ads.appleIds, { sources, tiktok, observed: ads.runDate });
+    const card = await propose(s, { app, title: `Approve selected ads for ${app}`, action: ACTIONS.store, settings: batchSettings(ads, stepId), approver: o.approver });
+    console.log(JSON.stringify({ card: card.url, ads: batch.length }, null, 2));
+  } else if (command === 'store') {
+    const [app, stepId, batchStepId] = positionals(); const st = await hub(s, app);
+    const list = await readJson(s, app, 'shortlist.json');
+    const step = await runningStep(s, app, stepId, ACTIONS.collect);
+    const ads = await readJson(s, app, 'ads.json');
+    checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
+    const batchStep = await runningStep(s, app, batchStepId, ACTIONS.store);
+    checkBatchApproval(batchStep, ads, stepId);
+    const { studios, limits, sources, tiktok, analysisTop } = parseCollect(step.settings, list);
+    const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
+    validateBatch(batch, list, studios, limits, ads.appleIds, { sources, tiktok, observed: ads.runDate });
     const appRows = new Map((await queryAll(st.apps.dataSourceId)).map(p => [plain(p.properties.Package), p.id]));
     const result = await storeAds({ ads: batch, dataSourceId: st.ads.dataSourceId, appRows, observed: ads.runDate.slice(0, 10), log: console.log });
     if (batch.length) await markBoard(st.ads.id, 'stored');
@@ -390,7 +416,7 @@ async function main() {
   } else if (command === 'teardown-propose') {
     throw Error('Analysis is approved on the collect step; use its step ID for fetch, fetch-all and teardown-save');
   } else if (command === 'fetch' || command === 'fetch-all' || command === 'teardown-save') {
-    const [app, stepId, libraryId, file] = positionals(); needVideoHome(s);
+    const [app, stepId, batchStepId, libraryId, file] = positionals(); needVideoHome(s);
     const o = parse({ parallel: { type: 'string' }, 'same-as': { type: 'string' } });
     if (command !== 'fetch-all') assertAdKey(libraryId);
     const step = await runningStep(s, app, stepId, ACTIONS.collect);
@@ -398,9 +424,11 @@ async function main() {
     const ads = await readJson(s, app, 'ads.json');
     if (!list || !ads) throw Error('The video home needs this collect step’s projects/<app>/shortlist.json and ads.json; copy the approved run records before analysis');
     checkCollected({ list, ads, stepId, editedTime: step.last_edited_time, app });
-    const { studios, max, sources, tiktok, analysisTop, analysisDepth, standardTop } = parseCollect(step.settings, list);
+    const batchStep = await runningStep(s, app, batchStepId, ACTIONS.store);
+    checkBatchApproval(batchStep, ads, stepId);
+    const { studios, limits, sources, tiktok, analysisTop, analysisDepth, standardTop } = parseCollect(step.settings, list);
     const batch = [...ads.studios.flatMap(r => r.ads), ...(ads.google ?? []).flatMap(r => r.ads), ...(ads.tiktok?.ads ?? [])];
-    validateBatch(batch, list, studios, max, ads.appleIds, { sources, tiktok });
+    validateBatch(batch, list, studios, limits, ads.appleIds, { sources, tiktok, observed: ads.runDate });
     const allowed = new Set(batch.map(ad => ad.libraryId));
     const st = await hub(s, app); await ensureTeardownFields(st.ads.dataSourceId);
     const allRows = await adRows(st.ads.dataSourceId);

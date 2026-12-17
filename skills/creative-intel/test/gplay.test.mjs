@@ -1,4 +1,4 @@
-// Intent: phase 1 keeps only apps with 1M+ installs updated within 90 days and a shortlist of 1 to 15 with a reason; the captain accepted a short shortlist when few games share the mechanic (CRI-4 floor card). The floor is a parameter, tested below.
+// Intent: CRI-61 replaces the earlier install and update criteria with an editable 100K floor and no update cutoff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,12 +15,12 @@ test('installs and update date are read from a real Google Play page', () => {
   assert.equal(parseInstalls('500K+'), 500_000);
 });
 
-test('the filter needs 1M installs and an update within 90 days', () => {
+test('the filter needs 100K installs and no update cutoff', () => {
   const now = new Date('2026-12-16T00:00:00Z');
   assert.equal(qualifies({ installs: '10M+', updated: '2026-12-10' }, now), true);
-  assert.equal(qualifies({ installs: '500K+', updated: '2026-12-10' }, now), false);
-  assert.equal(qualifies({ installs: '10M+', updated: '2026-09-01' }, now), false);
-  assert.equal(qualifies({ installs: '10M+', updated: null }, now), false);
+  assert.equal(qualifies({ installs: '500K+', updated: '2026-12-10' }, now), true);
+  assert.equal(qualifies({ installs: '10M+', updated: '2026-09-01' }, now), true);
+  assert.equal(qualifies({ installs: '10M+', updated: null }, now), true);
   assert.equal(qualifies({ installs: null, updated: '2026-12-10' }, now), false);
 });
 
@@ -33,8 +33,8 @@ test('a shortlist holds 1-15 qualifying apps with a reason', () => {
   assert.throws(() => checkPicks([], cands, now), /1-15/);
   assert.throws(() => checkPicks([...picks, picks[0], picks[1], picks[2], picks[3]], cands, now), /1-15/);
   assert.throws(() => checkPicks([...picks.slice(0, 11), { id: 'com.x.a11', why: ' ' }], cands, now), /why/);
-  cands[3].installs = '100K+';
-  assert.throws(() => checkPicks(picks, cands, now), /1M installs/);
+  cands[3].installs = '50K+';
+  assert.throws(() => checkPicks(picks, cands, now), /100K installs/);
 });
 
 test('detail reads are shared between search hits and Similar-only apps, so neither starves the other', () => {
@@ -50,9 +50,9 @@ test('detail reads are shared between search hits and Similar-only apps, so neit
 test('a lower install floor keeps the 500K+ app, and picks are checked against that floor', () => {
   const now = new Date('2026-12-16T00:00:00Z');
   const app = { id: 'com.honeybadger.queens', title: 'Queenzle', studio: 'Honey Badger', url: 'u', installs: '500K+', updated: '2026-12-14' };
-  assert.equal(qualifies(app, now), false);
+  assert.equal(qualifies(app, now), true);
   assert.equal(qualifies(app, now, 200_000), true);
   assert.equal(qualifies({ ...app, installs: '100K+' }, now, 200_000), false);
-  assert.throws(() => checkPicks([{ id: app.id, why: 'same' }], [app], now), /Below 1M installs/);
+  assert.throws(() => checkPicks([{ id: app.id, why: 'same' }], [app], now, 1_000_000), /Below 1M installs/);
   assert.equal(checkPicks([{ id: app.id, why: 'same' }], [app], now, 200_000).length, 1);
 });

@@ -16,7 +16,8 @@ export const APPS = {
 // Columns added after the first release; setup adds them to a board made before, which never loses a column or a row.
 export const SOURCE_COLUMNS = {
   Source: select(Object.values(SOURCE_NAMES)),
-  Likes: { number: {} }, 'CTR top %': { number: {} }, Budget: select(['Low', 'Medium', 'High'])
+  Likes: { number: {} }, 'CTR top %': { number: {} }, Budget: select(['Low', 'Medium', 'High']),
+  Format: select(['Video', 'Image + text', 'Text only']), 'Ad text': { rich_text: {} }, Images: { files: {} }, 'Images error': { rich_text: {} }
 };
 
 export const adsSchema = appsDataSourceId => ({

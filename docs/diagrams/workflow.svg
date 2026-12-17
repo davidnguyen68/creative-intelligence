@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1032" role="img" aria-labelledby="title desc">
-<title id="title">Skill 1 local research, step by step, and the separate team workflow</title><desc id="desc">Seven steps of a local run, each labelled with the selection criterion it applies: approve the scope, find apps on Google Play, pick comparable apps, check the 100,000-install floor, read running ads in three formats, choose up to 20 distinct ads per format by days running then copies, and save the summary, videos and pictures locally. Below, the separate team workflow collects video ads only through shared Notion approvals.</desc>
+<title id="title">Skill 1 local research, step by step, and the separate team workflow</title><desc id="desc">Seven steps of a local run, each labelled with the selection criterion it applies: approve the scope, find apps on Google Play, pick comparable apps, check the 100,000-install floor, read running ads in three formats, choose up to 20 distinct ads per format by days running then copies, and save the summary, videos and pictures locally. Below, the separate team workflow uses the same criteria and separate batch approvals for collection and storage.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker><marker id="arrowp" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#7253a4"/></marker></defs>
 <rect width="900" height="1032" rx="24" fill="#f7f9fc"/>
 <g font-family="Arial,sans-serif" fill="#172b4d">
@@ -51,14 +51,14 @@
 <text x="450" y="736" text-anchor="middle" font-size="14" fill="#42526e">Up to 20 video, 20 image + text and 20 text-only ads. Days running is not a measure of results.</text>
 <text x="450" y="792" text-anchor="middle" font-size="14" fill="#5d477f">Separate team workflow; local work does not transfer automatically</text>
 <rect x="40" y="812" width="820" height="190" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/>
-<text x="450" y="848" text-anchor="middle" font-size="20" font-weight="700">Team workflow · shared Notion approvals · video ads only</text>
+<text x="450" y="848" text-anchor="middle" font-size="20" font-weight="700">Team workflow · shared criteria · batch approvals</text>
 <rect x="70" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="153.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Connect</text>
 <text x="153.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Team workspace</text>
 <text x="153.0" y="950" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">and app hub</text>
 <path d="M240 920h12" stroke="#7253a4" stroke-width="3"/><path d="M251 914v12l9 -6z" fill="#7253a4"/>
 <rect x="268" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="351.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Find and collect</text>
-<text x="351.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">1M+ installs;</text>
-<text x="351.0" y="950" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">named approval</text>
+<text x="351.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">100K+ installs;</text>
+<text x="351.0" y="950" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">batch approval</text>
 <path d="M438 920h12" stroke="#7253a4" stroke-width="3"/><path d="M449 914v12l9 -6z" fill="#7253a4"/>
 <rect x="466" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="549.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Analyse and draft</text>
 <text x="549.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Top 10 videos;</text>

@@ -18,7 +18,7 @@ test('the card text parses back to the same words and apps', () => {
 });
 
 test('edits to words and reasons are honoured and a deleted line drops the app', () => {
-  const edited = cardSettings(WORDS, picks).replace('brain game', 'cat logic').split('\n').slice(0, 2).join('\n').replace('same logic puzzle', 'closest theme | cats');
+  const edited = cardSettings(WORDS, picks).replace('brain game', 'cat logic').split('\n').slice(0, 3).join('\n').replace('same logic puzzle', 'closest theme | cats');
   const { words, picks: back } = parseSettings(edited, candidates, NOW);
   assert.deepEqual(words, ['cat sudoku', 'queens puzzle', 'logic puzzle', 'cat logic']);
   assert.equal(back.length, 1);
@@ -26,14 +26,14 @@ test('edits to words and reasons are honoured and a deleted line drops the app',
 });
 
 test('an app that is not a known candidate is refused', () => {
-  assert.throws(() => parseSettings('Search words: a, b, c, d\n- com.unknown | X | Y | z', candidates, NOW), /not a known candidate/);
+  assert.throws(() => parseSettings('Search words: a, b, c, d\nInstall floor: 100000\n- com.unknown | X | Y | z', candidates, NOW), /not a known candidate/);
 });
 
 test('edited cards are held to the search rules: word count, duplicates, eligibility and a reason on every line', () => {
   const card = cardSettings(WORDS, picks);
   assert.throws(() => parseSettings(card.replace(/^Search words:.*$/m, 'Search words: a, b'), candidates, NOW), /4-6 search words/);
-  assert.throws(() => parseSettings(`${card}\n${card.split('\n')[1]}`, candidates, NOW), /listed twice/);
-  assert.throws(() => parseSettings(card, [{ ...candidates[0], installs: '500K+' }, candidates[1]], NOW), /under 1M installs/);
+  assert.throws(() => parseSettings(`${card}\n${card.split('\n')[2]}`, candidates, NOW), /listed twice/);
+  assert.throws(() => parseSettings(card, [{ ...candidates[0], installs: '50K+' }, candidates[1]], NOW), /under 100K installs/);
   assert.throws(() => parseSettings(card.replace('same logic puzzle', ''), candidates, NOW), /one-line reason/);
 });
 
@@ -56,12 +56,12 @@ test('deleting an app and retyping a reason on the page are read back', () => {
 });
 
 test('the collect page reads back to the collect settings, and a page without a body reads as null', () => {
-  const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
-  const settings = collectSettings(list, ['Oakever Games'], 10);
-  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, analysisTop: 10, analysisDepth: 'quick', standardTop: 3, sources: ['meta'], tiktok: null });
+  const list = { apps: [picks[0]], minInstalls: 100000 };
+  const settings = collectSettings(list, ['Oakever Games'], undefined);
+  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], limits: { video: 20, image: 20, text: 20 }, minInstalls: 100000, analysisTop: 10, analysisDepth: 'quick', standardTop: 3, sources: ['meta'], tiktok: null });
   const capEdited = asRead(collectBlocks(settings));
-  capEdited.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === '10').paragraph.rich_text[0].plain_text = '15';
-  assert.equal(parseCollect(settingsFromBlocks(capEdited), list).max, 15);
+  capEdited.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === 'Video limit: 20').paragraph.rich_text[0].plain_text = 'Video limit: 15';
+  assert.equal(parseCollect(settingsFromBlocks(capEdited), list).limits.video, 15);
   assert.equal(settingsFromBlocks([]), null);
 });
 
@@ -111,18 +111,18 @@ test('an untrusted quote appended to a collect page, even one quoting a Studio l
   const settings = collectSettings({ apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] }, ['Oakever Games'], 10);
   const page = asRead(collectBlocks(settings));
   const note = { id: 'n', type: 'quote', quote: { rich_text: [{ plain_text: 'A note says: "ok\nStudio: Evil Studio"', text: { content: 'x' } }] } };
-  const approved = 'Sources: Meta Ad Library\nMax ads per studio: 10\nAnalysis top: 10\nAnalysis depth: quick\nStandard top: 3\nStudio: Oakever Games\nShortlist: e8ee0bd7cff3b504';
-  assert.equal(settingsFromBlocks(page), approved);
+  const approved = settingsFromBlocks(page);
+  assert.match(approved, /Video limit: 20/);
   assert.equal(settingsFromBlocks([...page, note]), approved);
 });
 
 // Intent: the collect page shows the sources and TikTok filters the UA Manager approves, and deleting a source or retyping a
 // filter on the page is what gets approved (goal: extra sources on the same approve-or-edit card).
 test('the collect page reads back its sources and TikTok filters, and an edit on the page changes what is approved', () => {
-  const list = { apps: [{ id: 'a', title: 'A', studio: 'Oakever Games' }] };
+  const list = { apps: [picks[0]], minInstalls: 100000 };
   const more = { sources: ['meta', 'tiktok', 'google'], tiktok: { industry: 'Games', region: 'US', period: 180, max: 20, keep: 'all' } };
   const settings = collectSettings(list, ['Oakever Games'], 10, more);
-  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], max: 10, analysisTop: 10, analysisDepth: 'quick', standardTop: 3, ...more });
+  assert.deepEqual(parseCollect(settingsFromBlocks(asRead(collectBlocks(settings))), list), { studios: ['Oakever Games'], limits: { video: 20, image: 20, text: 20 }, minInstalls: 100000, analysisTop: 10, analysisDepth: 'quick', standardTop: 3, ...more });
   const page = asRead(collectBlocks(settings));
   const without = page.filter(b => !(b.type === 'bulleted_list_item' && b.bulleted_list_item.rich_text[0].plain_text === 'Google Ads Transparency Center'));
   without.find(b => b.type === 'paragraph' && b.paragraph.rich_text[0].plain_text === 'Region: US').paragraph.rich_text[0].plain_text = 'Region: JP';

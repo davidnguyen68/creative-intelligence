@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { startFake } from './fake-notion.mjs';
-import { ACTIONS, snapshot, shortlistDigest } from '../lib/steps.mjs';
+import { ACTIONS, snapshot, shortlistDigest, batchSettings } from '../lib/steps.mjs';
 import { settingsFromBlocks } from '../lib/shortlist.mjs';
 
 const run = promisify(execFile);
@@ -41,15 +41,18 @@ async function machine({ videoHome = true, contrast = false } = {}) {
   fake.state.sources.set('ds1', {});
   for (const id of IDS) { const ev = join(media, 'harudoku', id); await mkdir(join(ev, 'measures'), { recursive: true }); await writeFile(join(ev, 'manifest.json'), JSON.stringify({ facts: { duration: 15.046531, aspect: '16:9' } })); await writeFile(join(ev, 'measures', 'shots.json'), JSON.stringify(CUTS.map((t, i) => ({ shot: i + 1, start_time: t })))); }
   const file = join(dir, 'td.json'); await writeFile(file, JSON.stringify(reading()));
-  const cli = async (...args) => { try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr }; } };
-  const list = { approved: true, stepId: 'shortlist-step', apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }] };
-  if (contrast) list.apps.push({ id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix' });
+  const cli = async (...args) => { if (['store', 'fetch', 'fetch-all', 'teardown-save'].includes(args[0])) args.splice(3, 0, 'batch-card'); try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr }; } };
+  const list = { approved: true, stepId: 'shortlist-step', minInstalls: 100000, apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain', installs: '100M+', why: 'Number puzzle' }] };
+  if (contrast) list.apps.push({ id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix', installs: '100M+', why: 'Puzzle game' });
   await writeFile(join(workspace, 'projects', 'harudoku', 'shortlist.json'), JSON.stringify(list));
   const proposed = await cli('propose-collect', 'harudoku'); if (!proposed.ok) throw Error(proposed.err);
   const card = cardOf(fake);
-  const batch = IDS.slice(0, 3).map(libraryId => ({ libraryId, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` }));
+  const batch = IDS.slice(0, 3).map(libraryId => ({ libraryId, format: 'video', active: true, videoUrl: 'https://video.xx.fbcdn.net/video.mp4', studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${libraryId}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` }));
   if (contrast) batch.push({ ...batch[0], libraryId: IDS[3], studio: 'Playrix', packageName: list.apps[1].id, competitorApp: list.apps[1].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${IDS[3]}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[1].id}` });
-  await writeFile(join(workspace, 'projects', 'harudoku', 'ads.json'), JSON.stringify({ stepId: card.id, stepEditedTime: card.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: batch }] }));
+  const selected = { runDate: '2026-12-16', stepId: card.id, stepEditedTime: card.last_edited_time, shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: batch }] };
+  await writeFile(join(workspace, 'projects', 'harudoku', 'ads.json'), JSON.stringify(selected));
+  const batchPage = { id: 'batch-card', parent: { database_id: 'nsdb' }, last_edited_by: { id: 'bot' }, last_edited_time: 't1', raw: {}, properties: { App: { rich_text: [{ plain_text: 'harudoku' }] }, Name: { title: [{ plain_text: 'Approve selected ads' }] }, Status: { select: { name: 'Pending' } }, Action: { rich_text: [{ plain_text: ACTIONS.store }] }, Settings: { rich_text: [{ plain_text: batchSettings(selected, card.id) }] }, Approver: { people: [{ id: 'u-ua' }] } } };
+  fake.state.pages.push(batchPage); approve(fake, 'batch-card');
   return { fake, dir, workspace, file, cli };
 }
 // What `ci status <id> Running --confirm <snapshot>` leaves on the card: Running, last edited by the integration, snapshot in Result.

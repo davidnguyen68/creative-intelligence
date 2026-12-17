@@ -155,9 +155,9 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     mkdirSync(runDir, { recursive: true });
     const approved = { ...settings, sources: ['tiktok-library'] };
     writeFileSync(join(runDir, 'run.json'), JSON.stringify({ ...approved, approvalDigest: settingsDigest(approved), created: '2026-12-16T00:00:00Z', phase: 'selecting', sourcesResult: {}, picks: [] }));
-    writeFileSync(join(runDir, 'candidates.json'), JSON.stringify([meowdoku]));
+    writeFileSync(join(runDir, 'candidates.json'), JSON.stringify([meowdoku, palmsee]));
     const picks = join(dir, 'picks.json');
-    writeFileSync(picks, JSON.stringify([{ id: meowdoku.id, why: 'Play describes cat placement logic puzzles.' }]));
+    writeFileSync(picks, JSON.stringify({ picks: [{ id: meowdoku.id, why: 'Play describes cat placement logic puzzles.' }], skips: [{ id: palmsee.id, why: 'Not a logic puzzle.' }] }));
     const result = spawnSync(process.execPath, ['--import', importGuard, bin, 'collect', runDir, picks], { cwd: dir, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     const run = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8'));
@@ -172,6 +172,7 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     const exported = JSON.parse(readFileSync(join(runDir, 'EXPORT.json'), 'utf8'));
     assert.deepEqual(exported.rows, []);
     assert.equal(readFileSync(join(runDir, 'REPORT.md'), 'utf8'), exported.summary);
+    assert.match(exported.summary, /Not a logic puzzle/);
     assert.match(readFileSync(join(runDir, 'ADS.csv'), 'utf8'), /^"Library ID","Ad Library link"/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

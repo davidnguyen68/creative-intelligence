@@ -106,13 +106,17 @@ export function summary(run, ads) {
   const limits = Object.entries(run.limits ?? {}).map(([f, n]) => `${FORMAT_NAMES[f]} ${n}`).join(', ');
   const lines = [`# Research: ${clean(run.app)}`, '', `Date: ${date}`, `Approved features: ${clean(run.features || 'not recorded')}`, `Approved keywords: ${run.words.map(clean).join(', ')}`, `Limit per format: ${limits}`, `Install floor: ${number(run.minInstalls)} Google Play installs`, '', '## How ads were chosen', '', ...CRITERIA.map(([name, why]) => `- ${name}: ${why}`), '- Days running says how long an ad has run. It is not a measure of results.', '', '## Comparable apps', ''];
   const kept = (run.picks ?? []).filter(app => app.floor === 'passed' || app.floor === undefined);
-  lines.push(`Comparable apps: ${run.maxApps == null ? 'no fixed maximum' : `maximum ${run.maxApps}`}; ${kept.length} eligible of ${(run.picks ?? []).length} selected.`, '');
+  lines.push(`Comparable apps: ${run.maxApps == null ? 'no fixed maximum' : `maximum ${run.maxApps}`}; ${kept.length} eligible of ${(run.picks ?? []).length} selected${run.maxApps != null && kept.length < run.maxApps ? `; ${run.maxApps - kept.length} below the maximum, not filled with weak matches` : ''}.`, '');
   for (const app of kept) lines.push(`- [${clean(app.title)}](${app.url}) — ${clean(app.studio)}${app.installs ? ` (${clean(app.installs)} installs)` : ''}: ${clean(app.why)}`);
   if (!kept.length) lines.push('- No comparable apps selected yet.');
   const skipped = (run.picks ?? []).filter(app => app.floor === 'below' || app.floor === 'unread');
   if (skipped.length) {
     lines.push('', '### Picked but skipped', '');
     for (const app of skipped) lines.push(`- [${clean(app.title)}](${app.url}) — ${app.floor === 'below' ? `below the install floor: ${clean(app.installs)} installs` : `installs could not be read${app.installsError ? ` (${clean(app.installsError)})` : ''}, so the floor was not shown to pass`}`);
+  }
+  if (run.skips?.length) {
+    lines.push('', '### Considered but not selected', '');
+    for (const app of run.skips) lines.push(`- ${clean(app.title)}: ${clean(app.why)}`);
   }
   for (const format of Object.keys(run.limits ?? {})) {
     if (!run.limits[format]) continue;
@@ -297,7 +301,17 @@ export async function main(args) {
   if (!run.approvalDigest || run.approvalDigest !== settingsDigest(run)) throw Error('Approved research settings changed or are missing; obtain fresh approval and start a new run.');
   if (run.phase !== 'selecting') throw Error('This run is not awaiting a selection; start a new run.');
   const candidates = await json(join(dir, 'candidates.json'));
-  const picks = picksFrom(await json(resolve(selection)), candidates, run.maxApps);
+  const selectionInput = await json(resolve(selection));
+  const picks = picksFrom(Array.isArray(selectionInput) ? selectionInput : selectionInput.picks, candidates, run.maxApps);
+  const skips = Array.isArray(selectionInput) ? [] : selectionInput.skips;
+  if (!Array.isArray(skips)) throw Error('Supply considered-but-skipped apps with reasons.');
+  const seen = new Set(picks.map(p => p.id));
+  run.skips = skips.map(item => {
+    const app = candidates.find(c => c.id === item.id);
+    if (!app || seen.has(item.id) || typeof item.why !== 'string' || !item.why.trim()) throw Error('Each skipped app needs a unique candidate and reason.');
+    seen.add(item.id);
+    return { id: app.id, title: app.title, why: item.why.trim() };
+  });
   run.picks = picks;
   run.phase = 'collecting';
   await persist(root, dir, run, []);

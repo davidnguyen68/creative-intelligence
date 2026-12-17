@@ -1,19 +1,20 @@
 # Creative intelligence
 
-Find comparable apps and public ads locally with skill 1. The teammate approves the app, search terms, sources, a limit per ad format and an install floor; the agent does the research on their computer. A run returns video ads, image + text ads (a single picture or a carousel) and text-only ads. Nothing is sent to Notion automatically. Review the local findings and paste what you choose into Notion yourself.
+Find comparable apps and public ads locally with skill 1. The teammate approves the app, features, search terms, sources, a limit per ad format, an install floor and an optional comparable-app maximum; the agent does the research on their computer. A run returns video ads, image + text ads (a single picture or a carousel) and text-only ads. Nothing is sent to Notion automatically. After research, the teammate can use the manual export or separately confirm a text-only report under a verified Hyper Cats Studio page.
 
 ## Start local research
 
 1. Clone this repository and open the clone in a local agent. You need Node 22 or newer, npm, Chrome and Git. The agent installs the locked dependency if needed.
 2. Ask **Claude Code**: `/creative-intel Find ads for [app]`, or **Codex**: `$creative-intel Find ads for [app]`. With another local agent, ask it to read `skills/creative-intel/SKILL.md` and find ads for your app.
-3. Describe the app's distinguishing features. Check and approve the proposed search words, sources, limits and install floor in chat. The defaults are up to 20 ads per format and apps with at least 100,000 Google Play installs; change any number before approving.
-4. Review `research-local/<app>/<run>/SUMMARY.md`, the JSON records, the playable videos in `videos/` and the pictures in `images/`. This folder is ignored by Git. Paste selected findings into Notion yourself if you want to share them.
+3. Describe the app's distinguishing features. Check and approve the proposed search words, sources, limits and install floor in chat. The defaults are up to 20 ads per format and apps with at least 100,000 Google Play installs. An optional positive maximum limits comparable apps, not ads per app; by default there is no fixed maximum. Change settings before approving; a changed scope or new run needs fresh approval.
+4. Review `research-local/<app>/<run>/SUMMARY.md`, the JSON records, the playable videos in `videos/` and the pictures in `images/`. This folder is ignored by Git. `REPORT.md` and `ADS.csv` provide a text-only manual export. Media stays local.
+5. Optionally ask the agent to save the report to Notion. Connect your own client to Hyper Cats Studio and provide a page link. The agent checks the connection and destination, previews every row and asks for a separate Save confirmation. If a check or save fails, use the manual export instead. The new report inherits the chosen page's visibility; it does not modify the team board.
 
 ## How skill 1 picks the ads
 
 | Criterion | Rule in a local run | Why |
 | --- | --- | --- |
-| Apps | Picked apps that match the described features and have at least 100,000 Google Play installs (editable). Unread installs never pass. | Ads come from proven, comparable games. |
+| Apps | Picked apps that match the described features and have at least 100,000 Google Play installs (editable). Unread installs never pass; an optional maximum limits the number of comparable apps. | Ads come from proven, comparable games. |
 | Running | Meta's active ads; Google ads shown within the last 7 days. | They show what competitors run now. |
 | Formats | Video, image + text (one picture or a carousel) and text only, counted separately. | One format cannot crowd out the others. |
 | Distinct | Copies of one video, picture or ad text count once; the longest-running copy is kept with its copy count. No cap per app. | The places go to different creatives, wherever they come from. |
@@ -38,9 +39,9 @@ Skill 1 defaults to local-first research; an app name is enough to begin, and an
 
 ![Local research in seven steps, from the approved scope through the install floor and three ad formats to the summary, above the separate team workflow.](docs/diagrams/workflow.svg)
 
-Local findings stay in `research-local/<app>/<run>/`, outside Git: videos, pictures, ad text and the summary. In team workflows, Notion is the shared board and holds approved competitor MP4 and picture attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
+Local findings stay in `research-local/<app>/<run>/`, outside Git: videos, pictures, ad text, the summary and the manual export. A separately confirmed Studio report contains only the reviewed text and table; the media stays local. In team workflows, Notion is the shared board and holds approved competitor MP4 and picture attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
 
-![Local research files (summary, videos, pictures and ad text) stay on the teammate's computer, separate from shared Notion records and human campaign controls.](docs/diagrams/system-boundaries.svg)
+![Local research files and media stay on the teammate's computer; an optional confirmed text report can go to a chosen Studio page, separately from team records.](docs/diagrams/system-boundaries.svg)
 
 The local-first run and team Notion run have different inputs and approval boundaries.
 

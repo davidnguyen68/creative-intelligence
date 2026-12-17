@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 800" role="img" aria-labelledby="title desc">
-<title id="title">Who does what in a local run, beside the separate team Notion run</title><desc id="desc">A local run: the teammate approves the app, words, sources, limit per format and install floor in chat; the agent finds candidates on Google Play, picks comparable apps and checks the install floor, collects running ads in three formats and chooses distinct ads by days running then copies; the teammate reviews the summary. A separate team workflow checks shared Notion state, proposes an exact action, waits for its named approval, then records the result.</desc>
+<title id="title">Who does what in a local run, beside the separate team Notion run</title><desc id="desc">A local run: the teammate approves the app, words, sources, limit per format and install floor in chat; the agent finds candidates on Google Play, picks comparable apps and checks the install floor, collects running ads in three formats and chooses distinct ads by days running then copies; the teammate reviews the summary. An optional Studio copy requires page and tool checks, a preview and separate confirmation. A separate team workflow checks shared Notion state, proposes an exact action, waits for its named approval, then records the result.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker><marker id="arrowp" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#7253a4"/></marker></defs>
 <rect width="900" height="800" rx="24" fill="#f7f9fc"/>
 <g font-family="Arial,sans-serif" fill="#172b4d">
@@ -8,7 +8,7 @@
 <rect x="60" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="127.5" y="190" text-anchor="middle" font-size="16" font-weight="700">1 · Approve</text>
 <text x="127.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Teammate: app,</text>
 <text x="127.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">words, limits,</text>
-<text x="127.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">install floor</text>
+<text x="127.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">floor, app maximum</text>
 <path d="M199 230h9" stroke="#4566a5" stroke-width="3"/><path d="M207 224v12l10 -6z" fill="#4566a5"/>
 <rect x="221" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="288.5" y="190" text-anchor="middle" font-size="16" font-weight="700">2 · Find</text>
 <text x="288.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Agent: Google</text>
@@ -29,7 +29,7 @@
 <text x="771.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">SUMMARY.md,</text>
 <text x="771.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">videos, images</text>
 <text x="450" y="348" text-anchor="middle" font-size="14" fill="#42526e">A new scope or a new run needs a new approval. A blocked source is reported, never signed into.</text>
-<text x="450" y="372" text-anchor="middle" font-size="14" fill="#42526e">If a document is inaccessible, the agent continues with available information and explains the limit.</text>
+<text x="450" y="372" text-anchor="middle" font-size="14" fill="#42526e">Optional Studio copy: check page and tools → preview → separate Save confirmation.</text>
 <rect x="40" y="445" width="820" height="300" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/><text x="450" y="483" text-anchor="middle" font-size="21" font-weight="700">Separate team workflow · shared Notion approvals</text>
 <rect x="70" y="525" width="190" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="165.0" y="563" text-anchor="middle" font-size="16" font-weight="700">1 · Check shared state</text><text x="165.0" y="593" text-anchor="middle" font-size="13">Hub and pending work</text>
 <path d="M266 578h16" stroke="#7253a4" stroke-width="3"/><path d="M281 572v12l10 -6z" fill="#7253a4"/>

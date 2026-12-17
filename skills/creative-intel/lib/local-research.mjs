@@ -10,6 +10,7 @@ import { rankAds } from './ads.mjs';
 import { collectStudio } from './adlibrary.mjs';
 import { collectGoogle } from './googleads.mjs';
 import { download, AD_MEDIA_HOSTS, assertAdKey } from './media.mjs';
+import { exportModel, toCsv } from './local-export.mjs';
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const slug = text => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -29,8 +30,12 @@ export function validateSettings(s) {
   if (!limits || typeof limits !== 'object' || Array.isArray(limits) || !Object.keys(limits).length || Object.keys(limits).some(f => !FORMATS.includes(f)) || Object.values(limits).some(n => !Number.isSafeInteger(n) || n < 0) || !Object.values(limits).some(n => n > 0)) throw Error('Give the approved limit for each format as limits: video, image and text, each a whole number (0 leaves a format out), at least one above 0.');
   if (!Number.isSafeInteger(s.minInstalls) || s.minInstalls < 0) throw Error('Give the approved Google Play install floor as minInstalls, a whole number (100000 by default).');
   if (!Array.isArray(s.sources) || !s.sources.length || s.sources.some(x => !['meta', 'google', 'tiktok-library'].includes(x)) || new Set(s.sources).size !== s.sources.length) throw Error('Choose distinct sources: meta, google, tiktok-library.');
-  return { app: s.app.trim(), words: s.words.map(x => x.trim()), limits: Object.fromEntries(FORMATS.filter(f => f in limits).map(f => [f, limits[f]])), minInstalls: s.minInstalls, sources: s.sources, approved: true };
+  if (typeof s.features !== 'string' || !s.features.trim()) throw Error('Provide the approved distinguishing features.');
+  if (s.maxApps != null && (!Number.isSafeInteger(s.maxApps) || s.maxApps < 1)) throw Error('maxApps must be a positive whole number or omitted for no fixed maximum.');
+  return { app: s.app.trim(), features: s.features.trim(), words: s.words.map(x => x.trim()), limits: Object.fromEntries(FORMATS.filter(f => f in limits).map(f => [f, limits[f]])), minInstalls: s.minInstalls, sources: s.sources, approved: true, ...(s.maxApps != null ? { maxApps: s.maxApps } : {}) };
 }
+
+export const settingsDigest = settings => createHash('sha256').update(JSON.stringify(validateSettings(settings))).digest('hex');
 
 async function ensureDestination(root, path) {
   const rel = relative(root, path);
@@ -99,14 +104,19 @@ function adLine(ad) {
 export function summary(run, ads) {
   const date = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(run.created));
   const limits = Object.entries(run.limits ?? {}).map(([f, n]) => `${FORMAT_NAMES[f]} ${n}`).join(', ');
-  const lines = [`# Research: ${clean(run.app)}`, '', `Date: ${date}`, `Approved keywords: ${run.words.map(clean).join(', ')}`, `Limit per format: ${limits}`, `Install floor: ${number(run.minInstalls)} Google Play installs`, '', '## How ads were chosen', '', ...CRITERIA.map(([name, why]) => `- ${name}: ${why}`), '- Days running says how long an ad has run. It is not a measure of results.', '', '## Comparable apps', ''];
+  const lines = [`# Research: ${clean(run.app)}`, '', `Date: ${date}`, `Approved features: ${clean(run.features || 'not recorded')}`, `Approved keywords: ${run.words.map(clean).join(', ')}`, `Limit per format: ${limits}`, `Install floor: ${number(run.minInstalls)} Google Play installs`, '', '## How ads were chosen', '', ...CRITERIA.map(([name, why]) => `- ${name}: ${why}`), '- Days running says how long an ad has run. It is not a measure of results.', '', '## Comparable apps', ''];
   const kept = (run.picks ?? []).filter(app => app.floor === 'passed' || app.floor === undefined);
+  lines.push(`Comparable apps: ${run.maxApps == null ? 'no fixed maximum' : `maximum ${run.maxApps}`}; ${kept.length} eligible of ${(run.picks ?? []).length} selected${run.maxApps != null && kept.length < run.maxApps ? `; ${run.maxApps - kept.length} below the maximum, not filled with weak matches` : ''}.`, '');
   for (const app of kept) lines.push(`- [${clean(app.title)}](${app.url}) — ${clean(app.studio)}${app.installs ? ` (${clean(app.installs)} installs)` : ''}: ${clean(app.why)}`);
   if (!kept.length) lines.push('- No comparable apps selected yet.');
   const skipped = (run.picks ?? []).filter(app => app.floor === 'below' || app.floor === 'unread');
   if (skipped.length) {
     lines.push('', '### Picked but skipped', '');
     for (const app of skipped) lines.push(`- [${clean(app.title)}](${app.url}) — ${app.floor === 'below' ? `below the install floor: ${clean(app.installs)} installs` : `installs could not be read${app.installsError ? ` (${clean(app.installsError)})` : ''}, so the floor was not shown to pass`}`);
+  }
+  if (run.skips?.length) {
+    lines.push('', '### Considered but not selected', '');
+    for (const app of run.skips) lines.push(`- ${clean(app.title)}: ${clean(app.why)}`);
   }
   for (const format of Object.keys(run.limits ?? {})) {
     if (!run.limits[format]) continue;
@@ -129,10 +139,21 @@ async function persist(root, dir, run, ads) {
   const tmp = `${target}.${randomBytes(8).toString('hex')}.tmp`;
   await writeFile(tmp, summary(run, ads), { flag: 'wx' });
   await rename(tmp, target);
+  if (run.phase === 'done') {
+    const model = exportModel(run, ads);
+    for (const [name, content] of [['REPORT.md', model.summary], ['ADS.csv', toCsv(model)], ['EXPORT.json', `${JSON.stringify(model, null, 2)}\n`]]) {
+      const dest = join(dir, name);
+      await ensureDestination(root, dest);
+      const temporary = `${dest}.${randomBytes(8).toString('hex')}.tmp`;
+      await writeFile(temporary, content, { flag: 'wx' });
+      await rename(temporary, dest);
+    }
+  }
 }
 
-function picksFrom(input, candidates) {
+export function picksFrom(input, candidates, maxApps) {
   if (!Array.isArray(input) || !input.length) throw Error('Select at least one candidate with a reason.');
+  if (maxApps != null && input.length > maxApps) throw Error('Selected apps exceed the approved comparable-app maximum.');
   const seen = new Set();
   return input.map(item => {
     const app = candidates.find(c => c.id === item.id);
@@ -261,7 +282,7 @@ export async function main(args) {
     const dir = join(root, 'research-local', slug(settings.app), `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomBytes(4).toString('hex')}`);
     await ensureDestination(root, dir);
     await mkdir(dir, { recursive: true });
-    const run = { ...settings, created: new Date().toISOString(), phase: 'searching', sourcesResult: {}, picks: [] };
+    const run = { ...settings, approvalDigest: settingsDigest(settings), created: new Date().toISOString(), phase: 'searching', sourcesResult: {}, picks: [] };
     await persist(root, dir, run, []);
     console.log(`Run: ${dir}`);
     try {
@@ -277,10 +298,20 @@ export async function main(args) {
   const dir = resolve(arg);
   await ensureDestination(root, dir);
   const run = await json(join(dir, 'run.json'));
-  validateSettings(run);
+  if (!run.approvalDigest || run.approvalDigest !== settingsDigest(run)) throw Error('Approved research settings changed or are missing; obtain fresh approval and start a new run.');
   if (run.phase !== 'selecting') throw Error('This run is not awaiting a selection; start a new run.');
   const candidates = await json(join(dir, 'candidates.json'));
-  const picks = picksFrom(await json(resolve(selection)), candidates);
+  const selectionInput = await json(resolve(selection));
+  const picks = picksFrom(Array.isArray(selectionInput) ? selectionInput : selectionInput.picks, candidates, run.maxApps);
+  const skips = Array.isArray(selectionInput) ? [] : selectionInput.skips;
+  if (!Array.isArray(skips)) throw Error('Supply considered-but-skipped apps with reasons.');
+  const seen = new Set(picks.map(p => p.id));
+  run.skips = skips.map(item => {
+    const app = candidates.find(c => c.id === item.id);
+    if (!app || seen.has(item.id) || typeof item.why !== 'string' || !item.why.trim()) throw Error('Each skipped app needs a unique candidate and reason.');
+    seen.add(item.id);
+    return { id: app.id, title: app.title, why: item.why.trim() };
+  });
   run.picks = picks;
   run.phase = 'collecting';
   await persist(root, dir, run, []);
@@ -309,7 +340,7 @@ export async function main(args) {
           if (pool.some(a => a.libraryId === ad.libraryId)) continue;
           assertAdKey(ad.libraryId);
           media.set(ad.libraryId, ad.format === 'video' ? [ad.videoUrl] : ad.imageUrls);
-          pool.push({ source: 'Meta', format: ad.format, libraryId: ad.libraryId, adLibraryLink: ad.adLibraryLink, studio, pageName: ad.pageName, competitorApp: ad.competitorApp, packageName: ad.packageName, started: ad.started, daysRunning: ad.daysRunning, copies: ad.copies, headline: ad.headline, adText: ad.adText });
+          pool.push({ source: 'Meta', format: ad.format, libraryId: ad.libraryId, adLibraryLink: ad.adLibraryLink, studio, pageName: ad.pageName, competitorApp: ad.competitorApp, packageName: ad.packageName, started: ad.started, daysRunning: ad.daysRunning, copies: ad.copies, headline: ad.headline, adText: ad.adText, active: ad.active, duration: ad.duration, platforms: ad.platforms, euReach: ad.euReach });
         }
         if (result.stopped) { await persist(root, dir, run, []); break; }
       } catch (error) { run.sourcesResult[`Meta: ${studio}`] = `Failed: ${error.message.split('\n')[0]}`; }

@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { startFake } from './fake-notion.mjs';
-import { ACTIONS, snapshot, collectSettings, shortlistDigest } from '../lib/steps.mjs';
+import { ACTIONS, snapshot, collectSettings, shortlistDigest, batchSettings } from '../lib/steps.mjs';
 
 const run = promisify(execFile);
 const ci = fileURLToPath(new URL('../bin/ci', import.meta.url));
@@ -53,23 +53,26 @@ async function machine() {
   const evidence = async (id, cuts) => { const ev = join(media, 'harudoku', id); await mkdir(join(ev, 'measures'), { recursive: true }); await writeFile(join(ev, 'manifest.json'), JSON.stringify({ facts: { duration: 15.046531, aspect: '9:16' } })); await writeFile(join(ev, 'measures', 'shots.json'), JSON.stringify(cuts.map((t, i) => ({ shot: i + 1, start_time: t })))); };
   await evidence(TIKTOK, CUTS); await evidence(COPY, CUTS.map(t => t + 0.05)); await evidence(OTHER, DIFFERENT); await evidence(GOOGLE, DIFFERENT.map(t => t + 0.1));
   const file = join(dir, 'td.json'); await writeFile(file, JSON.stringify(reading()));
-  const cli = async (...args) => { try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr, out: e.stdout }; } };
+  const cli = async (...args) => { if (['store', 'fetch', 'fetch-all', 'teardown-save'].includes(args[0])) args.splice(3, 0, 'batch-card'); try { return { ok: true, out: (await run('node', [ci, ...args], { env: { ...process.env, CREATIVE_INTEL_CONFIG: config } })).stdout }; } catch (e) { return { ok: false, err: e.stderr, out: e.stdout }; } };
   return { fake, dir, workspace, file, cli };
 }
 const approve = (fake, step) => { const row = fake.state.pages.find(p => p.id === step); const get = key => row.properties[key].rich_text.map(t => t.plain_text).join(''); row.raw.Status = row.properties.Status = { select: { name: 'Running' } }; row.properties.Result = { rich_text: [{ plain_text: `confirmed-notion ${snapshot({ action: get('Action'), settings: get('Settings') })}` }] }; };
 const cardOf = fake => fake.state.pages.find(p => p.parent.database_id === 'nsdb');
 const approvedStep = async (m, analysis = {}) => {
-  const list = { approved: true, stepId: 'shortlist-step', apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }, { id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix' }] };
+  const list = { approved: true, stepId: 'shortlist-step', minInstalls: 100000, apps: [{ id: 'com.easybrain.sudoku.android', title: 'Sudoku.com', studio: 'Easybrain' }, { id: 'com.playrix.gardenscapes', title: 'Gardenscapes', studio: 'Playrix' }] };
   const options = { sources: ['meta', 'tiktok', 'google'], tiktok: { region: 'US', period: 30, max: 20, keep: 'all' } };
   const settings = collectSettings(list, ['Easybrain', 'Playrix'], 20, { ...options, ...analysis });
-  const meta = id => ({ libraryId: id, daysRunning: id === COPY ? 90 : 80, copies: 1, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${id}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` });
-  const google = id => ({ source: 'google', libraryId: id, daysRunning: id === GOOGLE ? 70 : 60, studio: 'Playrix', pageUrl: 'https://adstransparency.google.com/advertiser/AR07574878651376730113', adLibraryLink: `https://adstransparency.google.com/advertiser/AR07574878651376730113/creative/${id.slice(7)}?region=anywhere`, videoUrl: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
+  const meta = id => ({ format: 'video', active: true, libraryId: id, daysRunning: id === COPY ? 90 : 80, copies: 1, studio: 'Easybrain', packageName: list.apps[0].id, competitorApp: list.apps[0].title, adLibraryLink: `https://www.facebook.com/ads/library/?id=${id}`, storeLink: `https://play.google.com/store/apps/details?id=${list.apps[0].id}` });
+  const google = id => ({ source: 'google', format: 'video', active: true, lastShown: '2026-12-16', libraryId: id, daysRunning: id === GOOGLE ? 70 : 60, studio: 'Playrix', pageUrl: 'https://adstransparency.google.com/advertiser/AR07574878651376730113', adLibraryLink: `https://adstransparency.google.com/advertiser/AR07574878651376730113/creative/${id.slice(7)}?region=anywhere`, videoUrl: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' });
   const tiktok = { source: 'tiktok', libraryId: TIKTOK, daysRunning: 100, region: 'US', period: 30, packageName: '', adLibraryLink: `https://ads.tiktok.com/business/creativecenter/topads/${TIKTOK.slice(7)}/pc/en` };
   const id = 'collect-card'; const page = { id, parent: { database_id: 'nsdb' }, last_edited_by: { id: 'bot' }, last_edited_time: 't1', raw: {}, properties: { App: { rich_text: [{ plain_text: 'harudoku' }] }, Name: { title: [{ plain_text: 'Collect ads' }] }, Status: { select: { name: 'Pending' } }, Action: { rich_text: [{ plain_text: ACTIONS.collect }] }, Settings: { rich_text: [{ plain_text: settings }] }, Approver: { people: [{ id: 'u-ua' }] } } };
   m.fake.state.pages.push(page); approve(m.fake, id);
   const project = join(m.workspace, 'projects', 'harudoku');
   await writeFile(join(project, 'shortlist.json'), JSON.stringify(list));
-  await writeFile(join(project, 'ads.json'), JSON.stringify({ runDate: '2026-12-16', stepId: id, stepEditedTime: 't1', shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: [meta(COPY), meta(OTHER)] }], google: [{ ads: [google(GOOGLE), google(NO_LINK)] }], tiktok: { ads: [tiktok] } }));
+  const batch = { runDate: '2026-12-16', stepId: id, stepEditedTime: 't1', shortlist: shortlistDigest(list), shortlistStep: list.stepId, appleIds: {}, studios: [{ ads: [meta(COPY), meta(OTHER)] }], google: [{ ads: [google(GOOGLE), google(NO_LINK)] }], tiktok: { ads: [tiktok] } };
+  await writeFile(join(project, 'ads.json'), JSON.stringify(batch));
+  const batchPage = { ...page, id: 'batch-card', properties: { ...page.properties, Action: { rich_text: [{ plain_text: ACTIONS.store }] }, Settings: { rich_text: [{ plain_text: batchSettings(batch, id) }] } } };
+  m.fake.state.pages.push(batchPage); approve(m.fake, 'batch-card');
   return id;
 };
 

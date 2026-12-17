@@ -136,7 +136,7 @@ export async function collectStudio({ studio, apps, max = 20, formats = ['video'
         if (!report.stopped) report.stopped = await wallOf(page); // the last scroll may have brought a wall in
         for (const ad of byId.values()) {
           const m = matchApp(ad.storeLinks, apps);
-          if (!m || !formats.includes(adFormat(ad)) || report.ads.some(a => a.libraryId === ad.libraryId) || report.ads.length >= max) continue;
+          if (!m || !ad.active || !formats.includes(adFormat(ad)) || report.ads.some(a => a.libraryId === ad.libraryId) || report.ads.length >= max) continue;
           const startedDate = parseStarted(ad.startedText);
           report.ads.push({
             libraryId: ad.libraryId, adLibraryLink: `https://www.facebook.com/ads/library/?id=${ad.libraryId}`, format: adFormat(ad),

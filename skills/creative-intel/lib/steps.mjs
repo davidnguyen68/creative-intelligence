@@ -4,6 +4,8 @@ import { storeTarget, adSource, SOURCE_NAMES as SOURCES } from './ads.mjs';
 import { INDUSTRIES, PERIODS, adLink as tiktokLink } from './tiktok.mjs';
 import { adLink as googleLink } from './googleads.mjs';
 import { DEFAULT_LIMITS, DEFAULT_MIN_INSTALLS } from './local-research.mjs';
+import { assertAdKey, assertMediaUrl, AD_MEDIA_HOSTS } from './media.mjs';
+import { qualifies } from './gplay.mjs';
 
 export { SOURCES };
 export const ACTIONS = {
@@ -74,6 +76,7 @@ export function parseCollect(settings, list) {
   if (limitNames.some(name => !/^\d+$/.test(value(`${name[0].toUpperCase()}${name.slice(1)} limit`) ?? '') || !Number.isSafeInteger(limits[name])) || !Object.values(limits).some(Boolean)) throw Error('A new collect proposal needs non-negative limits for all three formats, with at least one above zero');
   if (!/^\d+$/.test(value('Install floor') ?? '') || !Number.isSafeInteger(minInstalls)) throw Error('A new collect proposal needs a non-negative install floor');
   if (list.minInstalls !== minInstalls) throw Error('The install floor changed after the shortlist was approved; approve a new shortlist');
+  if (!list.apps.every(app => qualifies(app, undefined, minInstalls) && app.why?.trim())) throw Error('The shortlist contains an app below the install floor, unread installs or no feature-match reason');
   const analysisTop = Number(value('Analysis top'));
   const analysisDepth = value('Analysis depth') ?? 'quick';
   const standardTop = Number(value('Standard top') ?? 3);
@@ -112,6 +115,7 @@ export function validateBatch(ads, list, studios, limits, appleIds = {}, card = 
   const perGroup = new Map(); const ids = new Set();
   for (const ad of ads) {
     const source = adSource(ad);
+    assertAdKey(ad.libraryId);
     if (ids.has(ad.libraryId)) throw Error(`Duplicate ad ${ad.libraryId}`);
     ids.add(ad.libraryId);
     if (!card.sources.includes(source)) throw Error(`Ad ${ad.libraryId} is from ${source}, which is not a source on the approved card`);
@@ -120,7 +124,8 @@ export function validateBatch(ads, list, studios, limits, appleIds = {}, card = 
     else validateTikTok(ad, list, card.tiktok);
     if (source !== 'tiktok' && (!['video', 'image', 'text'].includes(ad.format) || !ad.active)) throw Error(`Ad ${ad.libraryId} has an invalid format or is not active`);
     if (source === 'google') {
-      const age = (Date.parse(card.observed) - Date.parse(ad.lastShown)) / 864e5;
+      const observed = String(card.observed ?? '').slice(0, 10);
+      const age = (Date.parse(`${observed}T00:00:00Z`) - Date.parse(`${ad.lastShown}T00:00:00Z`)) / 864e5;
       if (!Number.isFinite(age) || age < 0 || age > 7) throw Error(`Ad ${ad.libraryId} was not shown within seven days`);
     }
     const group = source === 'tiktok' ? 'tiktok' : ad.format;
@@ -133,7 +138,12 @@ export function validateBatch(ads, list, studios, limits, appleIds = {}, card = 
 function validateMeta(ad, list, studios, appleIds) {
   const app = list.apps.find(a => a.id === ad.packageName);
   if (!app || app.studio !== ad.studio || !studios.includes(ad.studio) || app.title !== ad.competitorApp) throw Error(`Ad ${ad.libraryId} is not for an approved app and studio`);
-  if (ad.adLibraryLink !== `https://www.facebook.com/ads/library/?id=${ad.libraryId}`) throw Error(`Ad ${ad.libraryId} has an unexpected Library link`);
+  if (!/^\d{8,25}$/.test(ad.libraryId) || ad.adLibraryLink !== `https://www.facebook.com/ads/library/?id=${ad.libraryId}`) throw Error(`Ad ${ad.libraryId} has an unexpected Library link`);
+  if (ad.format === 'video') assertMediaUrl(ad.videoUrl, AD_MEDIA_HOSTS);
+  if (ad.format === 'image') {
+    if (!Array.isArray(ad.imageUrls) || !ad.imageUrls.length || ad.imageUrls.length > 10) throw Error(`Ad ${ad.libraryId} has an invalid image list`);
+    for (const url of ad.imageUrls) assertMediaUrl(url, AD_MEDIA_HOSTS);
+  }
   const target = storeTarget(ad.storeLink ?? '');
   if (!target || !((target.store === 'play' && target.id === app.id) || (target.store === 'apple' && appleIds[app.id] && target.id === String(appleIds[app.id])))) throw Error(`Ad ${ad.libraryId} has no store link for ${app.id}`);
 }
@@ -141,9 +151,10 @@ function validateMeta(ad, list, studios, appleIds) {
 function validateGoogle(ad, studios) {
   const key = ad.libraryId.match(/^google-(CR\d{10,25})$/)?.[1];
   const advertiser = ad.pageUrl?.match(/^https:\/\/adstransparency\.google\.com\/advertiser\/(AR\d+)$/)?.[1];
-  if (!key || !advertiser || !studios.includes(ad.studio)) throw Error(`Ad ${ad.libraryId} is not a Google ad of an approved studio`);
+  if (!key || !advertiser || !studios.includes(ad.studio) || String(ad.pageName ?? '').trim().toLowerCase() !== ad.studio.trim().toLowerCase() || ad.packageName || ad.competitorApp) throw Error(`Ad ${ad.libraryId} is not an exact advertiser match for an approved studio`);
   if (ad.adLibraryLink !== googleLink(advertiser, key)) throw Error(`Ad ${ad.libraryId} has an unexpected Transparency Center link`);
   if (ad.videoUrl && !/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(ad.videoUrl)) throw Error(`Ad ${ad.libraryId} has a video link that is not a YouTube link`);
+  if (ad.imageUrl && !/^https:\/\/tpc\.googlesyndication\.com\/archive\/simgad\/\d+$/.test(ad.imageUrl)) throw Error(`Ad ${ad.libraryId} has an unexpected archived picture link`);
 }
 
 function validateTikTok(ad, list, tiktok) {

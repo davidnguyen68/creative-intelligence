@@ -169,6 +169,10 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     assert.match(written, /TikTok Ad Library.*Not implemented/);
     assert.match(written, /Install floor: 1 of 1 picked apps have at least 100,000 installs/);
     assert.deepEqual(JSON.parse(readFileSync(join(runDir, 'ads.json'), 'utf8')), []);
+    const exported = JSON.parse(readFileSync(join(runDir, 'EXPORT.json'), 'utf8'));
+    assert.deepEqual(exported.rows, []);
+    assert.equal(readFileSync(join(runDir, 'REPORT.md'), 'utf8'), exported.summary);
+    assert.match(readFileSync(join(runDir, 'ADS.csv'), 'utf8'), /^"Library ID","Ad Library link"/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -4,7 +4,7 @@
 <rect width="900" height="1032" rx="24" fill="#f7f9fc"/>
 <g font-family="Arial,sans-serif" fill="#172b4d">
 <text x="450" y="48" text-anchor="middle" font-size="27" font-weight="700">Skill 1 local research: how a run picks its ads</text>
-<rect x="40" y="80" width="820" height="678" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/>
+<rect x="40" y="80" width="820" height="702" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/>
 <text x="450" y="116" text-anchor="middle" font-size="20" font-weight="700">Default · local research on the teammate's computer</text>
 <text x="806" y="150" text-anchor="end" font-size="13" font-weight="700" fill="#42526e">CRITERION APPLIED</text>
 <rect x="70" y="162" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>

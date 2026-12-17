@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { validateSettings, summary, checkFloor, chooseAds, creativeKey, DEFAULT_LIMITS, DEFAULT_MIN_INSTALLS } from '../lib/local-research.mjs';
+import { validateSettings, settingsDigest, picksFrom, summary, checkFloor, chooseAds, creativeKey, DEFAULT_LIMITS, DEFAULT_MIN_INSTALLS } from '../lib/local-research.mjs';
 import { adFormat } from '../lib/adlibrary.mjs';
 import { readDetail } from '../lib/gplay.mjs';
 import { parseStarted } from '../lib/ads.mjs';
@@ -17,7 +17,7 @@ import fixture from './fixtures/google-playrix-creatives.json' with { type: 'jso
 import palmsee from './fixtures/palmsee-play.json' with { type: 'json' };
 import cards from './fixtures/meta-cards.json' with { type: 'json' };
 
-const settings = { approved: true, app: 'Palm reader', words: ['Palm reader'], limits: { video: 20, image: 20, text: 20 }, minInstalls: 100000, sources: ['meta', 'google', 'tiktok-library'] };
+const settings = { approved: true, app: 'Palm reader', features: 'Palm reading', words: ['Palm reader'], limits: { video: 20, image: 20, text: 20 }, minInstalls: 100000, sources: ['meta', 'google', 'tiktok-library'] };
 const bin = resolve(import.meta.dirname, '../bin/local-research');
 const importGuard = `data:text/javascript,${encodeURIComponent(`import { registerHooks } from 'node:module'; registerHooks({ resolve(specifier, context, next) { const result = next(specifier, context); if (/\\/(notion|key)\\.mjs$/.test(result.url)) throw Error('Team credential module imported'); return result; } });`)}`;
 const meowdoku = { id: 'com.oakever.meowdoku', title: 'Meowdoku: Brain Puzzle Games', studio: 'Oakever Games', url: 'https://play.google.com/store/apps/details?id=com.oakever.meowdoku&hl=en&gl=US', ...readDetail(readFileSync(new URL('./fixtures/meowdoku-play.txt', import.meta.url), 'utf8')) };
@@ -40,6 +40,15 @@ test('CRI-59 settings need an approved limit per format and install floor, each 
   assert.throws(() => validateSettings({ ...settings, limits: { carousel: 20 } }), /limit for each format/);
   assert.throws(() => validateSettings({ ...settings, minInstalls: undefined }), /install floor/);
   assert.throws(() => validateSettings({ ...settings, words: [] }), /approved/);
+});
+
+test('CRI-63 approval binds the optional app maximum and rejects over-limit picks', () => {
+  const approved = { ...settings, maxApps: 1 };
+  assert.equal(validateSettings(approved).maxApps, 1);
+  assert.throws(() => validateSettings({ ...settings, maxApps: 0 }), /positive/);
+  assert.notEqual(settingsDigest(approved), settingsDigest({ ...approved, maxApps: 2 }));
+  assert.equal(picksFrom([{ id: meowdoku.id, why: 'Logic puzzles' }], [meowdoku], 1).length, 1);
+  assert.throws(() => picksFrom([{ id: meowdoku.id, why: 'Logic puzzles' }, { id: palmsee.id, why: 'A match' }], [meowdoku, palmsee], 1), /exceed/);
 });
 
 test('CRI-59 a picked app passes only with read installs at or above the approved floor', () => {
@@ -144,7 +153,8 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     writeFileSync(join(dir, '.gitignore'), '/research-local/\n');
     const runDir = join(dir, 'research-local', 'palm-reader', 'run');
     mkdirSync(runDir, { recursive: true });
-    writeFileSync(join(runDir, 'run.json'), JSON.stringify({ ...settings, sources: ['tiktok-library'], created: '2026-12-16T00:00:00Z', phase: 'selecting', sourcesResult: {}, picks: [] }));
+    const approved = { ...settings, sources: ['tiktok-library'] };
+    writeFileSync(join(runDir, 'run.json'), JSON.stringify({ ...approved, approvalDigest: settingsDigest(approved), created: '2026-12-16T00:00:00Z', phase: 'selecting', sourcesResult: {}, picks: [] }));
     writeFileSync(join(runDir, 'candidates.json'), JSON.stringify([meowdoku]));
     const picks = join(dir, 'picks.json');
     writeFileSync(picks, JSON.stringify([{ id: meowdoku.id, why: 'Play describes cat placement logic puzzles.' }]));

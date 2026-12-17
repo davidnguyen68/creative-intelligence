@@ -1,6 +1,6 @@
 # Shared Notion workflow
 
-> This guide describes the explicitly requested team workflow, not the default local research flow. Start local research from the [README](../README.md). Its chat approval does not authorize shared writes.
+> This guide describes the explicitly requested team workflow, not the default local research flow. Start local research from the [README](../README.md), which also lists how local research picks its ads and why. Its chat approval does not authorize shared writes.
 
 Creative intelligence turns an app or game's design documents into a reviewed workflow for learning from competitor ads and testing original creative variants. The `creative-intel` skill coordinates work through approval steps in Notion; it runs only when requested.
 
@@ -32,13 +32,13 @@ Only skill 1, `creative-intel`, is ready to use as expected. Skill 2, `ad-teardo
 
 The workflow moves from product context to approved creative tests, then uses measured results to guide the next round. Each hand-off waits for its named approver.
 
-![Five phases from app brief through approved testing and weekly learning, with approval gates between phases.](diagrams/workflow.svg)
+![Five phases from app brief through approved testing and weekly learning, with approval gates between phases.](diagrams/team-workflow.svg)
 
 Each app has a current-material folder, `projects/<app>/`; the workflow itself has release tags and a changelog. Notion is the shared workflow board. The repository stores text and logic, not video. Notion keeps competitor MP4 attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
 
 This view shows what the workflow reads, where shared records live, and which actions remain with people. Video is analysed on the designated computer; only text findings return to the workflow, and campaign changes stay manual.
 
-![Inputs, Notion records, local video analysis and manual campaign decisions, with repository text outputs.](diagrams/system-boundaries.svg)
+![Inputs, Notion records, local video analysis and manual campaign decisions, with repository text outputs.](diagrams/team-system-boundaries.svg)
 
 The separation is intentional: public collection and Notion keep the team’s shared reference; video analysis stays on the video-home machine; a supplied results export avoids signing into an ad account; and campaign changes remain a human decision.
 
@@ -60,7 +60,7 @@ The separation is intentional: public collection and Notion keep the team’s sh
 **Owner:** collector on a machine with the configured browser. **Approver:** UA Manager.
 
 1. The agent proposes the source list and collection settings for approval.
-2. It searches the public Meta Ad Library by exact studio name, then shortlisted app names, because ads may use a short game name. It keeps ads whose store link matches the app package.
+2. It searches the public Meta Ad Library by exact studio name, then shortlisted app names, because ads may use a short game name. It keeps running video ads whose store link matches the app package. The team flow collects video ads only, because its analysis, patterns and briefs read video; default local research also returns image and text ads (see the [README](../README.md)).
 3. Optional sources are TikTok Creative Center Top Ads and Google's Ads Transparency Center. They run on demand in a fresh logged-out Chrome; a wall stops that source while other sources can continue.
 4. The agent stores one Notion row per library ID, with source-specific dates and available signals. The board supports views by date/last seen, days running, copies, EU reach, likes, CTR rank, budget band and source where available.
 5. It attaches the MP4 when the source supplies one. Google ads that are served as YouTube or HTML5 rather than an MP4 are marked accordingly with their public reference.
@@ -113,7 +113,7 @@ The approved trigger is on request: open any supported agent app and ask it to s
 
 A run follows five steps; the agent acts only after the named approver approves the exact proposal.
 
-![Five-step run: request, read current state, propose, wait for approval, execute and record the result.](diagrams/run-sequence.svg)
+![Five-step run: request, read current state, propose, wait for approval, execute and record the result.](diagrams/team-run-sequence.svg)
 
 An approval is not permission to access unrelated systems, change credentials or exceed the listed action. If a step is edited after approval, it must be approved again. The pack never launches, edits or pauses a campaign and never moves a budget.
 

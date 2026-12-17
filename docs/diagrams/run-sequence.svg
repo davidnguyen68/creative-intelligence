@@ -1,23 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" role="img" aria-labelledby="title desc">
-<title id="title">Local-first research with an optional team Notion workflow</title><desc id="desc">The default run starts with an app name, optionally reads an accessible GDD or document, researches and saves findings locally without Notion. A separate team workflow checks shared Notion state, proposes an exact action, waits for its named approval, then records the result.</desc>
-<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker></defs><rect width="900" height="760" rx="24" fill="#f7f9fc"/><text x="450" y="48" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#172b4d">Two distinct ways to run skill 1</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 800" role="img" aria-labelledby="title desc">
+<title id="title">Who does what in a local run, beside the separate team Notion run</title><desc id="desc">A local run: the teammate approves the app, words, sources, limit per format and install floor in chat; the agent finds candidates on Google Play, picks comparable apps and checks the install floor, collects running ads in three formats and chooses distinct ads by days running then copies; the teammate reviews the summary. A separate team workflow checks shared Notion state, proposes an exact action, waits for its named approval, then records the result.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker><marker id="arrowp" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#7253a4"/></marker></defs>
+<rect width="900" height="800" rx="24" fill="#f7f9fc"/>
 <g font-family="Arial,sans-serif" fill="#172b4d">
-<rect x="60" y="85" width="780" height="265" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/><text x="450" y="123" text-anchor="middle" font-size="21" font-weight="700">Default · local-first research, no Notion gate</text>
-<rect x="90" y="155" width="150" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="165" y="190" text-anchor="middle" font-size="16" font-weight="700">1 · Ask</text><text x="165" y="218" text-anchor="middle" font-size="13">Name the app</text>
-<path d="M243 205h25" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="275" y="155" width="175" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="362" y="190" text-anchor="middle" font-size="16" font-weight="700">2 · Read context</text><text x="362" y="218" text-anchor="middle" font-size="13">Optional GDD/doc</text>
-<path d="M453 205h25" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="485" y="155" width="150" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="560" y="190" text-anchor="middle" font-size="16" font-weight="700">3 · Research</text><text x="560" y="218" text-anchor="middle" font-size="13">Use accessible info</text>
-<path d="M638 205h25" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="670" y="155" width="140" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="740" y="190" text-anchor="middle" font-size="16" font-weight="700">4 · Save</text><text x="740" y="218" text-anchor="middle" font-size="13">Local findings</text>
-<text x="450" y="305" text-anchor="middle" font-size="14" fill="#42526e">If a document is inaccessible, continue with available information and explain the limit.</text>
-<rect x="60" y="390" width="780" height="300" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/><text x="450" y="428" text-anchor="middle" font-size="21" font-weight="700">Separate team workflow · shared Notion approvals</text>
-<rect x="90" y="470" width="190" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="185" y="508" text-anchor="middle" font-size="16" font-weight="700">1 · Check shared state</text><text x="185" y="538" text-anchor="middle" font-size="13">Hub and pending work</text>
-<path d="M283 523h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="320" y="470" width="170" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="405" y="508" text-anchor="middle" font-size="16" font-weight="700">2 · Propose</text><text x="405" y="538" text-anchor="middle" font-size="13">Exact action and owner</text>
-<path d="M493 523h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="530" y="470" width="150" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="605" y="508" text-anchor="middle" font-size="16" font-weight="700">3 · Wait</text><text x="605" y="538" text-anchor="middle" font-size="13">Named approval</text>
-<path d="M683 523h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="720" y="470" width="95" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="767" y="508" text-anchor="middle" font-size="16" font-weight="700">4 · Run</text><text x="767" y="538" text-anchor="middle" font-size="13">Record result</text>
-<text x="450" y="635" text-anchor="middle" font-size="14" fill="#42526e">Shared workflow approvals do not apply to the local-first path.</text>
+<text x="450" y="48" text-anchor="middle" font-size="27" font-weight="700">Two distinct ways to run skill 1</text>
+<rect x="40" y="85" width="820" height="320" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/><text x="450" y="123" text-anchor="middle" font-size="21" font-weight="700">Default · local research, approved in chat</text>
+<rect x="60" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="127.5" y="190" text-anchor="middle" font-size="16" font-weight="700">1 · Approve</text>
+<text x="127.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Teammate: app,</text>
+<text x="127.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">words, limits,</text>
+<text x="127.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">install floor</text>
+<path d="M199 230h9" stroke="#4566a5" stroke-width="3"/><path d="M207 224v12l10 -6z" fill="#4566a5"/>
+<rect x="221" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="288.5" y="190" text-anchor="middle" font-size="16" font-weight="700">2 · Find</text>
+<text x="288.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Agent: Google</text>
+<text x="288.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Play candidates</text>
+<path d="M360 230h9" stroke="#4566a5" stroke-width="3"/><path d="M368 224v12l10 -6z" fill="#4566a5"/>
+<rect x="382" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="449.5" y="190" text-anchor="middle" font-size="16" font-weight="700">3 · Pick</text>
+<text x="449.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Agent: feature</text>
+<text x="449.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">matches; floor</text>
+<text x="449.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">check</text>
+<path d="M521 230h9" stroke="#4566a5" stroke-width="3"/><path d="M529 224v12l10 -6z" fill="#4566a5"/>
+<rect x="543" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="610.5" y="190" text-anchor="middle" font-size="16" font-weight="700">4 · Collect</text>
+<text x="610.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Agent: running</text>
+<text x="610.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">ads, 3 formats,</text>
+<text x="610.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">distinct, ranked</text>
+<path d="M682 230h9" stroke="#4566a5" stroke-width="3"/><path d="M690 224v12l10 -6z" fill="#4566a5"/>
+<rect x="704" y="155" width="135" height="150" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="771.5" y="190" text-anchor="middle" font-size="16" font-weight="700">5 · Review</text>
+<text x="771.5" y="220" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Teammate:</text>
+<text x="771.5" y="239" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">SUMMARY.md,</text>
+<text x="771.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">videos, images</text>
+<text x="450" y="348" text-anchor="middle" font-size="14" fill="#42526e">A new scope or a new run needs a new approval. A blocked source is reported, never signed into.</text>
+<text x="450" y="372" text-anchor="middle" font-size="14" fill="#42526e">If a document is inaccessible, the agent continues with available information and explains the limit.</text>
+<rect x="40" y="445" width="820" height="300" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/><text x="450" y="483" text-anchor="middle" font-size="21" font-weight="700">Separate team workflow · shared Notion approvals</text>
+<rect x="70" y="525" width="190" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="165.0" y="563" text-anchor="middle" font-size="16" font-weight="700">1 · Check shared state</text><text x="165.0" y="593" text-anchor="middle" font-size="13">Hub and pending work</text>
+<path d="M266 578h16" stroke="#7253a4" stroke-width="3"/><path d="M281 572v12l10 -6z" fill="#7253a4"/>
+<rect x="297" y="525" width="170" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="382.0" y="563" text-anchor="middle" font-size="16" font-weight="700">2 · Propose</text><text x="382.0" y="593" text-anchor="middle" font-size="13">Exact action and owner</text>
+<path d="M473 578h16" stroke="#7253a4" stroke-width="3"/><path d="M488 572v12l10 -6z" fill="#7253a4"/>
+<rect x="504" y="525" width="150" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="579.0" y="563" text-anchor="middle" font-size="16" font-weight="700">3 · Wait</text><text x="579.0" y="593" text-anchor="middle" font-size="13">Named approval</text>
+<path d="M660 578h16" stroke="#7253a4" stroke-width="3"/><path d="M675 572v12l10 -6z" fill="#7253a4"/>
+<rect x="691" y="525" width="130" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="756.0" y="563" text-anchor="middle" font-size="16" font-weight="700">4 · Run</text><text x="756.0" y="593" text-anchor="middle" font-size="13">Record result</text>
+<text x="450" y="690" text-anchor="middle" font-size="14" fill="#42526e">Shared workflow approvals do not apply to local research, and local approval allows no shared write.</text>
 </g></svg>

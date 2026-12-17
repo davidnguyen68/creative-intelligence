@@ -4,6 +4,11 @@
 
 - Make local, teammate-approved competitor research the default for skill 1; keep the shared Notion workflow separate.
 - Save ignored local summaries, records and playable Meta videos; report blocked sources, Google advertiser-only links and the unavailable TikTok Ad Library collector.
+- Local research returns three ad formats: video, image + text (a single picture or a carousel) and text only. Meta pictures are saved in `images/` and opened in Chrome; Google image and text ads keep the Center's archived picture link.
+- Local research picks ads by six criteria, stated with their reasons in the summary, the README and the skill: picked apps need at least 100,000 Google Play installs (editable; every pick's Play page is read, unread installs never pass); running ads only; each format counted separately; copies of one creative count once, with the longest-running copy kept and its copies counted; longest running first, then most copies; up to 20 per format (editable), with no cap per app.
+- Local settings take `limits` (one number per format, 0 leaves a format out) and `minInstalls` instead of `limit`; a run started with the old settings must be approved and started again.
+- A local run reads every picked studio's running ads before choosing, so it takes longer than before.
+- The team Notion workflow is unchanged and still collects video ads only. Its guide again shows its own five-phase, boundary and run diagrams; the README's diagrams show local research and its criteria.
 
 ## 1.11.0
 

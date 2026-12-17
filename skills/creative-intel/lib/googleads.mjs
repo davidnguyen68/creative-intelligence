@@ -1,12 +1,18 @@
-// Collects video ads from Google's public Ads Transparency Center, by advertiser, in a fresh logged-out Chrome: no Google
+// Collects ads from Google's public Ads Transparency Center, by advertiser, in a fresh logged-out Chrome: no Google
 // sign-in, no API, no paid service. The Center shows when an ad was first and last shown and no impressions. Its video
 // ads are YouTube videos or HTML5 players, never a downloadable file, so a row keeps the YouTube link when there is one.
+// The team flow reads video ads only; local research also reads image and text ads, whose rendered picture the Center
+// keeps as an archived image, so their row keeps that picture's link.
 import { launch, sleep } from './browser.mjs';
 
 const DAY = 864e5;
 const ACTIVE_WITHIN_DAYS = 7; // the Center lists ads from any time; an ad last shown longer ago than this is not running
 const PREVIEW_HOST = 'displayads-formats.googleusercontent.com';
-const VIDEO_FORMAT = 3;
+// The Center's format codes, read from its own answers to its Text, Image and Video filters (a logged-out read in
+// December 2026 of an advertiser with all three: the Text filter answered only code 1, Image only 2, Video only 3).
+export const FORMAT_CODES = { text: 1, image: 2, video: 3 };
+const FORMAT_FILTERS = { text: 'TEXT', image: 'IMAGE', video: 'VIDEO' };
+const formatOfCode = code => Object.keys(FORMAT_CODES).find(name => FORMAT_CODES[name] === code) ?? null;
 export const centerUrl = (advertiserId, query = 'region=anywhere&format=VIDEO') => `https://adstransparency.google.com/advertiser/${advertiserId}${query ? `?${query}&hl=en` : ''}`;
 export const adLink = (advertiserId, creativeId) => `https://adstransparency.google.com/advertiser/${advertiserId}/creative/${creativeId}?region=anywhere`;
 export const youtubeLink = id => `https://www.youtube.com/watch?v=${id}`;
@@ -26,19 +32,21 @@ export function pickAdvertiser(suggestions, studio) {
   return suggestions.filter(a => a.name.trim().toLowerCase() === wanted).sort((a, b) => (b.adsUpTo ?? 0) - (a.adsUpTo ?? 0))[0] ?? null;
 }
 
-// Creative fields: 1 advertiser id, 2 creative id, 3.1.4 preview address, 4 format (3 is video), 6.1 and 7.1 first and
-// last shown in seconds, 12 advertiser name.
+// Creative fields: 1 advertiser id, 2 creative id, 3.1.4 preview address, 3.3.2 an archived picture of the ad (image and
+// text ads), 4 format (FORMAT_CODES), 6.1 and 7.1 first and last shown in seconds, 12 advertiser name.
+const ARCHIVED_IMAGE = /https:\/\/tpc\.googlesyndication\.com\/archive\/simgad\/\d+/;
 export function parseCreatives(body) {
   return (body?.['1'] ?? []).map(c => ({
-    advertiserId: c['1'], creativeId: c['2'], previewUrl: c['3']?.['1']?.['4'] ?? null, format: c['4'],
+    advertiserId: c['1'], creativeId: c['2'], previewUrl: c['3']?.['1']?.['4'] ?? null, imageUrl: String(c['3']?.['3']?.['2'] ?? '').match(ARCHIVED_IMAGE)?.[0] ?? null, format: c['4'],
     firstShown: c['6']?.['1'] ? day(c['6']['1']) : null, lastShown: c['7']?.['1'] ? day(c['7']['1']) : null, advertiserName: c['12'] ?? null
   })).filter(c => /^AR\d+$/.test(c.advertiserId) && /^CR\d{10,25}$/.test(c.creativeId));
 }
 
 // An ad is running when it was last shown within a week of the day it was read; the longest running come first.
-export function pickRunning(creatives, now, max) {
+export function pickRunning(creatives, now, max, formats = ['video']) {
   const dayOf = date => Math.floor((now - new Date(`${date}T00:00:00Z`)) / DAY);
-  return creatives.filter(c => c.format === VIDEO_FORMAT && c.firstShown && c.lastShown && dayOf(c.lastShown) <= ACTIVE_WITHIN_DAYS)
+  const codes = formats.map(name => FORMAT_CODES[name]);
+  return creatives.filter(c => codes.includes(c.format) && c.firstShown && c.lastShown && dayOf(c.lastShown) <= ACTIVE_WITHIN_DAYS)
     .sort((a, b) => dayOf(b.firstShown) - dayOf(a.firstShown)).slice(0, max);
 }
 
@@ -55,16 +63,17 @@ async function videoIdOf(previewUrl) {
 }
 
 export const toAd = (c, { studio, now, videoId, advertiserId }) => ({
-  source: 'google', libraryId: `google-${c.creativeId}`, adLibraryLink: adLink(c.advertiserId, c.creativeId),
+  source: 'google', libraryId: `google-${c.creativeId}`, adLibraryLink: adLink(c.advertiserId, c.creativeId), format: formatOfCode(c.format),
   competitorApp: null, packageName: '', studio, pageName: c.advertiserName, pageUrl: centerUrl(c.advertiserId, ''),
   headline: null, duration: null, started: c.firstShown, lastShown: c.lastShown,
   daysRunning: Math.max(0, Math.floor((now - new Date(`${c.firstShown}T00:00:00Z`)) / DAY)), copies: null, active: true, platforms: [],
-  videoUrl: videoId ? youtubeLink(videoId) : null, posterUrl: videoId ? thumbnailLink(videoId) : null, foundByQuery: advertiserId, euReach: null
+  videoUrl: videoId ? youtubeLink(videoId) : null, posterUrl: videoId ? thumbnailLink(videoId) : null, imageUrl: c.format === FORMAT_CODES.video ? null : c.imageUrl ?? null, foundByQuery: advertiserId, euReach: null
 });
 
 const wallOf = (url, text) => /google\.com\/sorry\//.test(url) || /unusual traffic|not a robot|captcha/i.test(text) ? 'Google showed an unusual-traffic check or captcha' : null;
 
-export async function collectGoogle({ studio, max = 20, now = new Date(), log = () => {} }) {
+// Each format is read through the Center's own filter, so one format's ads cannot fill the first page of another's.
+export async function collectGoogle({ studio, max = 20, formats = ['video'], now = new Date(), log = () => {} }) {
   const report = { source: 'google', studio, runDate: now.toISOString(), advertiser: null, seen: 0, ads: [], stopped: null };
   const browser = await launch();
   try {
@@ -86,16 +95,18 @@ export async function collectGoogle({ studio, max = 20, now = new Date(), log = 
     const advertiser = pickAdvertiser(parseSuggestions(await waitFor('SearchService/SearchSuggestions', 20000)), studio);
     if (!advertiser) { log(`${studio}: no advertiser with exactly that name in the Ads Transparency Center`); return report; }
     report.advertiser = advertiser;
-    answered.delete('SearchService/SearchCreatives');
-    await page.goto(centerUrl(advertiser.id), { waitUntil: 'domcontentloaded', timeout: 45000 });
-    const creatives = parseCreatives(await waitFor('SearchService/SearchCreatives', 30000));
-    report.stopped = wallOf(page.url(), await page.locator('body').innerText().catch(() => ''));
-    if (report.stopped) return report;
-    report.seen = creatives.length;
-    for (const c of pickRunning(creatives, now, max)) {
-      const videoId = c.previewUrl ? await videoIdOf(c.previewUrl) : null;
-      report.ads.push(toAd(c, { studio, now, videoId, advertiserId: advertiser.id }));
-      await sleep(300);
+    for (const format of formats) {
+      answered.delete('SearchService/SearchCreatives');
+      await page.goto(centerUrl(advertiser.id, `region=anywhere&format=${FORMAT_FILTERS[format]}`), { waitUntil: 'domcontentloaded', timeout: 45000 });
+      const creatives = parseCreatives(await waitFor('SearchService/SearchCreatives', 30000));
+      report.stopped = wallOf(page.url(), await page.locator('body').innerText().catch(() => ''));
+      if (report.stopped) return report;
+      report.seen += creatives.length;
+      for (const c of pickRunning(creatives, now, max, [format])) {
+        const videoId = format === 'video' && c.previewUrl ? await videoIdOf(c.previewUrl) : null;
+        report.ads.push(toAd(c, { studio, now, videoId, advertiserId: advertiser.id }));
+        if (format === 'video') await sleep(300); // paces the preview reads above
+      }
     }
     log(`${studio}: Google advertiser ${advertiser.id}, read ${report.seen}, kept ${report.ads.length}`);
   } finally { await browser.close(); }

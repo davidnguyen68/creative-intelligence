@@ -1,25 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" role="img" aria-labelledby="title desc">
-<title id="title">Local-first research and separate team workflow</title><desc id="desc">The default path uses an app name and optional GDD or specification to research comparable apps and record findings locally. A distinct team path uses Notion for shared collection, approvals, analysis, briefs and review.</desc>
-<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker></defs>
-<rect width="900" height="760" rx="24" fill="#f7f9fc"/>
-<text x="450" y="48" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#172b4d">Research locally by default; collaborate separately</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1032" role="img" aria-labelledby="title desc">
+<title id="title">Skill 1 local research, step by step, and the separate team workflow</title><desc id="desc">Seven steps of a local run, each labelled with the selection criterion it applies: approve the scope, find apps on Google Play, pick comparable apps, check the 100,000-install floor, read running ads in three formats, choose up to 20 distinct ads per format by days running then copies, and save the summary, videos and pictures locally. Below, the separate team workflow collects video ads only through shared Notion approvals.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker><marker id="arrowp" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#7253a4"/></marker></defs>
+<rect width="900" height="1032" rx="24" fill="#f7f9fc"/>
 <g font-family="Arial,sans-serif" fill="#172b4d">
-<rect x="70" y="95" width="760" height="250" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/>
-<text x="450" y="132" text-anchor="middle" font-size="21" font-weight="700">Default · local-first research</text>
-<rect x="105" y="165" width="190" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="200" y="201" text-anchor="middle" font-size="17" font-weight="700">App name</text><text x="200" y="229" text-anchor="middle" font-size="14">GDD or doc is optional</text>
-<path d="M298 215h48" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="355" y="165" width="200" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="455" y="201" text-anchor="middle" font-size="17" font-weight="700">Research</text><text x="455" y="229" text-anchor="middle" font-size="14">Use accessible context</text>
-<path d="M558 215h48" stroke="#4566a5" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="615" y="165" width="180" height="100" rx="14" fill="#fff" stroke="#4566a5" stroke-width="2"/><text x="705" y="201" text-anchor="middle" font-size="17" font-weight="700">Local findings</text><text x="705" y="229" text-anchor="middle" font-size="14">No Notion required</text>
-<text x="450" y="388" text-anchor="middle" font-size="14" fill="#5d477f">Separate team workflow; local work does not transfer automatically</text>
-<rect x="70" y="420" width="760" height="270" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/>
-<text x="450" y="458" text-anchor="middle" font-size="21" font-weight="700">Team workflow · shared Notion approvals</text>
-<rect x="95" y="500" width="160" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="175" y="538" text-anchor="middle" font-size="16" font-weight="700">Connect</text><text x="175" y="564" text-anchor="middle" font-size="13">Team workspace</text><text x="175" y="584" text-anchor="middle" font-size="13">and app hub</text>
-<path d="M258 552h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="295" y="500" width="160" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="375" y="538" text-anchor="middle" font-size="16" font-weight="700">Find and collect</text><text x="375" y="568" text-anchor="middle" font-size="13">Named approvals</text>
-<path d="M458 552h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="495" y="500" width="160" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="575" y="538" text-anchor="middle" font-size="16" font-weight="700">Analyse and draft</text><text x="575" y="568" text-anchor="middle" font-size="13">Review gates</text>
-<path d="M658 552h30" stroke="#7253a4" stroke-width="3" marker-end="url(#arrow)"/>
-<rect x="695" y="500" width="110" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="750" y="538" text-anchor="middle" font-size="16" font-weight="700">Test</text><text x="750" y="568" text-anchor="middle" font-size="13">Team review</text>
-<text x="450" y="650" text-anchor="middle" font-size="14" fill="#42526e">Local research does not automatically import or sync documents to Notion.</text>
+<text x="450" y="48" text-anchor="middle" font-size="27" font-weight="700">Skill 1 local research: how a run picks its ads</text>
+<rect x="40" y="80" width="820" height="678" rx="18" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/>
+<text x="450" y="116" text-anchor="middle" font-size="20" font-weight="700">Default · local research on the teammate's computer</text>
+<text x="806" y="150" text-anchor="end" font-size="13" font-weight="700" fill="#42526e">CRITERION APPLIED</text>
+<rect x="70" y="162" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="193" r="18" fill="#4566a5"/><text x="104" y="199" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">1</text>
+<text x="136" y="189" font-size="17" font-weight="700">Approve the scope</text>
+<text x="136" y="211" font-size="14" fill="#42526e">App, search words, sources, 20 per format, 100K install floor</text>
+<rect x="660" y="179" width="146" height="28" rx="14" fill="#f1f3f6" stroke="#c1c7d0" stroke-width="1.5"/><text x="733.0" y="198" text-anchor="middle" font-size="13" font-weight="700" fill="#42526e">Teammate, in chat</text>
+<path d="M104 224v8" stroke="#4566a5" stroke-width="3"/><path d="M98 231h12l-6 9z" fill="#4566a5"/>
+<rect x="70" y="242" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="273" r="18" fill="#4566a5"/><text x="104" y="279" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">2</text>
+<text x="136" y="269" font-size="17" font-weight="700">Find apps on Google Play</text>
+<text x="136" y="291" font-size="14" fill="#42526e">Approved words, then Similar games of the best matches</text>
+<rect x="710" y="259" width="96" height="28" rx="14" fill="#f1f3f6" stroke="#c1c7d0" stroke-width="1.5"/><text x="758.0" y="278" text-anchor="middle" font-size="13" font-weight="700" fill="#42526e">Candidates</text>
+<path d="M104 304v8" stroke="#4566a5" stroke-width="3"/><path d="M98 311h12l-6 9z" fill="#4566a5"/>
+<rect x="70" y="322" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="353" r="18" fill="#4566a5"/><text x="104" y="359" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">3</text>
+<text x="136" y="349" font-size="17" font-weight="700">Pick comparable apps</text>
+<text x="136" y="371" font-size="14" fill="#42526e">Only apps with the described features, each with a reason</text>
+<rect x="725" y="339" width="81" height="28" rx="14" fill="#dfe9fb" stroke="#4566a5" stroke-width="1.5"/><text x="765.5" y="358" text-anchor="middle" font-size="13" font-weight="700" fill="#4566a5">1 · Apps</text>
+<path d="M104 384v8" stroke="#4566a5" stroke-width="3"/><path d="M98 391h12l-6 9z" fill="#4566a5"/>
+<rect x="70" y="402" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="433" r="18" fill="#4566a5"/><text x="104" y="439" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">4</text>
+<text x="136" y="429" font-size="17" font-weight="700">Check the install floor</text>
+<text x="136" y="451" font-size="14" fill="#42526e">Each pick's Play page; below 100K or unread is skipped</text>
+<rect x="725" y="419" width="81" height="28" rx="14" fill="#dfe9fb" stroke="#4566a5" stroke-width="1.5"/><text x="765.5" y="438" text-anchor="middle" font-size="13" font-weight="700" fill="#4566a5">1 · Apps</text>
+<path d="M104 464v8" stroke="#4566a5" stroke-width="3"/><path d="M98 471h12l-6 9z" fill="#4566a5"/>
+<rect x="70" y="482" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="513" r="18" fill="#4566a5"/><text x="104" y="519" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">5</text>
+<text x="136" y="509" font-size="17" font-weight="700">Read running ads</text>
+<text x="136" y="531" font-size="14" fill="#42526e">Meta active ads, Google shown within 7 days; all three formats</text>
+<rect x="631" y="499" width="175" height="28" rx="14" fill="#dfe9fb" stroke="#4566a5" stroke-width="1.5"/><text x="718.5" y="518" text-anchor="middle" font-size="13" font-weight="700" fill="#4566a5">2 Running · 3 Formats</text>
+<path d="M104 544v8" stroke="#4566a5" stroke-width="3"/><path d="M98 551h12l-6 9z" fill="#4566a5"/>
+<rect x="70" y="562" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="593" r="18" fill="#4566a5"/><text x="104" y="599" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">6</text>
+<text x="136" y="589" font-size="17" font-weight="700">Choose per format</text>
+<text x="136" y="611" font-size="14" fill="#42526e">Copies count once; longest running, then copies; 20 each</text>
+<rect x="574" y="579" width="232" height="28" rx="14" fill="#dfe9fb" stroke="#4566a5" stroke-width="1.5"/><text x="690.0" y="598" text-anchor="middle" font-size="13" font-weight="700" fill="#4566a5">4 Distinct · 5 Order · 6 Keep</text>
+<path d="M104 624v8" stroke="#4566a5" stroke-width="3"/><path d="M98 631h12l-6 9z" fill="#4566a5"/>
+<rect x="70" y="642" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
+<circle cx="104" cy="673" r="18" fill="#4566a5"/><text x="104" y="679" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">7</text>
+<text x="136" y="669" font-size="17" font-weight="700">Save on this computer</text>
+<text x="136" y="691" font-size="14" fill="#42526e">SUMMARY.md with the criteria, videos/, images/, ad text</text>
+<rect x="667" y="659" width="139" height="28" rx="14" fill="#f1f3f6" stroke="#c1c7d0" stroke-width="1.5"/><text x="736.5" y="678" text-anchor="middle" font-size="13" font-weight="700" fill="#42526e">Teammate reviews</text>
+<text x="450" y="736" text-anchor="middle" font-size="14" fill="#42526e">Up to 20 video, 20 image + text and 20 text-only ads. Days running is not a measure of results.</text>
+<text x="450" y="792" text-anchor="middle" font-size="14" fill="#5d477f">Separate team workflow; local work does not transfer automatically</text>
+<rect x="40" y="812" width="820" height="190" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/>
+<text x="450" y="848" text-anchor="middle" font-size="20" font-weight="700">Team workflow · shared Notion approvals · video ads only</text>
+<rect x="70" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="153.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Connect</text>
+<text x="153.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Team workspace</text>
+<text x="153.0" y="950" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">and app hub</text>
+<path d="M240 920h12" stroke="#7253a4" stroke-width="3"/><path d="M251 914v12l9 -6z" fill="#7253a4"/>
+<rect x="268" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="351.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Find and collect</text>
+<text x="351.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">1M+ installs;</text>
+<text x="351.0" y="950" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">named approval</text>
+<path d="M438 920h12" stroke="#7253a4" stroke-width="3"/><path d="M449 914v12l9 -6z" fill="#7253a4"/>
+<rect x="466" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="549.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Analyse and draft</text>
+<text x="549.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Top 10 videos;</text>
+<text x="549.0" y="950" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">review gates</text>
+<path d="M636 920h12" stroke="#7253a4" stroke-width="3"/><path d="M647 914v12l9 -6z" fill="#7253a4"/>
+<rect x="664" y="870" width="166" height="100" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="747.0" y="906" text-anchor="middle" font-size="16" font-weight="700">Test</text>
+<text x="747.0" y="932" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">Team review</text>
 </g></svg>

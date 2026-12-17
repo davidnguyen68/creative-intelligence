@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 763" role="img" aria-labelledby="title desc">
+<title id="title">How skill 1 picks the ads, and why</title><desc id="desc">A table of the six criteria for skill 1 local research. Each row gives the rule a local run applies, the reason for it, and the team Notion flow's own rule for comparison: apps with at least 100,000 installs, running ads only, three formats counted separately, distinct creatives with no per-app cap, longest running then most copies, and up to 20 per format.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#4566a5"/></marker><marker id="arrowp" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#7253a4"/></marker></defs>
+<rect width="900" height="763" rx="24" fill="#f7f9fc"/>
+<g font-family="Arial,sans-serif" fill="#172b4d">
+<text x="450" y="48" text-anchor="middle" font-size="27" font-weight="700">How skill 1 picks the ads, and why</text>
+<text x="450" y="78" text-anchor="middle" font-size="15" fill="#42526e">Agreed for local research. The install floor and each format's limit can be changed when a teammate approves a run.</text>
+<rect x="40" y="100" width="630" height="599" rx="14" fill="#eef5ff" stroke="#4566a5" stroke-width="2"/>
+<rect x="670" y="100" width="190" height="599" rx="14" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/>
+<text x="54" y="132" font-size="12" font-weight="700" fill="#4566a5">CRITERION</text>
+<text x="184" y="132" font-size="12" font-weight="700" fill="#4566a5">RULE IN A LOCAL RUN</text>
+<text x="454" y="132" font-size="12" font-weight="700" fill="#4566a5">WHY</text>
+<text x="684" y="132" font-size="12" font-weight="700" fill="#7253a4">TEAM NOTION FLOW</text>
+<line x1="52" y1="150" x2="848" y2="150" stroke="#c1c7d0" stroke-width="1"/>
+<circle cx="68" cy="178" r="15" fill="#4566a5"/><text x="68" y="183" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">1</text>
+<text x="92" y="183" font-size="16" font-weight="700">Apps</text>
+<text x="184" y="176" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Matches the described features</text>
+<text x="184" y="195" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">and has at least 100,000 Google</text>
+<text x="184" y="214" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Play installs (editable). Unread</text>
+<text x="184" y="233" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">installs never pass.</text>
+<text x="454" y="176" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">Ads come from proven,</text>
+<text x="454" y="195" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">comparable games.</text>
+<text x="684" y="176" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">1,000,000 installs and</text>
+<text x="684" y="195" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">an update within 90</text>
+<text x="684" y="214" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">days</text>
+<line x1="52" y1="256" x2="848" y2="256" stroke="#c1c7d0" stroke-width="1"/>
+<circle cx="68" cy="284" r="15" fill="#4566a5"/><text x="68" y="289" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">2</text>
+<text x="92" y="289" font-size="16" font-weight="700">Running</text>
+<text x="184" y="282" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Meta active ads; Google ads shown</text>
+<text x="184" y="301" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">within the last 7 days.</text>
+<text x="454" y="282" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">Shows what competitors run</text>
+<text x="454" y="301" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">now.</text>
+<text x="684" y="282" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">The same</text>
+<line x1="52" y1="326" x2="848" y2="326" stroke="#c1c7d0" stroke-width="1"/>
+<circle cx="68" cy="354" r="15" fill="#4566a5"/><text x="68" y="359" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">3</text>
+<text x="92" y="359" font-size="16" font-weight="700">Formats</text>
+<text x="184" y="352" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Video, image + text (one picture</text>
+<text x="184" y="371" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">or a carousel) and text only,</text>
+<text x="184" y="390" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">each counted separately.</text>
+<text x="454" y="352" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">One format cannot crowd out</text>
+<text x="454" y="371" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">the others.</text>
+<text x="684" y="352" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">Video only</text>
+<line x1="52" y1="413" x2="848" y2="413" stroke="#c1c7d0" stroke-width="1"/>
+<circle cx="68" cy="441" r="15" fill="#4566a5"/><text x="68" y="446" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">4</text>
+<text x="92" y="446" font-size="16" font-weight="700">Distinct</text>
+<text x="184" y="439" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Copies of one video, picture or</text>
+<text x="184" y="458" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">ad text count once; the</text>
+<text x="184" y="477" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">longest-running copy is kept with</text>
+<text x="184" y="496" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">its copy count. No cap per app.</text>
+<text x="454" y="439" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">The places go to different</text>
+<text x="454" y="458" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">creatives, wherever they</text>
+<text x="454" y="477" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">come from.</text>
+<text x="684" y="439" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">One row per ad; at</text>
+<text x="684" y="458" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">most 3 per studio in</text>
+<text x="684" y="477" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">the analysis top 10</text>
+<line x1="52" y1="519" x2="848" y2="519" stroke="#c1c7d0" stroke-width="1"/>
+<circle cx="68" cy="547" r="15" fill="#4566a5"/><text x="68" y="552" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">5</text>
+<text x="92" y="552" font-size="16" font-weight="700">Order</text>
+<text x="184" y="545" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Within each format, longest</text>
+<text x="184" y="564" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">running first, then most copies.</text>
+<text x="454" y="545" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">An ad a competitor keeps</text>
+<text x="454" y="564" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">running and copies is one</text>
+<text x="454" y="583" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">they keep paying for.</text>
+<text x="684" y="545" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">The same order picks</text>
+<text x="684" y="564" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">the analysis top 10</text>
+<line x1="52" y1="606" x2="848" y2="606" stroke="#c1c7d0" stroke-width="1"/>
+<circle cx="68" cy="634" r="15" fill="#4566a5"/><text x="68" y="639" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">6</text>
+<text x="92" y="639" font-size="16" font-weight="700">Keep</text>
+<text x="184" y="632" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">Up to 20 per format (editable),</text>
+<text x="184" y="651" font-size="14" font-weight="400" text-anchor="start" fill="#172b4d">so at most 60 distinct ads.</text>
+<text x="454" y="632" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">Each format gets its own</text>
+<text x="454" y="651" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">places; the teammate sets</text>
+<text x="454" y="670" font-size="14" font-weight="400" text-anchor="start" fill="#42526e">the size of a run.</text>
+<text x="684" y="632" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">A cap per studio on</text>
+<text x="684" y="651" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">the collect card (20</text>
+<text x="684" y="670" font-size="14" font-weight="400" text-anchor="start" fill="#5d477f">by default)</text>
+<text x="450" y="737" text-anchor="middle" font-size="14" fill="#42526e">Days running shows how long an ad has run, not how well it performed. Google ads are advertiser matches, not verified app matches.</text>
+</g></svg>

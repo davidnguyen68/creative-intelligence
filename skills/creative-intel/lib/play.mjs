@@ -64,3 +64,24 @@ export async function findCandidates({ words, seedCount = 15, reads = MAX_DETAIL
   } finally { await browser.close(); }
   return [...candidates.values()];
 }
+
+// Reads each app's own Play page for its installs and last update. A page that fails is recorded with its error and
+// the rest are still read; a wall or block answers as such an error.
+export async function readApps(apps) {
+  const browser = await launch();
+  const page = await (await browser.newContext({ locale: 'en-US' })).newPage();
+  const read = new Map();
+  try {
+    for (const app of apps) {
+      try {
+        await sleep(PAUSE);
+        const response = await page.goto(app.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        if (!response?.ok()) throw Error(`Google Play answered ${response?.status() ?? 'nothing'}`);
+        await sleep(1500);
+        const { installs, updated } = readDetail(await page.locator('body').innerText());
+        read.set(app.id, { installs, updated });
+      } catch (error) { read.set(app.id, { installs: null, error: error.message.split('\n')[0] }); }
+    }
+  } finally { await browser.close(); }
+  return read;
+}

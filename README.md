@@ -39,7 +39,7 @@ Skill 1 defaults to local-first research; an app name is enough to begin, and an
 
 ![Local research in seven steps, from the approved scope through the install floor and three ad formats to the summary, above the separate team workflow.](docs/diagrams/workflow.svg)
 
-Local findings stay in `research-local/<app>/<run>/`, outside Git: videos, pictures, ad text, the summary and the manual export. A separately confirmed Studio report contains only the reviewed text and table; the media stays local. In team workflows, Notion is the shared board and holds approved competitor MP4 and picture attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
+Local findings stay in `research-local/<app>/<run>/`, outside Git: videos, pictures, ad text, the summary and the manual export. A separately confirmed Studio report contains only the reviewed text and table; the media stays local. The agent uses an [offline decision check](skills/creative-intel/references/studio-report.md#offline-decision-check) to evaluate connector observations, not to connect or write. In team workflows, Notion is the shared board and holds approved competitor MP4 and picture attachments; reav analysis downloads local working copies only on the designated video-home computer, and local media stays outside the repository.
 
 ![Local research files and media stay on the teammate's computer; an optional confirmed text report can go to a chosen Studio page, separately from team records.](docs/diagrams/system-boundaries.svg)
 

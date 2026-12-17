@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check Studio report decisions offline before creation or recovery, with automated coverage for invalid destinations, missing tools, cancellation, duplicates and uncertain saves.
+
 - Bind local research to the approved features and settings, with an optional maximum of comparable apps; changed settings need a new run and approval.
 - Produce a reviewed text-only report and safe CSV alongside local results. A teammate may separately confirm a connector save under a verified Hyper Cats Studio page; failed or uncertain saves fall back to the manual export and never retry blindly. Media remains local and the team workflow remains separate.
 

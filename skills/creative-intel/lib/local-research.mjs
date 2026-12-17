@@ -10,6 +10,7 @@ import { rankAds } from './ads.mjs';
 import { collectStudio } from './adlibrary.mjs';
 import { collectGoogle } from './googleads.mjs';
 import { download, AD_MEDIA_HOSTS, assertAdKey } from './media.mjs';
+import { exportModel, toCsv } from './local-export.mjs';
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const slug = text => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -134,6 +135,16 @@ async function persist(root, dir, run, ads) {
   const tmp = `${target}.${randomBytes(8).toString('hex')}.tmp`;
   await writeFile(tmp, summary(run, ads), { flag: 'wx' });
   await rename(tmp, target);
+  if (run.phase === 'done') {
+    const model = exportModel(run, ads);
+    for (const [name, content] of [['REPORT.md', model.summary], ['ADS.csv', toCsv(model)], ['EXPORT.json', `${JSON.stringify(model, null, 2)}\n`]]) {
+      const dest = join(dir, name);
+      await ensureDestination(root, dest);
+      const temporary = `${dest}.${randomBytes(8).toString('hex')}.tmp`;
+      await writeFile(temporary, content, { flag: 'wx' });
+      await rename(temporary, dest);
+    }
+  }
 }
 
 export function picksFrom(input, candidates, maxApps) {
@@ -315,7 +326,7 @@ export async function main(args) {
           if (pool.some(a => a.libraryId === ad.libraryId)) continue;
           assertAdKey(ad.libraryId);
           media.set(ad.libraryId, ad.format === 'video' ? [ad.videoUrl] : ad.imageUrls);
-          pool.push({ source: 'Meta', format: ad.format, libraryId: ad.libraryId, adLibraryLink: ad.adLibraryLink, studio, pageName: ad.pageName, competitorApp: ad.competitorApp, packageName: ad.packageName, started: ad.started, daysRunning: ad.daysRunning, copies: ad.copies, headline: ad.headline, adText: ad.adText });
+          pool.push({ source: 'Meta', format: ad.format, libraryId: ad.libraryId, adLibraryLink: ad.adLibraryLink, studio, pageName: ad.pageName, competitorApp: ad.competitorApp, packageName: ad.packageName, started: ad.started, daysRunning: ad.daysRunning, copies: ad.copies, headline: ad.headline, adText: ad.adText, active: ad.active, duration: ad.duration, platforms: ad.platforms, euReach: ad.euReach });
         }
         if (result.stopped) { await persist(root, dir, run, []); break; }
       } catch (error) { run.sourcesResult[`Meta: ${studio}`] = `Failed: ${error.message.split('\n')[0]}`; }

@@ -1,4 +1,5 @@
-// Phase 2 reader: running video ads from the public Meta Ad Library in a fresh, logged-out Chrome.
+// Phase 2 reader: running ads from the public Meta Ad Library in a fresh, logged-out Chrome. The team flow reads video
+// ads only; local research reads every format and sorts each card into video, image (one picture or a carousel) or text.
 // No Facebook sign-in, no Meta API, no paid service. It stops, without retry, on a login wall or checkpoint.
 import { launch, sleep } from './browser.mjs';
 import { matchApp, parseStarted, daysRunning, parseEuReach, platformName, detectWall } from './ads.mjs';
@@ -7,18 +8,28 @@ const MAX_SEEN = 300;       // ads read per search, so a run stays slow and smal
 const STUDIO_BUDGET_MS = 7 * 60 * 1000;
 const PAUSE = 4000;
 
-const libraryUrl = (q) => `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&media_type=video&q=${encodeURIComponent(`"${q}"`)}&search_type=keyword_exact_phrase`;
+// Meta's media filter has no "image or text" value, so any format other than video alone is read with media_type=all.
+export const libraryUrl = (q, formats = ['video']) => `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&media_type=${formats.length === 1 && formats[0] === 'video' ? 'video' : 'all'}&q=${encodeURIComponent(`"${q}"`)}&search_type=keyword_exact_phrase`;
+
+// A card with a video is a video ad, even in a carousel that mixes videos and pictures; a card with only pictures is an
+// image ad (a carousel when it has several); a card with neither is a text ad.
+export const adFormat = ad => ad.videoUrl ? 'video' : ad.imageUrls?.length ? 'image' : 'text';
 
 // Reads every ad card in the page. The card holds no platform names, only icons, so their SVG paths are returned.
-function readAds() {
+// A page with one result has no sibling card to stop the climb, so it also stops below the page's own header.
+export function readAds() {
   const leaves = [...document.querySelectorAll('span,div')].filter(e => e.children.length === 0 && /^Library ID: \d+$/.test(e.textContent.trim()));
   return leaves.map(l => {
     let c = l;
-    while (c.parentElement && (c.parentElement.innerText.match(/Library ID:/g) || []).length === 1) c = c.parentElement;
+    while (c.parentElement && (c.parentElement.innerText.match(/Library ID:/g) || []).length === 1 && !c.parentElement.innerText.includes('Ad Library report')) c = c.parentElement;
     const lines = c.innerText.split('\n').map(s => s.trim()).filter(s => s && s !== '​');
     const find = re => lines.map(s => s.match(re)).find(Boolean);
     const sponsored = lines.indexOf('Sponsored');
+    const pageName = sponsored > 0 ? lines[sponsored - 1] : null;
     const v = c.querySelector('video');
+    // The page's own picture is a small avatar (class _8nqq, a 60x60 rendition, alt text the page name); every other
+    // picture in the card is the ad's.
+    const images = [...new Set([...c.querySelectorAll('img')].filter(i => i.src && !i.classList.contains('_8nqq') && !/_s60x60_|s60x60/.test(i.src) && !(i.alt && i.alt === pageName)).map(i => i.src))];
     const decode = href => { try { return href.includes('l.facebook.com/l.php') ? new URL(href).searchParams.get('u') : href; } catch { return href; } };
     const page = [...c.querySelectorAll('a')].find(a => /facebook\.com\/(?!l\.php|ads)/.test(a.href));
     const label = [...c.querySelectorAll('span,div')].find(e => e.children.length === 0 && e.textContent.trim() === 'Platforms');
@@ -27,9 +38,11 @@ function readAds() {
       active: lines.includes('Active'),
       startedText: find(/^Started running on (.+)$/)?.[1] ?? null,
       copies: Number(find(/^(\d+) ads? use this creative/)?.[1] ?? 1),
-      pageName: sponsored > 0 ? lines[sponsored - 1] : null,
+      pageName,
       pageUrl: page?.href ?? null,
       headline: sponsored >= 0 ? lines[sponsored + 1] ?? null : null,
+      adText: sponsored >= 0 ? lines.slice(sponsored + 1).filter(s => !/^\d+:\d+ \/ \d+:\d+$|^Low impression count$/.test(s)).join('\n') : '',
+      imageUrls: v ? [] : images,
       duration: find(/^\d+:\d+ \/ (\d+:\d+)$/)?.[1] ?? null,
       videoUrl: v?.src || null,
       posterUrl: v?.poster || null,
@@ -70,7 +83,11 @@ async function euReach(page, libraryId) {
 export const shortName = title => title.split(/\s*[:\-–—|]\s+/)[0].trim() || title;
 
 // Collects one studio's ads: its exact name first, then each unmatched app's short name and full Play title.
-export async function collectStudio({ studio, apps, max = 20, now = new Date(), log = () => {} }) {
+// `formats` names the formats kept; `max` stops reading a search once that many ads match. A caller that ranks every
+// match passes Infinity: each search is then read up to MAX_SEEN and every app's own names are searched too, since an
+// app's ads often run under a page named for the app and the studio's search misses some of them. `reach` opens each
+// kept ad's details for its EU reach.
+export async function collectStudio({ studio, apps, max = 20, formats = ['video'], reach = true, now = new Date(), log = () => {} }) {
   const browser = await launch();
   const report = { studio, runDate: now.toISOString(), attempts: [], ads: [], stopped: null };
   const matchedIds = () => new Set(report.ads.map(a => a.packageName));
@@ -78,12 +95,13 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
   try {
     const queries = [{ q: studio }, ...apps.flatMap(a => [...new Set([shortName(a.title), a.title])].map(q => ({ q, app: a })))];
     for (const { q, app } of queries) {
-      if (app ? matchedIds().has(app.id) : false) continue;
-      if (q !== studio && apps.every(a => matchedIds().has(a.id))) break;
+      const everyQuery = max === Infinity;
+      if (!everyQuery && app && matchedIds().has(app.id)) continue;
+      if (!everyQuery && q !== studio && apps.every(a => matchedIds().has(a.id))) break;
       if (Date.now() - started > STUDIO_BUDGET_MS) { report.timeBudgetUsed = true; break; }
       const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1400, height: 1000 } });
       const page = await context.newPage();
-      const url = libraryUrl(q);
+      const url = libraryUrl(q, formats);
       const attempt = { query: q, url, seen: 0, kept: 0, total: null, httpStatus: null };
       report.attempts.push(attempt);
       try {
@@ -105,7 +123,7 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
           attempt.seen = byId.size;
           report.stopped = await wallOf(page);
           if (report.stopped) break;
-          const kept = [...byId.values()].filter(ad => ad.videoUrl && matchApp(ad.storeLinks, apps)).length;
+          const kept = [...byId.values()].filter(ad => formats.includes(adFormat(ad)) && matchApp(ad.storeLinks, apps)).length;
           if (kept >= max || (attempt.total !== null && byId.size >= attempt.total)) break;
           stale = byId.size === before ? stale + 1 : 0;
           const shown = () => page.evaluate(() => (document.body.innerText.match(/Library ID:/g) || []).length);
@@ -118,18 +136,18 @@ export async function collectStudio({ studio, apps, max = 20, now = new Date(), 
         if (!report.stopped) report.stopped = await wallOf(page); // the last scroll may have brought a wall in
         for (const ad of byId.values()) {
           const m = matchApp(ad.storeLinks, apps);
-          if (!m || !ad.videoUrl || report.ads.some(a => a.libraryId === ad.libraryId) || report.ads.length >= max) continue;
+          if (!m || !formats.includes(adFormat(ad)) || report.ads.some(a => a.libraryId === ad.libraryId) || report.ads.length >= max) continue;
           const startedDate = parseStarted(ad.startedText);
           report.ads.push({
-            libraryId: ad.libraryId, adLibraryLink: `https://www.facebook.com/ads/library/?id=${ad.libraryId}`,
+            libraryId: ad.libraryId, adLibraryLink: `https://www.facebook.com/ads/library/?id=${ad.libraryId}`, format: adFormat(ad),
             competitorApp: m.app.title, packageName: m.app.id, studio, pageName: ad.pageName, pageUrl: ad.pageUrl,
             headline: ad.headline, duration: ad.duration, started: startedDate, daysRunning: daysRunning(startedDate, now),
             copies: ad.copies, active: ad.active, platforms: [...new Set(ad.platformIcons.map(platformName))],
-            storeLink: m.link, videoUrl: ad.videoUrl, posterUrl: ad.posterUrl, foundByQuery: q, euReach: null
+            storeLink: m.link, videoUrl: ad.videoUrl, posterUrl: ad.posterUrl, imageUrls: ad.imageUrls, adText: ad.adText, foundByQuery: q, euReach: null
           });
         }
         for (const ad of report.ads.filter(a => a.foundByQuery === q)) {
-          if (report.stopped) break;
+          if (report.stopped || !reach) break;
           const result = await euReach(page, ad.libraryId);
           ad.euReach = result.reach;
           report.stopped = result.wall;

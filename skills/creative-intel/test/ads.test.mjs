@@ -52,7 +52,7 @@ test('EU reach is read when the details show it and is null otherwise', () => {
 });
 
 // Intent: phase 2 searches the game's name as ads carry it (live Library: "Meowdoku" matched, the full Play title did not).
-import { shortName } from '../lib/adlibrary.mjs';
+import { shortName, libraryUrl } from '../lib/adlibrary.mjs';
 test('the app name is searched without the Play subtitle', () => {
   assert.equal(shortName('Meowdoku: Brain Puzzle Games'), 'Meowdoku');
   assert.equal(shortName('Queens Master: Sudoku Puzzle'), 'Queens Master');
@@ -83,4 +83,12 @@ test('a video is readable from Notion\'s MP4, or from a Google ad\'s YouTube lin
   assert.equal(videoSource({ libraryId: 'google-CR07574878651376730113', videoLink: null }), null, 'an HTML5 Google ad has no link');
   assert.equal(videoSource({ libraryId: 'google-CR07574878651376730113', videoLink: 'https://example.com/watch?v=Ab3_dEfGh1J' }), null);
   assert.equal(videoSource({ libraryId: '1120217957592147', videoLink: 'https://www.youtube.com/watch?v=Ab3_dEfGh1J' }), null, 'only Google ads are read from YouTube');
+});
+
+// Intent: CRI-59 widens local research to image and text ads while the team flow stays video only.
+test('the team flow searches Meta for video ads only; local research searches every media type', () => {
+  assert.match(libraryUrl('Playrix'), /&media_type=video&/);
+  assert.match(libraryUrl('Playrix', ['video', 'image', 'text']), /&media_type=all&/);
+  assert.match(libraryUrl('Playrix', ['image']), /&media_type=all&/);
+  assert.match(libraryUrl('Playrix'), /active_status=active&ad_type=all&country=ALL/);
 });

@@ -1,10 +1,11 @@
 // Intent: Google Ads Transparency Center ads are read by advertiser from the public page's own answers, keeping when each
 // ad was first and last shown and a YouTube link where the ad is a YouTube video (goal: extra source). The fixtures are real
-// logged-out reads of the advertiser Playrix: the first eight video ads of 10K and one ad's preview script.
+// logged-out reads of the advertiser Playrix: the first eight video ads of 10K and one ad's preview script; and, for local
+// research's image and text ads (CRI-59), the first three answers to the Image and Text filters for Hungry Studio.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { parseSuggestions, pickAdvertiser, parseCreatives, pickRunning, youtubeIdIn, centerUrl, adLink, toAd } from '../lib/googleads.mjs';
+import { parseSuggestions, pickAdvertiser, parseCreatives, pickRunning, youtubeIdIn, centerUrl, adLink, toAd, FORMAT_CODES } from '../lib/googleads.mjs';
 
 const fixture = async name => readFile(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const creatives = parseCreatives(JSON.parse(await fixture('google-playrix-creatives.json')));
@@ -27,7 +28,7 @@ test('a creative keeps its ids, its format and the days it was first and last sh
   assert.equal(creatives.length, 8);
   assert.deepEqual(creatives[0], {
     advertiserId: 'AR07574878651376730113', creativeId: 'CR14063957280760528897', format: 3, firstShown: '2026-03-29', lastShown: '2026-12-16', advertiserName: 'Playrix',
-    previewUrl: creatives[0].previewUrl
+    previewUrl: creatives[0].previewUrl, imageUrl: null
   });
   assert.match(creatives[0].previewUrl, /^https:\/\/displayads-formats\.googleusercontent\.com\/ads\/preview\/content\.js\?/);
 });
@@ -57,4 +58,29 @@ test('an ad row keeps the studio, the first and last shown days, the days runnin
   assert.equal(ad.pageUrl, 'https://adstransparency.google.com/advertiser/AR07574878651376730113');
   const html5 = toAd(creatives[0], { studio: 'Playrix', now: NOW, videoId: null, advertiserId: 'AR07574878651376730113' });
   assert.deepEqual([html5.videoUrl, html5.posterUrl], [null, null]);
+});
+
+const images = parseCreatives(JSON.parse(await fixture('google-hungry-image.json')));
+const texts = parseCreatives(JSON.parse(await fixture('google-hungry-text.json')));
+const HUNGRY_READ = new Date('2026-11-10T09:00:00Z');
+
+test('CRI-59 the Center\'s Text, Image and Video filters answer format codes 1, 2 and 3', () => {
+  assert.deepEqual(FORMAT_CODES, { text: 1, image: 2, video: 3 });
+  assert.deepEqual([...new Set(texts.map(c => c.format))], [1]);
+  assert.deepEqual([...new Set(images.map(c => c.format))], [2]);
+});
+
+test('CRI-59 an image or text ad keeps the archived picture the Center shows for it', () => {
+  assert.equal(images[0].imageUrl, 'https://tpc.googlesyndication.com/archive/simgad/15807957761031405055');
+  assert.equal(texts[0].imageUrl, 'https://tpc.googlesyndication.com/archive/simgad/522727553761895314');
+  const ad = toAd(texts[0], { studio: 'Hungry Studio, s. r. o.', now: HUNGRY_READ, videoId: null, advertiserId: texts[0].advertiserId });
+  assert.deepEqual([ad.format, ad.imageUrl, ad.videoUrl, ad.started, ad.lastShown], ['text', 'https://tpc.googlesyndication.com/archive/simgad/522727553761895314', null, '2026-10-18', '2026-11-09']);
+  assert.equal(toAd(creatives[0], { studio: 'Playrix', now: NOW, videoId: null, advertiserId: 'AR07574878651376730113' }).format, 'video');
+});
+
+test('CRI-59 local research keeps running image and text ads; the team flow\'s default stays video only', () => {
+  const all = [...creatives, ...images, ...texts];
+  assert.deepEqual(pickRunning(all, HUNGRY_READ, 20, ['image', 'text']).map(c => c.creativeId).sort(), [...images.slice(0, 2), ...texts].map(c => c.creativeId).sort(), 'the third image was last shown on 31 October, over 7 days before');
+  assert.ok(pickRunning(all, HUNGRY_READ, 20).every(c => c.format === 3));
+  assert.equal(pickRunning([...images, ...texts], new Date('2026-12-17T09:00:00Z'), 20, ['image', 'text']).length, 0, 'last shown over 7 days before the read');
 });

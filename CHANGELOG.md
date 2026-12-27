@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the local edit and original instrumental score for the 23-second Palm Reader labelled-palm film. The private inputs and export stay outside Git; neither research workflow changes.
+
 - Check Studio report decisions offline before creation or recovery, with automated coverage for invalid destinations, missing tools, cancellation, duplicates and uncertain saves.
 
 - Bind local research to the approved features and settings, with an optional maximum of comparable apps; changed settings need a new run and approval.

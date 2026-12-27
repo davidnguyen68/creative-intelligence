@@ -47,6 +47,10 @@ The local-first run and team Notion run have different inputs and approval bound
 
 ![Who does what in a local run, from the teammate's approval to the summary, alongside the separate Notion approval sequence.](docs/diagrams/run-sequence.svg)
 
+## Private film source
+
+The [Palm Reader labelled-palm cut](scripts/palm-reader/README.md) is a separate local render, not part of either research workflow or the skill package. Only the edit and original music source live in Git. The approved artwork, prototype captures and finished film stay private.
+
 ## Development
 
 Run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.

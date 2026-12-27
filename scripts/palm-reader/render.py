@@ -1,4 +1,4 @@
-"""Render the private Palm Reader film from the five approved production stills."""
+"""Render the private Palm Reader film from its private production inputs."""
 
 import argparse
 from functools import lru_cache
@@ -17,6 +17,7 @@ FPS = 30
 INK = '#241e39'
 CREAM = '#fff6e9'
 MINT = '#76e5d1'
+SCREEN = (720, 1560)
 # Coordinates are registered to the unscaled cutout, so the tracking survives a zoom.
 LINES = [
     ('Heart line', '#ff765e', [(361, 469), (307, 451), (259, 413), (234, 366)]),
@@ -91,6 +92,16 @@ def label(frame, index, age):
     frame.paste(layer, (x, y), mask)
 
 
+def recording(path, frames):
+    raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(path),
+                          '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                         check=True, stdout=subprocess.PIPE).stdout
+    size = SCREEN[0] * SCREEN[1] * 3
+    if len(raw) != size * frames:
+        raise ValueError(f'{path.name} must hold {frames} frames of {SCREEN[0]} x {SCREEN[1]}.')
+    return [Image.frombytes('RGB', SCREEN, raw[i:i+size]) for i in range(0, len(raw), size)]
+
+
 class Film:
     def __init__(self, inputs):
         hand = Image.open(inputs / 'hand.png').convert('RGBA')
@@ -98,14 +109,15 @@ class Film:
         self.shadow = self.mask.filter(ImageFilter.GaussianBlur(12)).point(lambda a: a//3)
         self.hand = hand.convert('RGB')
         self.wood = Image.open(inputs / 'wood.png').convert('RGB')
-        self.screens = {key: Image.open(inputs / (key + '.png')).convert('RGB')
-                        for key in ('scan', 'choice', 'result')}
-        if (hand.size != (492, 750) or self.wood.size != hand.size
-                or any(s.size != (297, 629) for s in self.screens.values())):
-            raise ValueError('Use the approved cutout, wood and three native screen crops.')
+        result = Image.open(inputs / 'result.png').convert('RGB')
+        if hand.size != (492, 750) or self.wood.size != hand.size or result.size != SCREEN:
+            raise ValueError('hand.png and wood.png must be 492 x 750, result.png 720 x 1560.')
+        self.screens = {'scan': recording(inputs / 'scan.mp4', 27),
+                        'choice': recording(inputs / 'choice.mp4', 112), 'result': [result]}
         # The outline stays still as the hand enters, then disappears with the ad layer.
-        self.outline = self.mask.filter(ImageFilter.MaxFilter(17))
-        self.outline.paste(0, (0, 0, *hand.size), self.mask.filter(ImageFilter.MaxFilter(9)))
+        # One contour band of the blurred mask keeps the fingertips round and the sides smooth.
+        self.outline = self.mask.filter(ImageFilter.GaussianBlur(7)).point(
+            lambda v: round(255 * max(0, min(1, (v-28)/10, (74-v)/10))))
         self.outline.paste(0, (0, 650, 492, 750))
 
     def phone(self, key, elapsed):
@@ -113,8 +125,8 @@ class Film:
         draw = ImageDraw.Draw(canvas)
         choice = key == 'choice'
         text(draw, 95, 'Match your lines' if choice else 'Palm Reader', 56)
-        width = round((484 if choice else 418) - 26 * (1-ease(elapsed/.31)))
-        height = round(width * 629 / 297)
+        width = round((474 if choice else 410) - 26 * (1-ease(elapsed/.31)))
+        height = round(width * SCREEN[1] / SCREEN[0])
         x, y = (720-width)//2, (1360-height)//2 if choice else (1240-height)//2
         radius = round(width * .12)
         shadow = Image.new('L', SIZE)
@@ -122,7 +134,10 @@ class Film:
                                                 radius+10, fill=64)
         canvas.paste(INK, (0, 0, *SIZE), shadow.filter(ImageFilter.GaussianBlur(18)))
         draw.rounded_rectangle((x-11, y-11, x+width+10, y+height+10), radius+11, fill=INK)
-        screen = self.screens[key].resize((width, height), Image.Resampling.LANCZOS)
+        shots = self.screens[key]
+        # The nudge keeps float error at an exact frame boundary from repeating a frame.
+        shot = shots[min(int(elapsed * FPS + .1), len(shots) - 1)]
+        screen = shot.resize((width, height), Image.Resampling.LANCZOS)
         mask = Image.new('L', screen.size)
         ImageDraw.Draw(mask).rounded_rectangle((1, 1, width-2, height-2), radius, fill=255)
         canvas.paste(screen, (x, y), mask)
@@ -185,7 +200,11 @@ def render(inputs, output):
         write_score(music)
         command = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-n', '-f', 'rawvideo',
                    '-pix_fmt', 'rgb24', '-s', '720x1280', '-r', str(FPS), '-i', '-',
-                   '-i', str(music), '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p',
+                   '-i', str(music), '-vf',
+                   'scale=out_color_matrix=bt709:out_range=tv,'
+                   # Untagged video is read as BT.601 or BT.709 depending on the player.
+                   'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv',
+                   '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p',
                    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(output)]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
             with encoder.stdin as stream:

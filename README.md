@@ -49,7 +49,7 @@ The local-first run and team Notion run have different inputs and approval bound
 
 ## Private film source
 
-The [Palm Reader films](scripts/palm-reader/README.md), a labelled-palm cut and a glowing-line cut, are separate local renders, not part of either research workflow or the skill package. The [Paperly film](scripts/paperly/README.md) is a test of the same kind of render built on free stock video. Only the edit and original music source live in Git. The generated hand footage and voice, stock clips, prototype recordings and finished films stay private, and each film's rebuild inputs are kept with it.
+The [Palm Reader films](scripts/palm-reader/README.md), a labelled-palm cut and a glowing-line cut, are separate local renders, not part of either research workflow or the skill package. The [Paperly film](scripts/paperly/README.md) is a test of the same kind of render built on free stock video. The [ClipKeep films](scripts/clipkeep/README.md), with a dog, a cat and a raccoon, use free stock video too. Only the edit and original music source live in Git. The generated hand footage and voice, stock clips, prototype recordings and finished films stay private, and each film's rebuild inputs are kept with it.
 
 ## Development
 

@@ -46,12 +46,13 @@ def draw(n):
 
 def encode(folder, output):
     write_score(folder / 'score.wav', FRAMES / FPS)
+    # AAC pushes the short clicks above the loudness limit, so the limit and bitrate leave them room.
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-framerate', str(FPS), '-i', folder / '%04d.png',
-        '-i', folder / 'score.wav', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=9', '-ar', '48000',
+        '-i', folder / 'score.wav', '-af', 'loudnorm=I=-14:TP=-2.5:LRA=9', '-ar', '48000',
         '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264',
         '-preset', 'slow', '-crf', '17', '-maxrate', '9M', '-bufsize', '14M', '-colorspace', 'bt709',
-        '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '192k',
+        '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '320k',
         '-t', str(FRAMES / FPS), '-movflags', '+faststart', output], check=True)
 
 

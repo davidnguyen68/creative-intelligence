@@ -55,7 +55,11 @@ A 22-second film shot like a phone video of a hand at home. The hand moves in cl
    | `scan.mp4` | 188 frames, 720 × 1560 at 30 per second: the scan of the prototype’s sample hand |
    | `choice.mp4` | 89 frames, 720 × 1560 at 30 per second: the Heart line question and one pick |
 
-   The hand clips were generated with Google Flow (Omni 1.2 Flash) from a generated start picture; nobody was filmed. The clips carry Google’s visible star mark; keep it uncovered. The voice is made up, generated locally with Qwen3-TTS VoiceDesign from a written description, so it copies no person. The line points and hand tracing in `glow.py` fit this footage only; new footage needs new ones.
+   The hand clips were generated with Google Flow (Omni 1.2 Flash) from a generated start picture; nobody was filmed. The clips carry Google’s visible star mark; keep it uncovered. The line points and hand tracing in `glow.py` fit this footage only; new footage needs new ones.
+   The voice is one made-up woman, so it copies no person. It is made locally in two steps with [mlx-audio](https://github.com/Blaizzy/mlx-audio), which needs a Mac with Apple silicon:
+
+   1. `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit`, seed 41, speaks a reference once. Description: “A young woman of about twenty-five with a warm, clear, soft voice. She speaks close and relaxed, like a friend showing you something on her phone, quietly curious and pleased. Natural American accent.” Words: “Hold your hand up to the window. See that line under your fingers? Stay with me, and look closely. It starts here, and it curves like this. That is the part people miss. Now let me show you the rest.”
+   2. `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit` reads each line in that voice, given the reference and its words. The pack holds the chosen takes, trimmed of silence.
 2. Use the same tools as the labelled-palm cut. From the repository root:
 
    ```sh

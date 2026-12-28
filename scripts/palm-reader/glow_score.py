@@ -7,7 +7,7 @@ import numpy as np
 RATE = 48000
 SECONDS = 22
 # When each of voice-0.wav to voice-5.wav starts; the captions and labels follow these.
-VOICE = [.5, 2.4, 5.25, 7.0, 8.9, 10.65]
+VOICE = [.5, 2.4, 5.25, 7.0, 8.95, 10.85]
 
 
 def read_voice(path):
@@ -93,7 +93,7 @@ def write_score(path, inputs):
             pluck(at + step * .4, chord[degree] + 12, .09, .3 - .3 * step)
     whoosh(15.5, .5, .13)
     whoosh(20.55, .6, .13)
-    for at, note in [(.55, 85), (7.0, 81), (8.9, 83), (10.65, 85), (19.25, 81), (19.8, 88)]:
+    for at, note in [(.55, 85), (7.0, 81), (8.95, 83), (10.85, 85), (19.25, 81), (19.8, 88)]:
         pluck(at, note, .13)
 
     for number, at in enumerate(VOICE):

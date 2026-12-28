@@ -22,8 +22,9 @@ CREAM = '#fff6e9'
 MINT = '#76e5d1'
 SCREEN = (720, 1560)
 # Points sit on the creases of the first frame of hold.mp4, the pose both clips share.
+# The outer heart point stops short of the palm's edge, which turns away as the fingers curl.
 LINES = [
-    ('Heart line', '#ff765e', [(533, 768), (493, 743), (450, 711), (415, 680), (388, 645),
+    ('Heart line', '#ff765e', [(501, 748), (476, 731), (450, 711), (415, 680), (388, 645),
                                (375, 605), (362, 567)]),
     ('Head line', '#30c7b8', [(272, 610), (302, 623), (330, 648), (360, 680), (390, 720),
                               (425, 765), (455, 803)]),

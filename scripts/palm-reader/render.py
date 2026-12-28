@@ -274,25 +274,29 @@ class Film:
         return frame
 
 
+def encode(film, seconds, music, output):
+    command = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-n', '-f', 'rawvideo',
+               '-pix_fmt', 'rgb24', '-s', '720x1280', '-r', str(FPS), '-i', '-',
+               '-i', str(music), '-vf',
+               'scale=out_color_matrix=bt709:out_range=tv,'
+               # Untagged video is read as BT.601 or BT.709 depending on the player.
+               'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv',
+               '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p',
+               '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(output)]
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+        with encoder.stdin as stream:
+            for n in range(seconds * FPS):
+                stream.write(film.frame(n / FPS).tobytes())
+        if encoder.wait():
+            raise RuntimeError('Film encoding failed')
+
+
 def render(inputs, output):
     film = Film(inputs)
     with tempfile.TemporaryDirectory() as scratch:
         music = Path(scratch) / 'score.wav'
         write_score(music)
-        command = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-n', '-f', 'rawvideo',
-                   '-pix_fmt', 'rgb24', '-s', '720x1280', '-r', str(FPS), '-i', '-',
-                   '-i', str(music), '-vf',
-                   'scale=out_color_matrix=bt709:out_range=tv,'
-                   # Untagged video is read as BT.601 or BT.709 depending on the player.
-                   'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv',
-                   '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p',
-                   '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(output)]
-        with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-            with encoder.stdin as stream:
-                for n in range(SECONDS * FPS):
-                    stream.write(film.frame(n / FPS).tobytes())
-            if encoder.wait():
-                raise RuntimeError('Film encoding failed')
+        encode(film, SECONDS, music, output)
 
 
 if __name__ == '__main__':

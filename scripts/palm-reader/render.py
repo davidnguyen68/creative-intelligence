@@ -198,7 +198,8 @@ class Film:
         draw = ImageDraw.Draw(canvas)
         choice = key == 'choice'
         text(draw, 95, 'Match your lines' if choice else 'Palm Reader', 56)
-        width = round((474 if choice else 410) - 26 * (1-ease(elapsed/.31)))
+        width = round((474 if choice else 410) - 26 * (1-ease(elapsed/.31))
+                      + (8 * elapsed if key == 'result' else 0))
         height = round(width * SCREEN[1] / SCREEN[0])
         x, y = (720-width)//2, (1360-height)//2 if choice else (1240-height)//2
         radius = round(width * .12)
@@ -209,7 +210,9 @@ class Film:
         draw.rounded_rectangle((x-11, y-11, x+width+10, y+height+10), radius+11, fill=INK)
         shots = self.screens[key]
         # The nudge keeps float error at an exact frame boundary from repeating a frame.
-        shot = shots[min(int(elapsed * SCREEN_FPS + .1), len(shots) - 1)]
+        # The choice joins its recording late, which leaves 1.6 seconds to read before the pick.
+        skipped = 1.75 if choice else 0
+        shot = shots[min(int((elapsed + skipped) * SCREEN_FPS + .1), len(shots) - 1)]
         screen = Image.fromarray(shot).resize((width, height), Image.Resampling.LANCZOS)
         mask = Image.new('L', screen.size)
         ImageDraw.Draw(mask).rounded_rectangle((1, 1, width-2, height-2), radius, fill=255)
@@ -225,22 +228,19 @@ class Film:
     def frame(self, t):
         if t >= 20:
             return self.phone('result', t-20)
-        if 9.25 <= t < 13:
-            return self.phone('choice', t-9.25)
-        if 5.1 <= t < 6:
-            return self.phone('scan', t-5.1)
+        if t >= 16.9:
+            return self.phone('choice', t-16.9)
+        if t >= 16:
+            return self.phone('scan', t-16)
         opening, scan = t < 4, 4 <= t < 6
         # The opening ends as the fingers curl and open.mp4 starts curled, so the cut is quiet.
-        # The app scan covers the small jump between the two parts of open.mp4.
-        if opening:
-            key, start = 'hold', t
-        elif scan:
-            key, start = 'open', t - 3.05
-        elif t < 13:
-            key, start = 'open', t - 3.25
-        else:
-            key, start = 'hold', t - 10.05
-        number = int(start * FPS + .1)
+        # From 4 to 16 seconds the hand plays as one unbroken shot. hold.mp4 starts and ends in
+        # the pose that ends open.mp4; backwards, it does not repeat the opening's movement.
+        key, number = 'hold', round(t * FPS)
+        if not opening:
+            key, number = 'open', number - 73
+            if number >= len(self.clips['open']):
+                key, number = 'hold', 382 - number
         camera = sway(t)
         source = cv2.warpAffine(self.clips[key][number], camera, SIZE, flags=cv2.INTER_CUBIC)
         frame = Image.fromarray(source)
@@ -250,7 +250,7 @@ class Film:
             frame.paste('white', (0, 0, *SIZE), self.outline)
         if t >= 6:
             frame = ImageOps.grayscale(frame).convert('RGB')
-        ages = [10, 10, 10] if opening else [t-7, t-13.25, t-16]
+        ages = [10, 10, 10] if opening else [t-7, t-10, t-13]
         for i, age in enumerate(ages):
             path = self.paths[key][i][number] @ camera[:, :2].T + camera[:, 2]
             illuminate(frame, i, age, path)
@@ -265,10 +265,10 @@ class Film:
             draw.rounded_rectangle((90, 62, 630, 204), 34, fill=INK)
             text(draw, 112, 'Line up your palm', 48, 'white')
             draw.rounded_rectangle((130, 156, 590, 178), 11, fill='#665f7c')
-            draw.rounded_rectangle((130, 156, 154+436*ease((t-4)/.99), 178), 11, fill=MINT)
+            draw.rounded_rectangle((130, 156, 154+436*ease((t-4)/1.75), 178), 11, fill=MINT)
         else:
             draw.rounded_rectangle((120, 82, 600, 184), 34, fill=INK)
-            text(draw, 133, 'Find the lines' if t < 7 else 'Match your lines', 48, 'white')
+            text(draw, 133, 'Find the lines', 48, 'white')
         for i, age in enumerate(ages):
             label(frame, i, age)
         return frame

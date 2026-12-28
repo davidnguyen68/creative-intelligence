@@ -47,7 +47,7 @@ def write_score(path):
 
     # Short accents correspond to the changing picture, not to a spoken script.
     for at, note in [(4.2, 74), (4.45, 77), (4.7, 81), (5.05, 86), (7, 81),
-                     (9.25, 79), (13.25, 77), (16, 74), (18.5, 72), (20, 74)]:
+                     (10, 79), (13, 77), (16, 74), (18.5, 72), (20, 74)]:
         glass(at, note, .21, -.15)
 
     for beat in range(26):

@@ -49,7 +49,7 @@ The local-first run and team Notion run have different inputs and approval bound
 
 ## Private film source
 
-The [Palm Reader labelled-palm cut](scripts/palm-reader/README.md) is a separate local render, not part of either research workflow or the skill package. Only the edit and original music source live in Git. The generated hand footage, prototype recordings and finished film stay private, and the rebuild inputs are kept with the film.
+The [Palm Reader films](scripts/palm-reader/README.md), a labelled-palm cut and a glowing-line cut, are separate local renders, not part of either research workflow or the skill package. Only the edit and original music source live in Git. The generated hand footage and voice, prototype recordings and finished films stay private, and each film's rebuild inputs are kept with it.
 
 ## Development
 

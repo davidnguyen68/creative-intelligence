@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add the local edit and original instrumental score for the 23-second Palm Reader labelled-palm film. The private inputs and export stay outside Git; neither research workflow changes.
+- Add the local edit and original instrumental score for the 23-second Palm Reader labelled-palm film. The hand is moving footage from a video model, and the palm lines follow it. The private inputs and export stay outside Git; neither research workflow changes.
 
 - Check Studio report decisions offline before creation or recovery, with automated coverage for invalid destinations, missing tools, cancellation, duplicates and uncertain saves.
 

@@ -7,22 +7,28 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from score import SECONDS, write_score
 
 SIZE = (720, 1280)
-FPS = 30
+# The hand footage is 24 frames per second; matching it keeps every finger movement even.
+FPS = 24
+SCREEN_FPS = 30
 INK = '#241e39'
 CREAM = '#fff6e9'
 MINT = '#76e5d1'
 SCREEN = (720, 1560)
-# Coordinates are registered to the unscaled cutout, so the tracking survives a zoom.
+# Points sit on the creases of the first frame of hold.mp4, the pose both clips share.
 LINES = [
-    ('Heart line', '#ff765e', [(361, 469), (307, 451), (259, 413), (234, 366)]),
-    ('Head line', '#30c7b8', [(178, 405), (242, 416), (274, 452), (314, 496)]),
-    ('Life line', '#a686ff', [(159, 446), (272, 373), (265, 551), (171, 584)]),
+    ('Heart line', '#ff765e', [(533, 768), (493, 743), (450, 711), (415, 680), (388, 645),
+                               (375, 605), (362, 567)]),
+    ('Head line', '#30c7b8', [(272, 610), (302, 623), (330, 648), (360, 680), (390, 720),
+                              (425, 765), (455, 803)]),
+    ('Life line', '#a686ff', [(302, 636), (318, 665), (328, 700), (333, 745), (332, 790),
+                              (324, 830), (304, 862), (274, 885), (228, 897)]),
 ]
 
 
@@ -43,43 +49,103 @@ def dot(draw, x, y, radius, color):
     draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=color)
 
 
-def curve(points, fraction):
-    t = np.linspace(0, fraction, 90)[:, None]
-    a, b, c, d = np.array(points)
-    return [tuple(p) for p in (1-t)**3*a + 3*t*(1-t)**2*b + 3*t*t*(1-t)*c + t**3*d]
+def smooth(points, count=60):
+    # Catmull-Rom passes through every crease point; a Bezier would cut the corners.
+    p = np.array([points[0], *points, points[-1]], float)
+    t = np.linspace(0, len(points) - 1.001, count)
+    i, f = t.astype(int), (t % 1)[:, None]
+    a, b, c, d = p[i], p[i+1], p[i+2], p[i+3]
+    return .5 * (2*b + (c-a)*f + (2*a-5*b+4*c-d)*f**2 + (3*b-a-3*c+d)*f**3)
 
 
-def illuminate(frame, index, age):
+def follow(reference, frames, paths):
+    """Return each path's position in every frame, moved with the skin around it."""
+    palm = np.zeros(reference.shape, np.uint8)
+    cv2.fillPoly(palm, [np.int32([(215, 650), (285, 565), (470, 580), (535, 700), (460, 900),
+                                  (330, 950), (205, 910), (150, 770)])], 255)
+    origin = cv2.goodFeaturesToTrack(reference, 500, .004, 9, mask=palm).reshape(-1, 2)
+    points = np.concatenate(paths)
+    apart = np.linalg.norm(points[:, None] - origin[None], axis=2)
+    near = np.exp(-(apart / 34) ** 2 / 2) + 1e-9
+    guess, moved = origin.copy(), []
+    for frame in frames:
+        # Matching to the reference instead of the previous frame leaves no drift to build up.
+        found, good, _ = cv2.calcOpticalFlowPyrLK(
+            reference, frame, origin.reshape(-1, 1, 2), guess.reshape(-1, 1, 2).copy(),
+            winSize=(31, 31), maxLevel=2, flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
+        shift = found.reshape(-1, 2) - origin
+        good = good.ravel() == 1
+        # A finger crossing the palm pulls single features away; the skin around them wins.
+        plane = np.c_[origin, np.ones(len(origin))]
+        fit, _ = cv2.estimateAffine2D(origin[good], origin[good] + shift[good],
+                                      ransacReprojThreshold=5)
+        expected = plane @ fit.T - origin
+        good &= np.linalg.norm(shift - expected, axis=1) < 9
+        weight = near * good
+        total = weight.sum(1, keepdims=True)
+        blend = np.minimum(total / .5, 1)
+        local = weight @ shift / np.maximum(total, 1e-9)
+        whole = np.c_[points, np.ones(len(points))] @ fit.T - points
+        moved.append(points + blend * local + (1 - blend) * whole)
+        guess = np.float32(origin + np.where(good[:, None], shift, expected))
+    padded = np.pad(np.array(moved), ((2, 2), (0, 0), (0, 0)), mode='edge')
+    moved = sum(w * padded[i:len(padded)-4+i] for i, w in enumerate([1, 4, 6, 4, 1])) / 16
+    return np.split(moved, np.cumsum([len(p) for p in paths])[:-1], axis=1)
+
+
+def sway(t):
+    """The generated camera is locked off; this is the drift of a phone held in one hand."""
+    angle = .0042 * sin(.83*t + .4) + .0017 * sin(2.3*t)
+    x = 5.5 * sin(.71*t + 1.1) + 1.8 * sin(1.9*t + .3)
+    y = 7 * sin(.57*t) + 2.2 * sin(2.1*t + 2)
+    zoom = 1.045 + .006 * sin(.47*t)
+    a, b = zoom * cos(angle), zoom * sin(angle)
+    return np.array([[a, -b, 360 + x - 360*a + 640*b], [b, a, 640 + y - 360*b - 640*a]])
+
+
+def warm(frame, life):
+    """Match the bluish skin on the thumb pad to the rest of the palm."""
+    x, y = life[42] - (112, 34)
+    spot = Image.new('L', frame.size)
+    ImageDraw.Draw(spot).ellipse((x-62, y-88, x+62, y+88), fill=255)
+    red, green, blue = frame.split()
+    warmer = Image.merge('RGB', (red.point(lambda v: min(255, round(v*1.05))), green,
+                                 blue.point(lambda v: round(v*.93))))
+    frame.paste(warmer, (0, 0), spot.filter(ImageFilter.GaussianBlur(26)))
+
+
+def illuminate(frame, index, age, path):
     if age < 0:
         return
-    _, color, points = LINES[index]
+    color = LINES[index][1]
     progress = ease(age / 1.18)
-    path = curve(points, progress)
+    path = [tuple(p) for p in path[:max(2, round(progress * len(path)))]]
     x, y = path[-1]
     glow = Image.new('L', frame.size)
     pen = ImageDraw.Draw(glow)
-    pen.line(path, fill=205, width=15, joint='curve')
-    dot(pen, x, y, 17 - 9 * progress, 255)
-    frame.paste(color, (0, 0, *frame.size), glow.filter(ImageFilter.GaussianBlur(8)))
+    pen.line(path, fill=190, width=24, joint='curve')
+    dot(pen, x, y, 26 - 14 * progress, 255)
+    frame.paste(color, (0, 0, *frame.size), glow.filter(ImageFilter.GaussianBlur(12)))
     # Supersample the thin rim so it stays smooth while the hand moves.
-    stroke = Image.new('RGBA', (960, 1040))
+    left, top, width, height = 140, 480, 460, 500
+    stroke = Image.new('RGBA', (width*3, height*3))
     pen = ImageDraw.Draw(stroke)
-    local = [((u-140)*4, (v-340)*4) for u, v in path]
-    for width, fill in [(40, '#fffaf1'), (28, color)]:
-        pen.line(local, fill=fill, width=width, joint='curve')
+    local = [((u-left)*3, (v-top)*3) for u, v in path]
+    for thick, fill in [(45, '#fffaf1'), (31, color)]:
+        pen.line(local, fill=fill, width=thick, joint='curve')
         for point in [local[0], local[-1]]:
-            dot(pen, *point, width / 2, fill)
+            dot(pen, *point, thick / 2, fill)
     if progress < 1:
-        dot(pen, *local[-1], 21, 'white')
-    stroke = stroke.resize((240, 260), Image.Resampling.LANCZOS)
-    frame.paste(stroke, (140, 340), stroke)
+        dot(pen, *local[-1], 26, 'white')
+    stroke = stroke.resize((width, height), Image.Resampling.LANCZOS)
+    frame.paste(stroke, (left, top), stroke)
 
 
 def label(frame, index, age):
     if age < .76:
         return
     name, color, _ = LINES[index]
-    x, y = [(439, 810), (439, 910), (35, 993)][index]
+    x, y = [(458, 866), (458, 962), (22, 948)][index]
     alpha = ease((age - .76) / .36)
     x += round((1-alpha) * (42 if index != 2 else -42))
     layer = Image.new('RGBA', (246, 82))
@@ -92,33 +158,39 @@ def label(frame, index, age):
     frame.paste(layer, (x, y), mask)
 
 
-def recording(path, frames):
+def recording(path, frames, size):
     raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(path),
                           '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
                          check=True, stdout=subprocess.PIPE).stdout
-    size = SCREEN[0] * SCREEN[1] * 3
-    if len(raw) != size * frames:
-        raise ValueError(f'{path.name} must hold {frames} frames of {SCREEN[0]} x {SCREEN[1]}.')
-    return [Image.frombytes('RGB', SCREEN, raw[i:i+size]) for i in range(0, len(raw), size)]
+    if len(raw) != size[0] * size[1] * 3 * frames:
+        raise ValueError(f'{path.name} must hold {frames} frames of {size[0]} x {size[1]}.')
+    return np.frombuffer(raw, np.uint8).reshape(frames, size[1], size[0], 3)
 
 
 class Film:
     def __init__(self, inputs):
-        hand = Image.open(inputs / 'hand.png').convert('RGBA')
-        self.mask = hand.getchannel('A')
-        self.shadow = self.mask.filter(ImageFilter.GaussianBlur(12)).point(lambda a: a//3)
-        self.hand = hand.convert('RGB')
-        self.wood = Image.open(inputs / 'wood.png').convert('RGB')
         result = Image.open(inputs / 'result.png').convert('RGB')
-        if hand.size != (492, 750) or self.wood.size != hand.size or result.size != SCREEN:
-            raise ValueError('hand.png and wood.png must be 492 x 750, result.png 720 x 1560.')
-        self.screens = {'scan': recording(inputs / 'scan.mp4', 27),
-                        'choice': recording(inputs / 'choice.mp4', 112), 'result': [result]}
-        # The outline stays still as the hand enters, then disappears with the ad layer.
+        mask = Image.open(inputs / 'hand-mask.png').convert('L')
+        if mask.size != SIZE or result.size != SCREEN:
+            raise ValueError('hand-mask.png must be 720 x 1280, result.png 720 x 1560.')
+        self.screens = {'scan': recording(inputs / 'scan.mp4', 27, SCREEN),
+                        'choice': recording(inputs / 'choice.mp4', 112, SCREEN),
+                        'result': [np.array(result)]}
+        self.clips = {'open': recording(inputs / 'open.mp4', 144, SIZE),
+                      'hold': recording(inputs / 'hold.mp4', 240, SIZE)}
+        gray = {key: [cv2.cvtColor(f, cv2.COLOR_RGB2GRAY) for f in clip]
+                for key, clip in self.clips.items()}
+        paths = [smooth(points) for _, _, points in LINES]
+        # open.mp4 ends in the shared pose, so it is followed from its last frame back.
+        back = follow(gray['hold'][0], gray['open'][::-1], paths)
+        self.paths = {'hold': follow(gray['hold'][0], gray['hold'], paths),
+                      'open': [path[::-1] for path in back]}
         # One contour band of the blurred mask keeps the fingertips round and the sides smooth.
-        self.outline = self.mask.filter(ImageFilter.GaussianBlur(7)).point(
-            lambda v: round(255 * max(0, min(1, (v-28)/10, (74-v)/10))))
-        self.outline.paste(0, (0, 650, 492, 750))
+        # It stays still on screen, placed where the camera has the open hand at five seconds.
+        mask = Image.fromarray(cv2.warpAffine(np.array(mask), sway(5), SIZE))
+        self.outline = mask.filter(ImageFilter.GaussianBlur(11)).point(
+            lambda v: round(255 * max(0, min(1, (v-22)/10, (62-v)/10))))
+        self.outline.paste(0, (0, 960, 720, 1280))
 
     def phone(self, key, elapsed):
         canvas = Image.new('RGB', SIZE, CREAM)
@@ -136,8 +208,8 @@ class Film:
         draw.rounded_rectangle((x-11, y-11, x+width+10, y+height+10), radius+11, fill=INK)
         shots = self.screens[key]
         # The nudge keeps float error at an exact frame boundary from repeating a frame.
-        shot = shots[min(int(elapsed * FPS + .1), len(shots) - 1)]
-        screen = shot.resize((width, height), Image.Resampling.LANCZOS)
+        shot = shots[min(int(elapsed * SCREEN_FPS + .1), len(shots) - 1)]
+        screen = Image.fromarray(shot).resize((width, height), Image.Resampling.LANCZOS)
         mask = Image.new('L', screen.size)
         ImageDraw.Draw(mask).rounded_rectangle((1, 1, width-2, height-2), radius, fill=255)
         canvas.paste(screen, (x, y), mask)
@@ -156,40 +228,48 @@ class Film:
             return self.phone('choice', t-9.25)
         if 5.1 <= t < 6:
             return self.phone('scan', t-5.1)
-        opening = t < 4
-        scan = 4 <= t < 6
-        entering = 1-ease((t-4)/.78) if scan else 0
-        dx, dy = round(-22*entering), round(163*entering)
-        scene = self.wood.copy()
-        scene.paste('#321c0d', (dx-11, dy+7, dx+481, dy+757), self.shadow)
-        scene.paste(self.hand, (dx, dy), self.mask)
+        opening, scan = t < 4, 4 <= t < 6
+        # The opening ends as the fingers curl and open.mp4 starts curled, so the cut is quiet.
+        # The app scan covers the small jump between the two parts of open.mp4.
+        if opening:
+            key, start = 'hold', t
+        elif scan:
+            key, start = 'open', t - 3.05
+        elif t < 13:
+            key, start = 'open', t - 3.25
+        else:
+            key, start = 'hold', t - 10.05
+        number = int(start * FPS + .1)
+        camera = sway(t)
+        source = cv2.warpAffine(self.clips[key][number], camera, SIZE, flags=cv2.INTER_CUBIC)
+        frame = Image.fromarray(source)
+        if t < 6:
+            warm(frame, self.paths[key][2][number] @ camera[:, :2].T + camera[:, 2])
         if scan:
-            scene.paste('white', (0, 0, *scene.size), self.outline)
+            frame.paste('white', (0, 0, *SIZE), self.outline)
         if t >= 6:
-            scene = ImageOps.grayscale(scene).convert('RGB')
+            frame = ImageOps.grayscale(frame).convert('RGB')
         ages = [10, 10, 10] if opening else [t-7, t-13.25, t-16]
         for i, age in enumerate(ages):
-            illuminate(scene, i, age)
-
-        scale = 1.69 + .065 * sin(t * .76) if not scan else 1.66
-        frame = scene.transform(SIZE, Image.Transform.AFFINE,
-                                (1/scale, 0, 225 - 360/scale, 0, 1/scale, 422 - 655/scale),
-                                resample=Image.Resampling.BICUBIC)
+            path = self.paths[key][i][number] @ camera[:, :2].T + camera[:, 2]
+            illuminate(frame, i, age, path)
         draw = ImageDraw.Draw(frame)
         if opening:
-            draw.rectangle((0, 0, 720, 187), fill=CREAM)
-            text(draw, 53, 'S A M P L E   R E A D I N G', 26, '#68517b')
-            text(draw, 118, 'The Empath', 80)
+            draw.rounded_rectangle((90, 62, 630, 204), 34, fill=CREAM)
+            text(draw, 96, 'S A M P L E   R E A D I N G', 25, '#68517b')
+            text(draw, 152, 'The Empath', 74)
+            draw.rounded_rectangle((30, 1150, 282, 1222), 30, fill=INK)
+            text(draw, 1186, 'Palm Reader', 35, 'white', 156)
         elif scan:
-            draw.rectangle((0, 0, 720, 187), fill=INK)
-            text(draw, 69, 'Line up your palm', 51, 'white')
-            draw.rounded_rectangle((107, 124, 613, 147), 12, fill='#665f7c')
-            draw.rounded_rectangle((107, 124, 132+481*ease((t-4)/.99), 147), 12, fill=MINT)
+            draw.rounded_rectangle((90, 62, 630, 204), 34, fill=INK)
+            text(draw, 112, 'Line up your palm', 48, 'white')
+            draw.rounded_rectangle((130, 156, 590, 178), 11, fill='#665f7c')
+            draw.rounded_rectangle((130, 156, 154+436*ease((t-4)/.99), 178), 11, fill=MINT)
+        else:
+            draw.rounded_rectangle((120, 82, 600, 184), 34, fill=INK)
+            text(draw, 133, 'Find the lines' if t < 7 else 'Match your lines', 48, 'white')
         for i, age in enumerate(ages):
             label(frame, i, age)
-        draw.rectangle((0, 1118, 720, 1280), fill=INK)
-        footer = 'Palm Reader' if t < 6 else 'Find the lines' if t < 7 else 'Match your lines'
-        text(draw, 1186, footer, 53, 'white')
         return frame
 
 

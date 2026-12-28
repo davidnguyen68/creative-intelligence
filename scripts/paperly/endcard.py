@@ -3,12 +3,13 @@
 import cv2
 import numpy as np
 
-from shot import (FPS, blur, enlarge, grade, grow, screen_mask, shrink, smooth, split, to_screen)
+from shot import (FPS, blur, enlarge, grade, grow, screen_mask, shrink, smooth, split, spread, to_screen)
 from track import SIZE
 
 COVER, UNCOVER, CLEAR = 10.30, 10.54, 10.78
 RISE, BUTTON, PULSES = UNCOVER + 0.12, UNCOVER + 0.95, (12.10, 12.67)
 DONE_SCREEN = 226
+WARMTH = np.array([-0.10, -0.02, 0.16], np.float32)
 YY, XX = np.mgrid[0:1920, 0:1080].astype(np.float32)
 
 
@@ -75,7 +76,7 @@ class EndCard:
 
     def hand(self, t):
         """The arm cut out of the clip, with its light and a clean edge."""
-        k = int(round(142 + (t - UNCOVER) * 20))
+        k = int(round(142 + (t - UNCOVER) * 15))
         frame, quad = np.array(self.desk.frames[k]), self.desk.quads[k]
         arm, _ = split(frame, quad)
         cx, cy = quad.mean(0)
@@ -90,14 +91,12 @@ class EndCard:
         # The white desk leaves a pale rim, so skin colour from further in is carried out over it.
         sure = (arm > 0.97).astype(np.uint8)
         core, colour = shrink(sure, 9).astype(np.float32), frame.astype(np.float32)
-        carried = total = 0
-        for sigma in (3, 7, 16):
-            carried = carried + blur(colour * core[..., None], sigma) * 10.0 ** (3 - sigma)
-            total = total + blur(core, sigma)[..., None] * 10.0 ** (3 - sigma)
         inside = np.maximum(blur(shrink(sure, 7).astype(np.float32), 1.5),
                             np.clip(grow(screen_mask(quad, 0.03).astype(np.float32), 5), 0, 1))[..., None]
-        colour = colour * inside + carried / np.maximum(total, 1e-30) * (1 - inside)
-        return self.desk.phone(colour, quad, DONE_SCREEN, view), np.clip(enlarge(mask, view), 0, 1)
+        colour = colour * inside + spread(colour, core) * (1 - inside)
+        # Beside the red card the clip's skin looks grey, so everything but the screen is warmed a little.
+        warm = (1 - enlarge(screen_mask(quad).astype(np.float32), view))[..., None] * WARMTH
+        return self.desk.phone(colour, quad, DONE_SCREEN, view) * (1 + warm), np.clip(enlarge(mask, view), 0, 1)
 
     def frame(self, n):
         t = n / FPS

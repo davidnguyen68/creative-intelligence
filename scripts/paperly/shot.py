@@ -9,16 +9,18 @@ from track import SIZE
 
 FPS = 25
 UNIT = np.float32([[0, 0], [1, 0], [1, 1], [0, 1]])
+# From pixels of the straight-on screen picture to screen units, with a margin of 30 pixels.
+RASTER = np.array([[1 / 600, 0, -0.05], [0, 1 / 1280, -30 / 1280], [0, 0, 1]])
 LUMA = np.array([0.0722, 0.7152, 0.2126], np.float32)
-# (film second, clip frame). The clip plays backwards first and turns so that the thumb lands
-# on the beat of each tap.
-TIMES = [(0, 199), (5.30, 127), (5.60, 119.6), (5.78, 119.2), (6.05, 121), (6.22, 119), (6.52, 110.5),
-         (6.68, 109.5), (7.25, 125), (8.0, 139), (8.75, 127), (9.20, 112), (9.45, 110), (9.95, 125),
-         (10.6, 136), (11.2, 142)]
+# (film second, clip frame). Only this end of the clip keeps the thumb off the screen, so it plays
+# slowly backwards and then forwards again, until just before the thumb lifts.
+TIMES = [(0, 199), (5.3, 135), (10.6, 181), (11.2, 183)]
 ENTER, SETTLED = 1.08, 1.62
 FIRST_SCREEN, LAST_SCREEN = 26, 275
-# Where the letter lies on the first clip frame's desk.
-CENTRE, WIDTH, HEIGHT, ANGLE = (530, 845), 600, 735, -17.5
+# Where the letter lies on the first clip frame's desk: under the phone, as when somebody scans it.
+CENTRE, WIDTH, HEIGHT, ANGLE = (530, 610), 600, 735, -17.5
+# The arm is drawn larger than the desk around it, as if the phone were held up over the letter.
+LIFT = 1.10
 
 
 def smooth(x, a, b):
@@ -70,6 +72,15 @@ def screen_mask(quad, pad=0.0):
     return fill(quad, rounded(-pad, -pad / 2, 1 + pad, 1 + pad / 2, 0.135))
 
 
+def spread(colour, core):
+    """The colour of the core carried outwards, for edges whose own colour is mixed with the background."""
+    carried = total = 0
+    for sigma in (3, 7, 16):
+        carried = carried + blur(colour * core[..., None], sigma) * 10.0 ** (3 - sigma)
+        total = total + blur(core, sigma)[..., None] * 10.0 ** (3 - sigma)
+    return carried / np.maximum(total, 1e-30)
+
+
 def drop_small(mask, area, value):
     _, labels, stats, _ = cv2.connectedComponentsWithStats(((mask > 0.5) == (value == 0)).astype(np.uint8))
     for j in range(1, len(stats)):
@@ -107,6 +118,31 @@ def split(frame, quad):
     return (mask * arm).astype(np.float32), (mask * (1 - arm)).astype(np.float32)
 
 
+def close_wrist(arm, frame, quad):
+    """Colour alone leaves holes in wrist and sleeve and a ragged lower side: draw that side as a curve."""
+    red = blur(cv2.cvtColor(frame.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)[..., 1], 1.2)
+    corner = quad[2]
+    columns = np.arange(int(corner[0]) - 95, int(corner[0]) + 90, 3)
+    low = np.array([700 + np.nonzero(red[700:900, x] > 12)[0].max(initial=0) for x in columns], float)
+    keep = np.ones(len(columns), bool)
+    for _ in range(5):
+        fit = np.polyfit((columns[keep] - corner[0]) / 100, low[keep], 3)
+        error = abs(np.polyval(fit, (columns - corner[0]) / 100) - low)
+        keep = error < max(2.5, np.percentile(error, 50))
+    y, x = np.arange(1920, dtype=np.float32)[:, None], np.arange(1080, dtype=np.float32)[None]
+    side = np.polyval(fit, np.minimum(x - corner[0], 95) / 100)
+    slope = (quad[2, 1] - quad[3, 1]) / (quad[2, 0] - quad[3, 0])
+    under = smooth(x, corner[0] - 125, corner[0] - 105) * (y > corner[1] + slope * (x - corner[0]) + 4)
+    arm = arm * (1 - under) + smooth(side - y, -1.0, 1.6) * under
+    arm = np.maximum(arm, fill(quad, rounded(-0.066, -0.022, 1.05, 1.036, 0.2)))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats((arm < 0.5).astype(np.uint8))
+    for j in range(1, len(stats)):
+        if stats[j, 1] > 5 and stats[j, 1] + stats[j, 3] < 1900 and stats[j, 0] > corner[0]:
+            arm[labels == j] = 1
+    inner = shrink((cv2.morphologyEx((arm > 0.5).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15)))), 17)
+    return np.maximum(arm, inner * (x > corner[0] + 20)).astype(np.float32)
+
+
 def surface(x, y):
     x, y = x / 1000 - 0.5, y / 1000 - 0.9
     return np.stack([np.ones_like(x), x, y, x * x, x * y, y * y, x**3, x * x * y, x * y * y, y**3], -1)
@@ -120,12 +156,24 @@ def grade(light):
 
 
 class Desk:
-    def __init__(self, frames, quads, desk, letter, screens):
-        self.frames, self.desk, self.screens = frames, desk, screens
+    def __init__(self, frames, quads, desk, letter, screens, finger):
+        self.frames, self.desk, self.screens, self.finger = frames, desk, screens, finger
         self.quads = gaussian_filter1d(quads, 0.7, axis=0, mode='nearest')
         self.clip_time = PchipInterpolator(*zip(*TIMES))
         self.set_letter(letter)
         self.clean = self.fit_clean_desk()
+        self.outline = self.trace_screen()
+
+    def trace_screen(self):
+        """Soft mask of the phone's screen seen straight on, notch included, averaged over the used frames."""
+        total = 0
+        for i in range(TIMES[1][1], TIMES[0][1], 3):
+            b, g, r = cv2.split(np.array(self.frames[i]).astype(np.float32))
+            place = cv2.getPerspectiveTransform(UNIT, self.quads[i].astype(np.float32)) @ RASTER
+            total = total + cv2.warpPerspective(g - np.maximum(r, b), place, (660, 1340),
+                                                flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP)
+        share = blur(total / np.median(total[300:1000, 100:560]), 1.5)
+        return smooth(share, 0.34, 0.66).astype(np.float32)
 
     def set_letter(self, image):
         """The letter as how much light it returns: 1 for paper, less for ink, with two soft folds."""
@@ -168,11 +216,14 @@ class Desk:
             colour.append(np.log(np.maximum(seen, 1e-3)))
         return np.linalg.lstsq(np.concatenate(at), np.concatenate(colour), rcond=None)[0]
 
-    def clean_desk(self, position):
+    def clean_desk(self, position, n):
+        """The empty desk in light, for a desk position given in film pixels."""
         gy, gx = np.mgrid[0:1920:8, 0:1080:8].astype(np.float64)
         p = np.linalg.inv(position) @ np.stack([gx.ravel(), gy.ravel(), np.ones(gx.size)])
         light = np.exp(surface(p[0], p[1]) @ self.clean).reshape(*gx.shape, 3)
-        return cv2.resize(light.astype(np.float32), SIZE, interpolation=cv2.INTER_LINEAR)
+        light = cv2.resize(light.astype(np.float32), SIZE, interpolation=cv2.INTER_LINEAR)
+        grain = np.random.default_rng(n * 7).normal(0, 1, (1920, 1080)).astype(np.float32)
+        return light * (1 + blur(grain, 1.2) * 0.018)[..., None]
 
     def clip_frame(self, n):
         """The nearest clip frame, moved to the in-between camera position so slow parts do not step."""
@@ -184,7 +235,7 @@ class Desk:
         if abs(at - k) > 0.02:
             frame = cv2.warpAffine(frame, move[:2], SIZE, flags=cv2.INTER_LANCZOS4,
                                    borderMode=cv2.BORDER_REPLICATE)
-        return frame, (np.c_[self.quads[k], np.ones(4)] @ move.T)[:, :2], position, k
+        return frame, (np.c_[self.quads[k], np.ones(4)] @ move.T)[:, :2], position
 
     def reflect(self, position, view):
         """What the desk returns once the letter lies on it, its own soft shadow included."""
@@ -206,25 +257,25 @@ class Desk:
         cover = cover[..., None]
         return blur(bare * (1 - cover) + drawn * cover, 0.55 * z)
 
-    def layers(self, n):
-        """The clip taken apart: clean desk, shadow of the arm, and the two mattes."""
-        frame, quad, position, k = self.clip_frame(n)
+    def arm(self, frame, quad, position):
+        """The arm's matte and the shadow it throws, filled in where the arm itself hides it."""
         light = to_light(frame.astype(np.float32))
         arm, rest = split(frame, quad)
-        plate = self.clean_desk(position)
+        arm = close_wrist(arm, frame, quad)
+        plate = self.clean_desk(position, 0)
         rows = np.arange(1920, dtype=np.float32)[:, None] * np.ones((1, 1080), np.float32)
         use = (1 - smooth(rows, 885, 985)) * (1 - blur(grow((rest > 0.2).astype(np.float32), 25), 9))
         use = np.maximum(use, grow(arm, 7))[..., None]
-        grain = np.random.default_rng(k * 7).normal(0, 1, (1920, 1080, 1)).astype(np.float32)
-        clean = plate * (1 + blur(grain, 0.8) * 0.013) * use + light * (1 - use)
-        seen = (1 - arm)[..., None] + 1e-3
-        shade = blur(light / np.maximum(plate, 1e-4) * seen, 2.2) / blur(seen, 2.2)
-        grey = (shade @ LUMA)[..., None]
-        shade = np.minimum(grey + (shade - grey) * 0.4, 1.02) * use + (1 - use)
-        return dict(frame=frame, quad=quad, position=position, arm=arm, rest=rest, clean=clean, shade=shade)
+        seen = (1 - grow(arm, 5))[..., None]
+        grey = ((light / np.maximum(plate, 1e-4)) @ LUMA)[..., None]
+        # A lifted hand leaves no dark contact line, so the shadow has a floor.
+        grey = np.clip(grey, 0.52, 1.02)
+        under = spread(np.repeat(grey, 3, 2), seen[..., 0])[..., :1]
+        shade = blur(grey * seen + np.clip(under, 0.52, 1.02) * (1 - seen), 2.2)
+        return arm, (shade * use + (1 - use)).astype(np.float32)
 
     def phone(self, frame, quad, n, view):
-        """Arm and phone in light, the green screen replaced: pixel = k * green + (1 - k) * thumb."""
+        """Arm and phone in light, the green screen replaced: pixel = k * green + (1 - k) * bezel."""
         f = enlarge(frame.astype(np.float32), view)
         quad = cv2.perspectiveTransform(quad[None].astype(np.float32), view)[0]
         b, g, r = cv2.split(f)
@@ -257,61 +308,62 @@ class Desk:
         magenta = near * np.clip(np.minimum(b, r) - g, 0, None)
         b, r = b - magenta, r - magenta
 
-        # Soft edges take the colour from just inside the thumb or bezel: the camera's coarse
+        # Soft edges take the colour from just inside the bezel: the camera's coarse
         # colour samples leave a dark rim there.
         band = grow((k > 0.02).astype(np.uint8), 5)
-        core = (1 - band).astype(np.float32)[..., None]
-        body, reach = to_light(cv2.merge([b, g, r])), blur(core, 3.2)
-        soft = blur(band.astype(np.float32), 1.2)[..., None] * np.clip(reach * 25, 0, 1)
-        body = (body / np.maximum(1 - k[..., None], 0.02) * (1 - soft)
-                + blur(body * core, 3.2) / np.maximum(reach, 1e-4) * soft)
+        body, soft = to_light(cv2.merge([b, g, r])), blur(band.astype(np.float32), 1.2)[..., None]
+        body = body * (1 - soft) + spread(body, (1 - band).astype(np.float32)) * soft
 
-        # Where no finger is near, the tracked outline draws the screen's border: the green steps there.
-        skin = shrink(((r - b > 28) & (r - g > 12) & (k < 0.5)).astype(np.uint8), 5) * (grow(inside, 25) > 0.5)
-        free = 1 - np.clip(blur(grow(skin, 31).astype(np.float32), 6), 0, 1)
+        # In one frame the green steps along the border and the notch, so their averaged outline draws them.
         back = cv2.getPerspectiveTransform(quad.astype(np.float32), UNIT)
         height = cv2.perspectiveTransform(np.stack([gx, gy], -1).astype(np.float32).reshape(1, -1, 2), back)
         height = cv2.resize(height.reshape(*gx.shape, 2)[..., 1].astype(np.float32), SIZE)
         ring = np.clip(blur(grow(inside, 13) - shrink(inside, 19), 2) * 1.6, 0, 1)
-        ring = ring * free * smooth(height, 0.055, 0.075)
-        border = blur(screen_mask(quad, -0.003).astype(np.float32), 0.6)
+        ring = np.maximum(ring, 1 - smooth(height, 0.06, 0.08))
+        border = cv2.warpPerspective(self.outline, np.linalg.inv(back) @ RASTER, SIZE, flags=cv2.INTER_AREA)
         cover = (k * (1 - ring) + border * ring).astype(np.float32)[..., None]
 
         name = f'{min(max(n, FIRST_SCREEN), LAST_SCREEN):04d}.png'
         ui = cv2.imread(str(self.screens / name))
         if ui is None:
             raise SystemExit(f'Missing app screen {name}')
-        ui = cv2.resize(ui, (590, 1277), interpolation=cv2.INTER_AREA).astype(np.float32)
+        # The browser blends the outermost pixels of a capture with the page behind it.
+        ui = cv2.resize(ui[2:-3, 2:-4], (590, 1277), interpolation=cv2.INTER_AREA).astype(np.float32)
         place = cv2.getPerspectiveTransform(np.float32([[0, 0], [590, 0], [590, 1277], [0, 1277]]),
                                             quad.astype(np.float32))
         lit = cv2.warpPerspective(to_light(ui), place, SIZE, flags=cv2.INTER_LINEAR,
                                   borderMode=cv2.BORDER_REPLICATE)
         lit = blur(lit, 0.55) * np.array([0.80, 0.80, 0.82], np.float32) + 0.0035
-        thumb_shade = np.where(k > 0.85, cv2.split(f)[1] / np.maximum(green[..., 1], 1), 1).astype(np.float32)
-        thumb_shade = np.clip(blur(thumb_shade, 4), 0.75, 1.05)[..., None]
-        return np.where(cover > 0.98, 0, body) * (1 - cover) + lit * thumb_shade * cover
+        return np.where(cover > 0.98, 0, body) * (1 - cover) + lit * cover
 
     def frame(self, n):
         t = n / FPS
-        view, y = camera(t), self.layers(n)
-        rest = np.clip(enlarge(y['rest'], view), 0, 1)[..., None]
-        desk = enlarge(y['clean'], view) * (self.reflect(y['position'], view) * (1 - rest) + rest)
+        view = camera(t)
+        frame, quad, position = self.clip_frame(n)
+        desk = self.clean_desk(view @ position, n) * self.reflect(position, view)
         if t >= ENTER:
-            desk = self.add_phone(desk, y, n, view)
+            c = quad.mean(0)
+            held = view @ np.array([[LIFT, 0, c[0] * (1 - LIFT)], [0, LIFT, c[1] * (1 - LIFT)], [0, 0, 1]])
+            desk = self.add_phone(desk, frame, quad, position, n, held)
         out = np.clip(to_screen(grade(desk)), 0, 255)
         return np.clip(out + 0.35 * (out - blur(out, 1.6)), 0, 255).astype(np.uint8)
 
-    def add_phone(self, desk, y, n, view):
+    def add_phone(self, desk, frame, quad, position, n, view):
         t = n / FPS
-        arm = np.clip(enlarge(y['arm'], view), 0, 1)[..., None]
-        shade = np.clip(enlarge(y['shade'], view), 0, 1.05)
-        phone = self.phone(y['frame'], y['quad'], n, view) * arm
+        arm, shade = self.arm(frame, quad, position)
+        arm = np.clip(enlarge(arm, view), 0, 1)[..., None]
+        # Held higher, the phone throws a wider and softer shadow a little further off.
+        shade = enlarge(shade, view)
+        off = cv2.warpAffine(shade, np.float32([[1, 0, -16], [0, 1, 26]]), SIZE, borderMode=cv2.BORDER_REPLICATE)
+        shade = np.clip(blur(np.minimum(blur(shade, 4), blur(off, 9)), 3), 0, 1.02)[..., None]
+        phone = self.phone(frame, quad, n, view) * arm
 
         def away(s):
             return (1 - np.clip((s - ENTER) / (SETTLED - ENTER), 0, 1)) ** 3
 
         if max(away(t + 0.5 / FPS), away(t - 0.5 / FPS)) <= 1e-4:
-            return desk * shade * (1 - arm) + phone
+            quad = cv2.perspectiveTransform(quad[None].astype(np.float32), view)[0]
+            return self.finger.over(desk * shade * (1 - arm) + phone, t, quad, arm[..., 0])
         # The clip's left border must not travel over the page as an edge in the shadow.
         edge = 1 - smooth(np.arange(1080, dtype=np.float32)[None, :, None], 40, 520)
         shade = 1 - (1 - shade) * (1 - min(away(t) * 8, 1) * edge)
@@ -331,10 +383,13 @@ class Desk:
 
 
 def camera(t):
-    """Slow push towards the phone. Letter and screens are drawn at the final size, so they stay sharp."""
+    """Slow push towards the phone, then along with it as the hand moves left.
+
+    Letter and screens are drawn at the final size, so they stay sharp.
+    """
     p = float(smooth(t, 1.5, 8.2))
-    z, x, y = 1.5 * (1 + 0.25 * p), 478 + 30 * p, 585 + 45 * p
-    return np.array([[z, 0, 540 - x * z], [0, z, y - 560 * z], [0, 0, 1.0]])
+    z, x = 1.5 + 0.2 * p, 485 + 25 * p - 52 * float(smooth(t, 6.3, 9.6))
+    return np.array([[z, 0, 540 - x * z], [0, z, 930 - 555 * z], [0, 0, 1.0]])
 
 
 def enlarge(image, view):

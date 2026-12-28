@@ -13,6 +13,7 @@ import endcard
 from letter import draw_letter
 from score import write_score
 from shot import FIRST_SCREEN, FPS, LAST_SCREEN, Desk
+from tap import Finger, read_taps
 from track import desk_motion, read_clip, screen_corners
 
 FRAMES, WORKERS = 330, 4
@@ -25,13 +26,15 @@ def prepare(inputs, folder):
     np.save(folder / 'clip.npy', clip)
     np.save(folder / 'screen.npy', screen_corners(clip))
     np.save(folder / 'desk.npy', desk_motion(clip))
+    np.save(folder / 'taps.npy', read_taps(inputs / 'tap-clip.mp4'))
     cv2.imwrite(str(folder / 'letter.png'), draw_letter())
 
 
 def start(inputs, folder):
     cv2.setNumThreads(2)
     desk = Desk(np.load(folder / 'clip.npy', mmap_mode='r'), np.load(folder / 'screen.npy'),
-                np.load(folder / 'desk.npy'), cv2.imread(str(folder / 'letter.png')), inputs / 'screens')
+                np.load(folder / 'desk.npy'), cv2.imread(str(folder / 'letter.png')), inputs / 'screens',
+                Finger(np.load(folder / 'taps.npy')))
     layers = [cv2.imread(str(inputs / name), cv2.IMREAD_UNCHANGED).astype(np.float32) for name in LAYERS]
     work.update(desk=desk, card=endcard.EndCard(desk, layers), paint=endcard.Paint(), folder=folder)
 
@@ -61,7 +64,7 @@ def main():
     parser.add_argument('inputs', type=Path)
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
-    needed = ['phone-clip.mp4', *LAYERS,
+    needed = ['phone-clip.mp4', 'tap-clip.mp4', *LAYERS,
               *(f'screens/{n:04d}.png' for n in range(FIRST_SCREEN, LAST_SCREEN + 1))]
     missing = [name for name in needed if not (args.inputs / name).is_file()]
     if missing:

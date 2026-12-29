@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the local edit and original music source for three Norna films of 21 to 24 seconds, each with a male and a female computer voice, built on free stock video with the tarot app's own cards and reading. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for three 26-second ClipKeep films, with a dog, a cat and a raccoon, built on free stock video with the prototype's own save and watch screens and a computer voice. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for a 13-second Paperly film built on free stock video of a hand and phone, and of a second hand that taps its buttons, with a drawn handwritten letter and the prototype's own scan and PDF screens. The private inputs and export stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for a 22-second Palm Reader glowing-line film with a computer voice: a phone-style hand shot with lines that follow the palm, then the app's own screens and Read my palm. The private inputs and export stay outside Git; neither research workflow changes.

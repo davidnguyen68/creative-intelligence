@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the local edit and original music source for three Face Reader films of 24 to 27 seconds, two of them with a male and a female computer voice and one with two friends talking, built on free stock video with the web app's own face reading screens. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for three Norna films of 21 to 24 seconds, each with a male and a female computer voice, built on free stock video with the tarot app's own cards and reading. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for three 26-second ClipKeep films, with a dog, a cat and a raccoon, built on free stock video with the prototype's own save and watch screens and a computer voice. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for a 13-second Paperly film built on free stock video of a hand and phone, and of a second hand that taps its buttons, with a drawn handwritten letter and the prototype's own scan and PDF screens. The private inputs and export stay outside Git; neither research workflow changes.

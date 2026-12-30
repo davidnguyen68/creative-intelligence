@@ -13,6 +13,7 @@ flowchart LR
     D --> E[The cards close again: Get Norna]
     F[Narrator, original music and effects] --> G[Private MP4]
     E --> G
+    G --> QC[Check film and play with sound] --> Story[Story card]
 ```
 
 ## Words
@@ -48,7 +49,13 @@ flowchart LR
    ```
 
    The stories are `rain`, `friends` and `person`; the voices are `male` and `female`. Each film needs about 3 GB of free disk space while it runs.
-3. Play the export with sound. The fingertip must be on **Draw 3 cards** at 5.3 seconds in `rain` and at 16.7 in `person`. In `friends` a ring marks the press at 5.3, because no finger is in that view. No light line may show between the app and the phone’s black frame.
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same `--story`, `--voice`, inputs and export. Use the render tools plus Pillow and `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+
+   ```sh
+   python3 -B scripts/check_film.py norna "$INPUTS" "$OUTPUT/Norna-After-the-rain-female.mp4" --story rain --voice female
+   ```
+
+4. Play the export with sound. The fingertip must be on **Draw 3 cards** at 5.3 seconds in `rain` and at 16.7 in `person`. In `friends` a ring marks the press at 5.3, because no finger is in that view. No light line may show between the app and the phone’s black frame.
 
 ## How it is made
 

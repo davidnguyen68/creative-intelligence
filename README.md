@@ -49,8 +49,30 @@ The local-first run and team Notion run have different inputs and approval bound
 
 ## Private film source
 
-The [Palm Reader films](scripts/palm-reader/README.md), a labelled-palm cut and a glowing-line cut, are separate local renders, not part of either research workflow or the skill package. The [Paperly film](scripts/paperly/README.md) is a test of the same kind of render built on free stock video. The [ClipKeep films](scripts/clipkeep/README.md), with a dog, a cat and a raccoon, use free stock video too. The [Norna films](scripts/norna/README.md), three tarot stories with a male and a female narrator, use it as well, and so do the [Face Reader films](scripts/face-reader/README.md), three stories about what a face says. Only the edit and original music source live in Git. The generated hand footage and voice, stock clips, prototype recordings and finished films stay private, and each film's rebuild inputs are kept with it.
+The [Palm Reader films](scripts/palm-reader/README.md), a labelled-palm cut and a glowing-line cut, are separate local renders, not part of either research workflow or the skill package. The [Paperly film](scripts/paperly/README.md) is a test of the same kind of render built on free stock video. The [ClipKeep films](scripts/clipkeep/README.md), with a dog, a cat and a raccoon, use free stock video too. The [Norna films](scripts/norna/README.md), three tarot stories with a male and a female narrator, use it as well, and so do the [Face Reader films](scripts/face-reader/README.md), three stories about what a face says. Only the edit, original music source and local checks live in Git. The generated hand footage and voice, stock clips, prototype recordings and finished films stay private, and each film's rebuild inputs are kept with it.
+
+### Check each AppBiz film before the story card
+
+1. Use the rebuild instructions above for the app. **Before showing the story card**, run [the local check](scripts/check_film.py) on each cut and voice you plan to show. Use the same input folder, story, voice and finished MP4 as the render. Each film guide gives the matching command. For example:
+
+   ```sh
+   python3 -B scripts/check_film.py norna "$INPUTS" "$OUTPUT/Norna-After-the-rain-female.mp4" --story rain --voice female
+   ```
+
+   Use the render environment, plus Pillow for transparent text layers and FFmpeg with `ffprobe` and the `ebur128` loudness filter. Nothing is uploaded or written to the film.
+2. Go to each reported second or frame (counting from zero). **0** means no automatic flags, **1** means review the listed moments or sound level, **2** means the check could not finish. Check the inputs if the shape, frame rate or frame count differs. A proportional smaller copy at the same frame rate and length works. The program cannot identify a different voice or cut of the same length.
+3. Fix confirmed faults and check the corrected export. Watch and listen to the whole film against the script, including all gestures and taps. The maker’s check does not replace the one informed AI review, David’s viewing and listening, or separate permission to publish.
+
+| Check | What to review and why |
+| --- | --- |
+| Captions | The source’s moving text or label boxes leave the frame or intersect on the same frame. Even a one-frame handover can show two captions. A box includes the space within the label, so check the actual picture. |
+| Speech | No part of a scripted line coincides with its own caption, spoken title, answer label or marked phone reading. For example, Face Reader’s “And then, it said this” and the following highlighted words are checked separately. This checks timing, not a transcription or recognition of letters in the MP4. |
+| App | During app shots only, a crop inside the screen has almost no contrast, or barely changes for a second. This avoids counting movement outside the phone. A deliberate hold can be flagged; camera movement can hide a stalled app. |
+| Flash | One picture differs sharply from both neighbours, which resemble each other. A lasting cut is not a flash. Both the whole picture and the app crop are checked. |
+| Sound | Integrated loudness (perceived volume across the film, in LUFS) and true peak (highest reconstructed level, in dBTP) come from the finished audio. Review outside −16 to −12 LUFS around the renderers’ roughly −14 target, or a peak at or above 0 dBTP where sound can distort. |
+
+The picture rules are local review thresholds, not platform specifications. [The check](scripts/check_film.py) reads every frame at 90 × 160 in shades of gray. On a 0–255 scale, it flags brightness spread (standard deviation) below 3, average pixel change from the start of a hold no greater than 0.65, and jumps over 30 on both sides of a frame when the neighbours differ by less than a third of the smaller jump. When changing a cut or adding an app, keep [the source mappings](scripts/film_sources.py) in step with its caption layout, spoken lines, marked passages and the times and areas where the phone is visible.
 
 ## Development
 
-Run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.
+With Node.js and Python 3, run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.

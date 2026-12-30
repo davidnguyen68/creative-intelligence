@@ -9,6 +9,7 @@ flowchart LR
     F --> G[3 Watch with no internet] --> H[Video lifts off the phone] --> I[Get ClipKeep]
     J[Narrator, original music and tap sounds] --> K[Private MP4]
     I --> K
+    K --> QC[Check film and play with sound] --> Story[Story card]
 ```
 
 ## Words
@@ -48,7 +49,13 @@ flowchart LR
    ```
 
    Use `cat` or `raccoon` for the other films. Each needs about 1.5 GB of free disk space while it runs.
-3. Play the export with sound. The fingertip must be on **Copy link** at 7.5 seconds, on **Save video** at 10.2 and on the saved video at 14.7. The green check, its sound and its caption arrive together at 12.6. The ending begins on one clear beat at 19.2 seconds, with nothing rushing before it, and **Get ClipKeep** stays visible from 23 seconds to the end.
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same animal as `--story`, inputs and export. Use the render tools plus Pillow and `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+
+   ```sh
+   python3 -B scripts/check_film.py clipkeep "$INPUTS" "$OUTPUT/ClipKeep-dog.mp4" --story dog
+   ```
+
+4. Play the export with sound. The fingertip must be on **Copy link** at 7.5 seconds, on **Save video** at 10.2 and on the saved video at 14.7. The green check, its sound and its caption arrive together at 12.6. The ending begins on one clear beat at 19.2 seconds, with nothing rushing before it, and **Get ClipKeep** stays visible from 23 seconds to the end.
 
 ## How it is made
 

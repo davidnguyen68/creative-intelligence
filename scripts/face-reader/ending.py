@@ -9,6 +9,8 @@ from PIL import Image, ImageDraw
 from picture import HEIGHT, INK, PAPER, WIDTH, ease_out, font, inputs_file, over, smooth, spring
 
 NAME, QUESTION, BUTTON = 8, 30, 60  # frames after the ending starts
+TITLES = ((NAME, 'Face Reader', 880, 104, 700, INK),
+          (QUESTION, 'What does\nyour face say?', 1110, 116, 700, (116, 69, 216)))
 ICON, MIDDLE = 430, 560
 GLOWS = ((.10, .08, (207, 221, 255)), (.92, .22, (230, 217, 255)), (.95, .74, (255, 217, 236)), (.12, .86, (255, 230, 216)))
 
@@ -63,8 +65,7 @@ def words(text, y, size, weight, colour, seen, rise=26):
 def frame(f, story):
     film = over(sky(f), icon(), (f + 1) / 4, .72 + .28 * spring((f + 1) / 11), (WIDTH / 2, MIDDLE))
     film = scan(film, (f - 14) / 26)
-    for start, text, y, size, weight, colour in ((NAME, 'Face Reader', 880, 104, 700, INK),
-                                                 (QUESTION, 'What does\nyour face say?', 1110, 116, 700, (116, 69, 216))):
+    for start, text, y, size, weight, colour in TITLES:
         seen = (f - start + 1) / 8
         if seen > 0:
             film = over(film, words(text, y, size, weight, colour, min(1, seen)), seen)

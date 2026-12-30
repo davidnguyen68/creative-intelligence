@@ -76,9 +76,7 @@ def speech(story, voice):
     return [(spoken(voice, line, a, b)[0], start / 30) for line, a, b, start, _ in SCRIPT[story]]
 
 
-def captions(story, voice):
-    """Each caption as (rows of (word, gold, first frame), height, size, first frame, leaving frame)."""
-    result = []
+def groups(story, voice):
     for line, a, b, start, wanted in SCRIPT[story]:
         times, k, gold, group = spoken(voice, line, a, b)[1], 0, False, []
         for rows, height, size, leave in wanted:
@@ -95,14 +93,15 @@ def captions(story, voice):
             raise ValueError(f'{story}, {line}: {k} caption words for {b - a} spoken words')
         for this, following in zip(group, group[1:]):
             this[4] = following[3] if this[4] is None else this[4]
-        result += [g for g in group if g[1] is not None]
-    return result
+        for rows, height, size, first, leave in group:
+            if height is not None:
+                yield (line, a), rows, height, size, first, leave
 
 
 class Captions:
     def __init__(self, story, voice):
         self.shown = [(first, leave, self.words(rows, height, size))
-                      for rows, height, size, first, leave in captions(story, voice)]
+                      for _, rows, height, size, first, leave in groups(story, voice)]
 
     @staticmethod
     def words(rows, height, size):

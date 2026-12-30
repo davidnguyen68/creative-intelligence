@@ -9,6 +9,7 @@ flowchart LR
     G --> H[White paint wipe] --> I[Create a PDF end card]
     J[Original music and effects] --> K[Private MP4]
     I --> K
+    K --> QC[Check film and play with sound] --> Story[Story card]
 ```
 
 ## Rebuild privately
@@ -32,7 +33,13 @@ flowchart LR
    ```
 
    It needs about 3 GB of free disk space while it runs.
-3. Play the export with sound. The letter must lie still on the desk while the camera moves, with the phone held above it. The phone slides in at 1.1 seconds, the page is found at 3.3 and the flash comes at 4.5. The fingertip must be on **Next** at 5.6, on **Create PDF** at 6.5 and on **Share** at 9.2, and each button changes shade while it is touched. White paint covers the picture at 10.3 seconds, and **Create a PDF** must stay visible from 11.6 seconds to the end.
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same inputs and export. Use the render tools plus Pillow and `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+
+   ```sh
+   python3 -B scripts/check_film.py paperly "$INPUTS" "$OUTPUT/Paperly-stock-clip.mp4"
+   ```
+
+4. Play the export with sound. The letter must lie still on the desk while the camera moves, with the phone held above it. The phone slides in at 1.1 seconds, the page is found at 3.3 and the flash comes at 4.5. The fingertip must be on **Next** at 5.6, on **Create PDF** at 6.5 and on **Share** at 9.2, and each button changes shade while it is touched. White paint covers the picture at 10.3 seconds, and **Create a PDF** must stay visible from 11.6 seconds to the end.
 
 ## How it is made
 

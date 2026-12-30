@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add one private AppBiz film check before the story card for Norna, Face Reader, ClipKeep, Paperly and both Palm Reader cuts. It reports caption edges and overlaps, uncovered speech, blank or frozen app areas, single-frame flashes and finished sound levels. The film guides give matching commands. The root test suite now includes offline fault tests using Python 3.
+
 - Add the local edit and original music source for three Face Reader films of 24 to 27 seconds, two of them with a male and a female computer voice and one with two friends talking, built on free stock video with the web app's own face reading screens. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for three Norna films of 21 to 24 seconds, each with a male and a female computer voice, built on free stock video with the tarot app's own cards and reading. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add the local edit and original music source for three 26-second ClipKeep films, with a dog, a cat and a raccoon, built on free stock video with the prototype's own save and watch screens and a computer voice. The private inputs and exports stay outside Git; neither research workflow changes.

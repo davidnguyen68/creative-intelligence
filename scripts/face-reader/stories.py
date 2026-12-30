@@ -18,6 +18,9 @@ CUTS = {'photo': (120, 180, 220, 260, 480, 540), 'angry': (100, 180, 240, 290, 3
         'guess': (100, 300, 340, 370, 400, 440, 560, 620)}
 TAPS = {'photo': (372,), 'angry': (), 'guess': ()}
 CHOICES = ('Serious?', 'Shy?', 'Playful?')
+# Page, first printed word and the spoken slice marked on that page.
+READINGS = {'assume': ('i', 'side', 'Because', 0), 'deeply': ('i', 'told', 'In', 0),
+            'remembers': ('m', 'friends', "You're", -8), 'warm': ('w', 'first', 'Warm,', 0)}
 
 
 def path(*stops):
@@ -40,6 +43,11 @@ GUESS = path((0, 195, 290, 2.05, 830), (99, 195, 280, 2.3, 830), (300, 195, 260,
 @functools.lru_cache(None)
 def words(person):
     return json.loads(inputs_file(f'app/{person}-words.json').read_text())
+
+
+def reading(story, voice, line):
+    person, name, word, offset = READINGS[line]
+    return person, name, words_from(person, name, word), script.starts(story, voice, line)[offset:]
 
 
 def marked(page, person, name, first, times, f):
@@ -79,11 +87,9 @@ def photo(f, voice):
         elif f < 260:
             page = features('i', ('eyes', 'brows'), (180, 220), f)
         elif f < 376:
-            page = marked(pages('i', 'side', f - 260, 20), 'i', 'side', words_from('i', 'side', 'Because'),
-                          script.starts('photo', voice, 'assume'), f)
+            page = marked(pages('i', 'side', f - 260, 20), *reading('photo', voice, 'assume'), f)
         else:
-            page = marked(pages('i', 'told', f - 376, 24), 'i', 'told', words_from('i', 'told', 'In'),
-                          script.starts('photo', voice, 'deeply'), f)
+            page = marked(pages('i', 'told', f - 376, 24), *reading('photo', voice, 'deeply'), f)
         film, place = phone.show('warm', f - (120 if f < 260 else 260), page, PHOTO(f))
         return phone.ring(film, place(87, 520), (f - 370) / 16)
     if f < 540:
@@ -129,34 +135,37 @@ def angry(f, voice):
             if f >= 320:  # the page's headline is about the chin, so the row about the jaw is marked
                 page = marked(page, 'm', 'jaw', words_from('m', 'jaw', 'defined'), (326,), f)
         else:
-            page = marked(pages('m', 'friends', f - 360, 20), 'm', 'friends', words_from('m', 'friends', "You're"),
-                          script.starts('angry', voice, 'remembers')[-8:], f)
+            page = marked(pages('m', 'friends', f - 360, 20), *reading('angry', voice, 'remembers'), f)
         return phone.show('wall', f - (180 if f < 360 else 360), page, ANGRY(f))[0]
     if f < 600:
         return clip('stare', 156 + f - 540, 1.08 + .05 * smooth((f - 540) / 60), .45, .5, (1.0, 1.02, 1.06))
     return clip('sigh', 355 + f - 600, 1.62 + .08 * smooth((f - 600) / 60), .40, .24)
 
 
-def choices(film, f, voice):
-    """The viewer's three guesses; after the reading, the right one is ticked."""
+def choice_layout(f, voice):
     times = script.starts('guess', voice, 'options') if f < 300 else (560, 560, 560)
     first = [times[k] for k in ((2, 5, 9) if f < 300 else (0, 1, 2))]
     for i, (text, start) in enumerate(zip(CHOICES, first)):
         if f < start:
             continue
-        layer = Image.new('RGBA', (WIDTH, HEIGHT))
-        draw, face, x, y = ImageDraw.Draw(layer), font(56, 700), WIDTH / 2 + 338 * (i - 1), 1500
+        x, y, w = WIDTH / 2 + 338 * (i - 1), 1500, 160
         done = f >= 584 and i == 2
+        beat = .05 * np.exp(-((f - 256) % 20) / 5) if 256 <= f < 300 else .12 * np.exp(-(f - 584) / 6) if done else 0
+        yield text, start, x, y, w, done, .75 + .25 * spring((f - start + 1) / 8) + beat
+
+
+def choices(film, f, voice):
+    """The viewer's three guesses; after the reading, the right one is ticked."""
+    for text, start, x, y, w, done, scale in choice_layout(f, voice):
+        layer = Image.new('RGBA', (WIDTH, HEIGHT))
+        draw, face = ImageDraw.Draw(layer), font(56, 700)
         text = text[:-1] if f >= 560 else text
-        w = 160
         draw.rounded_rectangle((x - w, y - 56, x + w, y + 56), 56, fill=((116, 69, 216) if done else PAPER) + (250,))
         draw.text((x - (26 if done else 0), y), text, font=face, fill=(*(PAPER if done else INK), 255), anchor='mm')
         if done:
             draw.line([(x + 91, y + 2), (x + 108, y + 20), (x + 138, y - 18)], fill=PAPER, width=11, joint='curve')
-        beat = .05 * np.exp(-((f - 256) % 20) / 5) if 256 <= f < 300 else .12 * np.exp(-(f - 584) / 6) if done else 0
         fade = .55 if f >= 584 and not done else 1
-        film = over(film, layer, fade * (f - start + 1) / 3 if f < start + 3 else fade,
-                    .75 + .25 * spring((f - start + 1) / 8) + beat, (x, y))
+        film = over(film, layer, fade * (f - start + 1) / 3 if f < start + 3 else fade, scale, (x, y))
     return film
 
 
@@ -172,8 +181,7 @@ def guess(f, voice):
         elif f < 440:
             page = features('w', ('eyes', 'brows', 'lips'), (340, 370, 400), f)
         else:
-            page = marked(pages('w', 'first', f - 440, 20), 'w', 'first', words_from('w', 'first', 'Warm,'),
-                          script.starts('guess', voice, 'warm'), f)
+            page = marked(pages('w', 'first', f - 440, 20), *reading('guess', voice, 'warm'), f)
         return phone.show('garden', f - (200 if f < 440 else 440), page, GUESS(f))[0]
     if f < 620:
         return choices(clip('smile', 175 + f - 560, 2.16 + .04 * smooth((f - 560) / 60), .49, .27), f, voice)

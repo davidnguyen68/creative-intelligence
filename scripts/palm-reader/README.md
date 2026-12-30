@@ -12,6 +12,7 @@ flowchart LR
     C --> D[Heart, Head and Life lines] --> E[Sample scan and app choice] --> F[Result and Read my palm]
     G[Original music] --> H[Private MP4]
     F --> H
+    H --> QC[Check film and play with sound] --> Story[Story card]
 ```
 
 ### Rebuild privately
@@ -34,7 +35,13 @@ flowchart LR
    python3 -B scripts/palm-reader/render.py "$INPUTS" "$OUTPUT/Palm-Reader-moving-hand.mp4"
    ```
 
-3. Play the export with sound. Check that the answer is visible immediately, the hand opens into the outline from 4 seconds and the bar fills before the cut to gray at 6 seconds. The colored lines must stay on the creases while the fingers move, with no jumps. The music dips at the outline and lifts before the gray. The Heart, Head and Life lines start at 7, 10 and 13 seconds with one label each, and nothing interrupts the hand between them. The phone appears at 16 seconds: the scan must keep moving, then the four Heart line choices must be readable before one is picked near 18.5 seconds. The music softens around 18.5 seconds. The complete result and **Read my palm** must stay visible from 20 seconds to the end.
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same inputs and export. Use the render tools plus Pillow and `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+
+   ```sh
+   python3 -B scripts/check_film.py palm-reader "$INPUTS" "$OUTPUT/Palm-Reader-moving-hand.mp4" --story labelled
+   ```
+
+4. Play the export with sound. Check that the answer is visible immediately, the hand opens into the outline from 4 seconds and the bar fills before the cut to gray at 6 seconds. The colored lines must stay on the creases while the fingers move, with no jumps. The music dips at the outline and lifts before the gray. The Heart, Head and Life lines start at 7, 10 and 13 seconds with one label each, and nothing interrupts the hand between them. The phone appears at 16 seconds: the scan must keep moving, then the four Heart line choices must be readable before one is picked near 18.5 seconds. The music softens around 18.5 seconds. The complete result and **Read my palm** must stay visible from 20 seconds to the end.
 
 `score.py` synthesizes an original instrumental score for this film without recordings, samples, narration or network access. No separate music file is needed. The source does not include or grant rights to the private artwork. Keep inputs and output out of Git. A private review copy is not a release or permission to run ads.
 
@@ -66,6 +73,12 @@ A 22-second film shot like a phone video of a hand at home. The hand moves in cl
    python3 -B scripts/palm-reader/glow.py "$INPUTS" "$OUTPUT/Palm-Reader-glowing-line.mp4"
    ```
 
-3. Play the export with sound. The lines must stay on the creases through the camera move and finger movement. The words are: “This is your heart line. Where it ends is your first clue.”, “Scan your palm.” and “Heart line: how you love. Head line: how you think. Life line: your energy.” Each label appears as its line is named. The scan screen is marked **Sample hand** and the reading **Sample reading**; **Read my palm** must stay visible to the end.
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same inputs and export. Use the render tools plus Pillow and `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+
+   ```sh
+   python3 -B scripts/check_film.py palm-reader "$INPUTS" "$OUTPUT/Palm-Reader-glowing-line.mp4" --story glow
+   ```
+
+4. Play the export with sound. The lines must stay on the creases through the camera move and finger movement. The words are: “This is your heart line. Where it ends is your first clue.”, “Scan your palm.” and “Heart line: how you love. Head line: how you think. Life line: your energy.” Each label appears as its line is named. The scan screen is marked **Sample hand** and the reading **Sample reading**; **Read my palm** must stay visible to the end.
 
 `glow_score.py` synthesizes the music and effects and mixes the spoken lines over them. Nothing in the film uses another ad’s footage, sound, name or claims, and it makes no prediction about age or life events. Keep inputs and output out of Git. A private review copy is not a release or permission to run ads.

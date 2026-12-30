@@ -13,6 +13,7 @@ flowchart LR
     E --> F[What does your face say?]
     G[Voices, original music and app sounds] --> H[Private MP4]
     F --> H
+    H --> QC[Check film and play with sound] --> Story[Story card]
 ```
 
 ## Words
@@ -55,7 +56,13 @@ The sentences about feeling deeply, remembering birthdays and being playful are 
    ```
 
    `photo` takes the voice `friends`; `angry` and `guess` take `male` or `female`. Each film needs about 3 GB of free disk space while it runs.
-3. Play the export with sound. In `photo` a ring marks the press on **Tap to see it** at 12.3 seconds, because no finger is in view. The marked words must follow the voice. In `guess` the woman is framed above the pot in her hands, because it carries a prayer; keep it out of view.
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same `--story`, `--voice`, inputs and export. Use the render tools plus Pillow and `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+
+   ```sh
+   python3 -B scripts/check_film.py face-reader "$INPUTS" "$OUTPUT/Face-Reader-angry-female.mp4" --story angry --voice female
+   ```
+
+4. Play the export with sound. In `photo` a ring marks the press on **Tap to see it** at 12.3 seconds, because no finger is in view. The marked words must follow the voice. In `guess` the woman is framed above the pot in her hands, because it carries a prayer; keep it out of view.
 
 ## How it is made
 

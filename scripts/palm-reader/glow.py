@@ -133,19 +133,37 @@ def neon(frame, path, color, age):
     frame.paste(core, (0, 0), core)
 
 
+def hand_pills(t):
+    if .9 <= t < 2.4:
+        yield 0, (360, 1095), 'This is your heart line', 38, 'white', NIGHT, t - .9, 0
+    if 2.5 <= t < 5:
+        yield 1, (360, 1095), 'Where it ends is your first clue', 34, 'white', NIGHT, t - 2.5, 0
+    if 3.5 <= t < 6.4:
+        pulse = .07 * sin(pi * max(0, min(1, (t - 3.83) / .45)))
+        yield 2, (330, 1194), 'Scan your palm', 42, PEACH, NIGHT, t - 3.5, pulse
+
+
+LABELS = [(18, (470, 840), 60), (72, (392, 964), 34), (70, (22, 930), 60)]
+
+
+def pill_size(words, size, age, pulse):
+    width = round(font(size).getlength(words)) + 2 * size
+    height = round(size * 2.1)
+    scale = .86 + .14 * ease(age / .2) + pulse
+    return (width, height), (round(width*scale), round(height*scale))
+
+
 def pill(frame, center, words, size, fill, ink, age, pulse=0):
     """A rounded caption that pops in at its center."""
     if age < 0:
         return
     alpha = ease(age / .2)
-    width = round(font(size).getlength(words)) + 2 * size
-    height = round(size * 2.1)
+    (width, height), scaled = pill_size(words, size, age, pulse)
     layer = Image.new('RGBA', (width, height))
     draw = ImageDraw.Draw(layer)
     draw.rounded_rectangle((0, 0, width-1, height-1), height//2, fill=fill)
     text(draw, height//2, words, size, ink, width//2)
-    scale = .86 + .14 * alpha + pulse
-    layer = layer.resize((round(width*scale), round(height*scale)), Image.Resampling.LANCZOS)
+    layer = layer.resize(scaled, Image.Resampling.LANCZOS)
     layer.putalpha(layer.getchannel('A').point(lambda v: round(v * alpha)))
     frame.paste(layer, (center[0] - layer.width//2, center[1] - layer.height//2), layer)
 
@@ -235,17 +253,10 @@ class Film:
         if t < 12.5:
             banner(draw, 'Your heart line' if t < 5 else 'Your palm lines')
         if t >= 5:
-            label(frame, 0, paths[0][18], (470, 840), 60, t - VOICE[3])
-            label(frame, 1, paths[1][72], (392, 964), 34, t - VOICE[4])
-            label(frame, 2, paths[2][70], (22, 930), 60, t - VOICE[5])
-        if t < 2.4:
-            pill(frame, (360, 1095), 'This is your heart line', 38, 'white', NIGHT, t - .9)
-        elif t < 5:
-            pill(frame, (360, 1095), 'Where it ends is your first clue', 34, 'white', NIGHT,
-                 t - 2.5)
-        if 3.5 <= t < 6.4:
-            pulse = .07 * sin(pi * max(0, min(1, (t - 3.83) / .45)))
-            pill(frame, (330, 1194), 'Scan your palm', 42, PEACH, NIGHT, t - 3.5, pulse)
+            for i, (point, corner, attach) in enumerate(LABELS):
+                label(frame, i, paths[i][point], corner, attach, t - VOICE[i+3])
+        for _, *args in hand_pills(t):
+            pill(frame, *args)
         if 5 <= t < 5.17:
             flash = 1 - abs(t - 5.04) / .13
             frame = Image.blend(frame, Image.new('RGB', SIZE, 'white'), max(0, min(1, flash)))

@@ -36,10 +36,11 @@ def badge(kind, cue, middle, scale, *words, until=None):
 
 
 def shot(cue, colours=None, phones=(), pets=(), badges=(), bursts=(), enter=None, push=.035, shake=0,
-         flash=False, photo=None, mug=None, ending=False):
-    """`enter` is how the phone arrives: up, pop or None. A burst is (cue, point, pieces, kind)."""
+         flash=False, photo=None, mug=None, faces=(), spotlight=(), ending=False):
+    """`enter` is how the phone arrives: up, pop or None. A burst is (cue, point, pieces, kind).
+    `faces` are two (pet, colours) staring at each other on a split screen. A spotlight swings between two points."""
     return dict(cue=cue, colours=colours, phones=phones, pets=pets, badges=badges, bursts=bursts, enter=enter, push=push,
-                shake=shake, flash=flash, photo=photo, mug=mug, ending=ending)
+                shake=shake, flash=flash, photo=photo, mug=mug, faces=faces, spotlight=spotlight, ending=ending)
 
 
 def ending(line, colours, recording, second, *pets):
@@ -87,15 +88,15 @@ STORIES = {
             ('look9$+.35', 'giggle'), ('look10-.1', 'sparkle')]),
     'fight': dict(
         tempo=132, chords='bright', question='Who will fight|in your room?', asks='fight9.who',
-        sly_until='fight4', drum_roll=[('fight6-.1', 'fight7-.15')],
+        sly_until='fight4', drum_roll=[('fight6-.1', 'fight7-.15', 'hits', 6)], hush=[('fight4-2.3', 'fight4.fight')],
         lines=[
             ('fight1', 0, ['My shoe is about|to fight a mango!']),
             ('fight2', .3, ['In this corner,', 'Clog!', 'Four legs,|and always angry!']),
             ('fight3', .25, ['In that corner,', 'Mango!', 'Small, sweet,|and very cheeky!']),
-            ('fight4', .8, ['Ready?', 'Fight!']),
-            ('fight5', .75, ['Ooh!', 'Not the face!']),
+            ('fight4', 2.4, ['Ready?', 'Fight!']),
+            ('fight5', 1.1, ['Ooh!', 'Not the face!']),
             ('fight6', .65, ['And the|winner is...']),
-            ('fight7', .6, ['Wait.', 'Are they|hugging?']),
+            ('fight7', 1.5, ['Wait.', 'Are they|hugging?']),
             ('fight8', .8, ['I made them both', 'with one|photo each.']),
             ('fight9', .45, [])],
         shots=[
@@ -108,12 +109,20 @@ STORIES = {
             shot('fight3-.12', (YELLOW, ORANGE), [phone('mango', .45, jumps=[
                 ('fight3.mango-.05', 3.0), ('fight3.sweet-.05', .6), ('fight3.very-.05', 3.15)])], enter='up', push=.05,
                  badges=[badge('tag', 'fight3.mango-.05', (540, 1600), .95, 'MANGO', 'Cheeky · 2 legs', TAG_GREEN)]),
-            shot('fight4-.68', (PURPLE, VIOLET), [phone('fight', 2.75)], enter='pop', push=.05),
-            shot('fight4.fight-.06', (RED, CRIMSON), [phone('fight', 8.0)], shake=9, push=.05,
-                 badges=[badge('star', 'fight4.fight+.35', (860, 760), .72, 'POW!', 150, ORANGE, until='fight5-.1'),
-                         badge('star', 'fight5+.1', (250, 820), .72, 'OUCH!', 118, STAR_BLUE)],
-                 bursts=[('fight4.fight+.05', (540, 1200), 40, 'star'), ('fight5+.15', (400, 1200), 34, 'star')]),
-            shot('fight6-.12', (PURPLE, DUSK), [phone('fight', 11.4)], push=.05),
+            shot('fight4-2.3', (PURPLE, DUSK), [phone('fight', 2.2)], enter='pop', push=.05),
+            shot('fight4-1.3', faces=(('clog', (PINK, ROSE)), ('mango', (YELLOW, ORANGE)))),
+            shot('fight4-.12', (PURPLE, DUSK), [phone('fight', 3.2)], push=.05),
+            shot('fight4.fight-.1', (RED, CRIMSON), [phone('empty-red', 0, width=640)],
+                 [pet('clog', (420, 1430), 1, 10.75, bob=0, enter='fight4.fight-.1', leap_from=(60, 1640, .8)),
+                  pet('mango', (690, 1430), .92, 10.75, flip=True, bob=0, enter='fight4.fight-.1', leap_from=(1020, 1640, .7))]),
+            shot('fight4.fight+.18', (YELLOW, RED), [phone('empty-red', 0, width=640)],
+                 [pet('clog', (330, 1450), 1, 10.75, bob=0), pet('mango', (770, 1450), .92, 10.75, flip=True, bob=0)],
+                 [badge('star', 'fight4.fight+.18', (450, 730), 1, 'POW!', 150, ORANGE)],
+                 [('fight4.fight+.18', (540, 1150), 70, 'star'), ('fight4.fight+.18', (540, 1150), 1, 'ring')], shake=26, flash=True),
+            shot('fight4.fight+.72', (RED, CRIMSON), [phone('fight', 8.0)], shake=11, push=.05,
+                 badges=[badge('star', 'fight5+.1', (250, 820), .72, 'OUCH!', 118, STAR_BLUE)],
+                 bursts=[('fight5+.15', (400, 1200), 34, 'star')]),
+            shot('fight6-.12', (PURPLE, DUSK), [phone('fight', 11.4)], push=.05, spotlight=((330, 1250), (765, 1210))),
             shot('fight7-.1', (PINK, ROSE), [phone('fight', 24.35)], push=.05,
                  bursts=[('fight7.hugging', (540, 1150), 44, 'heart')]),
             shot('fight8-.12', (GREEN, LEAF), [
@@ -125,11 +134,12 @@ STORIES = {
                    pet('mango', (890, 1480), .58, flip=True))],
         sounds=[
             ('start+.12', 'thud'), ('start+.2', 'zap'), ('fight2.clog-.05', 'ring'), ('fight3.mango-.05', 'ring'),
-            ('fight4-.6', 'zap'), ('fight4.fight-.05', 'scuffle'), ('fight4.fight+.35', 'thud'), ('fight5+.1', 'boing'),
-            ('fight7-.12', 'slide'), ('fight7.hugging', 'sparkle'), ('fight9-.1', 'sparkle')]),
+            ('fight4-2.2', 'zap'), ('fight4-1.95', 'heart'), ('fight4-1.3', 'thud'), ('fight4-1.2', 'heart'), ('fight4-.55', 'heart'),
+            ('fight4.fight-.05', 'whoosh'), ('fight4.fight+.18', 'crash'), ('fight4.fight+.72', 'scuffle'), ('fight5+.1', 'boing'),
+            ('fight7-.15', 'thud'), ('fight7-.12', 'slide'), ('fight7.hugging', 'sparkle'), ('fight9-.1', 'sparkle')]),
     'three': dict(
         tempo=128, chords='bounce', question='What will you|bring to life?', asks='three8.what',
-        drum_roll=[('three4-.1', 'three5-.12')],
+        drum_roll=[('three4-.1', 'three5-.12', 'effects', 1)],
         lines=[
             ('three1', 0, ['Three things in|my house are alive!', 'Wait for|number three.']),
             ('three2', .25, ['One! My mug.', 'He loves|cookies.']),

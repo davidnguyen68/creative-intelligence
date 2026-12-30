@@ -176,6 +176,11 @@ def burst(frame, age, x, y, count, kind):
     """Pieces thrown from a point. They fall and shrink away in 1.5 seconds."""
     if not 0 <= age < 1.5:
         return
+    if kind == 'ring':
+        width = int(90 * (1 - age / .45))
+        if width > 1:
+            cv2.circle(frame, (x, y), int(200 + 2600 * age), (255, 255, 255), width, cv2.LINE_AA)
+        return
     for i in range(count):
         way, speed, size, hue, shade, spin, reach = PIECES[(i + int(x) % 7 * 37) % 400]
         gone = (110 + 230 * reach) * min(1, age * 9) + (520 + 900 * speed) * age * (1 - .28 * age)

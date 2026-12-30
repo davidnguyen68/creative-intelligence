@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from picture import HEIGHT, INK, PAGE, WIDTH, ease, font, frame_at, read
+from picture import HEIGHT, INK, PAGE, WIDTH, ease, font, frame_at, rays, read
 
 # Each pet was recorded alone in the app on a room of one flat colour, which is keyed out here. BGR.
 GROUND = {'mug': (0, 255, 0), 'clog': (0, 255, 0), 'mango': (255, 0, 0), 'clock': (255, 0, 255)}
@@ -109,6 +109,41 @@ def draw_pet(frame, name, second, x, y, scale, flip=False, turn=0., dark=0., squ
     alpha = cv2.warpAffine(alpha, move, (WIDTH, HEIGHT))[..., None]
     frame *= 1 - alpha
     frame += cv2.warpAffine(picture, move, (WIDTH, HEIGHT)) * alpha
+
+
+# Where each face is from the feet of its cut-out, and the scale that fills half a frame with it.
+FACES = {'clog': (-93, -258, 1.7), 'mango': (30, -554, 1.5)}
+
+
+def stare(faces, age, now):
+    """Two faces slide in from both sides and stare at each other over a line of lightning."""
+    slide, whole = 1100 * (1 - ease(age / .16)), None
+    line = np.array([(-40, 1040), (WIDTH + 40, 880)], np.float32)
+    for i, (name, colours) in enumerate(faces):
+        x, y, scale = FACES[name]
+        scale *= 1 + .16 * age
+        half = rays(*colours, now)
+        draw_pet(half, name, 11 + age, WIDTH / 2 - x * scale + (slide if i else -slide), 500 + 930 * i - y * scale, scale, flip=bool(i))
+        if whole is None:
+            whole = half
+        else:
+            below = np.zeros((HEIGHT, WIDTH), np.float32)
+            cv2.fillPoly(below, [np.int32([*line, (WIDTH + 40, HEIGHT), (-40, HEIGHT)])], 1, cv2.LINE_AA)
+            whole += (half - whole) * below[..., None]
+    jag = np.random.default_rng(int(now * 12)).uniform(-46, 46, 13)
+    points = np.linspace(*line, 13) + np.c_[np.zeros(13), jag]
+    for width, colour in ((40, INK), (24, (255, 226, 60)), (9, (255, 255, 255))):
+        cv2.polylines(whole, [np.int32(points)], False, colour, width, cv2.LINE_AA)
+    return whole
+
+
+def spotlight(frame, left, right, age):
+    """Dim everything but a circle of light that swings from one point to the other."""
+    x, y = np.array(left) + (np.array(right) - left) * (.5 - .5 * np.cos(age * 2 * np.pi / 1.3))
+    light = np.zeros((HEIGHT // 4, WIDTH // 4), np.float32)
+    cv2.circle(light, (int(x / 4), int(y / 4)), 62, 1, -1, cv2.LINE_AA)
+    light = cv2.resize(cv2.GaussianBlur(light, (0, 0), 3), (WIDTH, HEIGHT))
+    frame *= (1 - .62 * ease(age / .25) * (1 - light))[..., None]
 
 
 @functools.lru_cache(None)

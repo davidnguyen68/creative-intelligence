@@ -22,6 +22,8 @@ class Film:
         age, bounce = now - start, self.timeline.bounce(now)
         if shot['mug']:
             frame = self.mug(shot, now, age / (end - start))
+        elif shot['faces']:
+            frame = stage.stare(shot['faces'], age, now)
         else:
             frame = picture.rays(*shot['colours'], now)
             for i, phone in enumerate(shot['phones']):
@@ -29,7 +31,9 @@ class Film:
             if shot['photo']:
                 self.photo(frame, shot['photo'], now, bounce)
             for pet in shot['pets']:
-                self.pet(frame, pet, start, now, bounce)
+                self.pet(frame, pet, start, now, bounce, shot['shake'])
+            if shot['spotlight']:
+                stage.spotlight(frame, *shot['spotlight'], age)
             for label in self.badges(shot, now, bounce):
                 picture.put(frame, *label[1:])
             for label in self.titles(shot, now, age, bounce):
@@ -68,7 +72,7 @@ class Film:
         picture.put(frame, stage.snapshot(label), x - 5100 * gone ** 2, y - 6 * bounce - 400 * gone,
                     turn=-7 + (260 * gone if gone else 1.5 * np.sin(now * 2)))
 
-    def pet(self, frame, pet, start, now, bounce):
+    def pet(self, frame, pet, start, now, bounce, shake):
         since = now - (self.at(pet['enter']) if pet['enter'] else start)
         if since < 0:
             return
@@ -78,7 +82,7 @@ class Film:
             done, arc = ease(since / .42), np.sin(np.pi * min(1, since / .42))
             x, y, scale = from_x + (x - from_x) * done, from_y + (y - from_y) * done - 300 * arc, from_scale + (scale - from_scale) * done
             turn = 12 * arc
-        x += pet['lunge'] * (1 - bounce) ** 2
+        x += pet['lunge'] * (1 - bounce) ** 2 + shake * np.sin(now * 67 + scale * 9)
         turn += pet['lunge'] * .09 * (1 - bounce)
         second = pet['second'] + since
         first, last = next(mood for mood in MOODS if pet['second'] < mood[1])

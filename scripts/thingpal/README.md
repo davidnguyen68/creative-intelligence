@@ -8,7 +8,7 @@ flowchart LR
     A2[fight: a shoe is about to fight a mango] --> B
     A3[three: three things alive, wait for the third] --> B
     B --> C1[The real mug wakes up]
-    B --> C2[They hug instead]
+    B --> C2[A stare, a crash, a drum roll, then a hug]
     B --> C3[The alarm clock joins a party]
     C1 --> D[What will you bring to life?]
     C2 --> D
@@ -25,7 +25,7 @@ One young woman’s voice tells every story.
 | Story | Spoken |
 | --- | --- |
 | `look`, 21.8 seconds | Look at your mug. Now look at mine! Mine has legs. Mine eats cookies. Mine has friends! How? I took one photo. I gave it a face, and legs. And boom! It’s alive! Now, look at your mug again. ThingPal. What will you bring to life? |
-| `fight`, 26.7 seconds | My shoe is about to fight a mango! In this corner, Clog! Four legs, and always angry! In that corner, Mango! Small, sweet, and very cheeky! Ready? Fight! Ooh! Not the face! And the winner is... Wait. Are they hugging? I made them both with one photo each. ThingPal. Who will fight in your room? |
+| `fight`, 29.6 seconds | My shoe is about to fight a mango! In this corner, Clog! Four legs, and always angry! In that corner, Mango! Small, sweet, and very cheeky! Ready? Fight! Ooh! Not the face! And the winner is... Wait. Are they hugging? I made them both with one photo each. ThingPal. Who will fight in your room? |
 | `three`, 22.8 seconds | Three things in my house are alive! Wait for number three. One! My mug. He loves cookies. Two! My shoe. Always angry. And number three... My alarm clock! Nobody likes him. Until the party starts! It takes one photo. ThingPal. What will you bring to life? |
 
 The app holds at most three pets in a room, so `three` counts to three.
@@ -74,13 +74,15 @@ The app holds at most three pets in a room, so `three` counts to three.
 - `film.py` draws one frame, with `stage.py` for the phone, the taps, the pets and the real mug, and `picture.py` for rays, words, badges and confetti.
 - `score.py` synthesizes the music and every effect and mixes in the voice. Bars are counted back from the ending, so the last word lands on a downbeat and the music is never cut short.
 
+In `fight` the music holds back for three heartbeats before “Ready?”, and a drum roll fills the wait for the winner. The heartbeats, the hit and this roll are mixed on their own track, so they stand out without turning the music down.
+
 Every pet repeats the happy or angry part of its recording, because its face goes blank after that part.
 
 ## Before a film runs as an ad
 
 - The screens come from the web app. Record them again from the phone app.
 - **Try ThingPal** is drawn. The ad needs a working link.
-- Pets that leap out of the phone, and the real mug that wakes up, are film effects. The app does not do this.
+- Pets that leap out of the phone, stare on a split screen or crash together, the spotlight, and the real mug that wakes up are film effects. The app does not do this.
 - The names, personalities and room colours were chosen in the app, and the fight, hug and party were started there for the recording. In use they come at the app’s own moments.
 - The films name no store and no price.
 

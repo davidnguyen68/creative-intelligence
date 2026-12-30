@@ -67,7 +67,8 @@ class Score:
         self.timeline = timeline
         self.rng = np.random.default_rng(6)
         self.length = int(RATE * timeline.length)
-        self.music, self.drums, self.effects = (np.zeros((self.length + RATE * 4, 2)) for _ in range(3))
+        # Hits are mixed in after the rest, or their peaks would turn the music down for the whole film.
+        self.music, self.drums, self.effects, self.hits = (np.zeros((self.length + RATE * 4, 2)) for _ in range(4))
 
     @staticmethod
     def add(bus, sound, at, level, side=0.):
@@ -97,12 +98,14 @@ class Score:
     def tune(self):
         line, add = self.timeline, self.add
         beat, story = line.beat, line.story
-        rolls = [(line.at(a), line.at(b)) for a, b in story.get('drum_roll', [])]
+        rolls = [(line.at(a), line.at(b), getattr(self, bus), level) for a, b, bus, level in story.get('drum_roll', [])]
         sly_until = line.at(story['sly_until']) if 'sly_until' in story else -9
         bars = int(round((line.finish - line.first_bar) / (4 * beat)))
 
+        hushed = [(line.at(a), line.at(b)) for a, b in story.get('hush', [])]
+
         def quiet(at):
-            return any(a <= at < b for a, b in rolls)
+            return any(a <= at < b for a, b, *_ in rolls + hushed)
         for bar in range(bars):
             start = line.first_bar + bar * 4 * beat
             root, chord = CHORDS['sly' if start + 2 * beat < sly_until else story['chords']][(bar - bars) % 4]
@@ -124,9 +127,9 @@ class Score:
                     add(self.drums, self.clap(), at, .16)
                 for part, level, side in ((.5, .07, .3), (.25, .025, -.3), (.75, .025, -.3)):
                     add(self.drums, self.hat(), at + part * beat, level, side)
-        for a, b in rolls:
+        for a, b, bus, level in rolls:
             for at in np.arange(a, b - .05, .052):
-                add(self.effects, self.rustle(.07, [180, 2600], 45), at, .10 + .22 * (at - a) / (b - a))
+                add(bus, self.rustle(.07, [180, 2600], 45), at, level * (.10 + .22 * (at - a) / (b - a)))
         add(self.music, pad((60, 64, 67, 76), 2.), line.finish, .03)
         add(self.music, bass(36), line.finish, .22)
         for note, level in ((72, .16), (76, .13), (79, .12), (84, .16)):
@@ -134,7 +137,7 @@ class Score:
 
     def effect(self, kind, at):
         def add(sound, later, level, side=0.):
-            self.add(self.effects, sound, max(0, at + later), level, side)
+            self.add(self.hits if kind in ('heart', 'crash') else self.effects, sound, max(0, at + later), level, side)
         if kind == 'shutter':
             add(self.rustle(.05, [1800, 7000], 90), 0, .5)
             add(self.rustle(.05, [1800, 7000], 90), .08, .38)
@@ -156,6 +159,15 @@ class Score:
         elif kind == 'thud':
             add(kick(), 0, .6)
             add(self.rustle(.12, [100, 600], 25), 0, .3)
+        elif kind == 'heart':
+            for later, level in ((0, 1), (.19, .7)):
+                add(filtered(kick(), 'low', 160), later, level)
+        elif kind == 'crash':
+            t = time(1.1)
+            # Driven hard, so a phone speaker that cannot play the low boom still gives its overtones.
+            boom = np.sin(2 * np.pi * np.cumsum(48 + 130 * np.exp(-t * 12)) / RATE) * np.exp(-t * 3.5) * np.minimum(1, t / .001)
+            add(np.tanh(3 * boom + 1.6 * self.rustle(1.1, [200, 5000], 9)), 0, .6)
+            add(self.rustle(1.1, [4000, 12000], 4), 0, .2)
         elif kind == 'zap':
             t = time(.5)
             buzz = np.sign(np.sin(2 * np.pi * (70 + 30 * np.sin(t * 60)) * t))
@@ -199,7 +211,7 @@ def write_score(path, timeline, shutter):
         says[i:i + len(sound)] += sound
     film = (s.music + s.drums + s.effects)[:s.length]
     under = 1 - .52 * np.clip(sosfilt(butter(1, 3.5, fs=RATE, output='sos'), np.abs(says)) / .05, 0, 1)
-    film = np.tanh(film / np.abs(film).max() * 1.25) * .42 * under[:, None] + says[:, None] * 1.25
+    film = np.tanh(film / np.abs(film).max() * 1.25) * .42 * under[:, None] + s.hits[:s.length] * .8 + says[:, None] * 1.25
     n = int(.5 * RATE)
     film[-n:] *= np.linspace(1, 0, n)[:, None]
     soundfile.write(path, np.tanh(film / np.abs(film).max() * 1.7) * .9, RATE)

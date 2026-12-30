@@ -43,7 +43,7 @@ The pastel rooms are recordings too, not recoloured pictures: the same app scene
 
 ## Rebuild privately
 
-1. Use the private input pack, `ThingPal-inputs.zip`, which is kept with the private review copies. Unpack it outside the checkout.
+1. Use the private input pack, `ThingPal-inputs.zip`, and unpack it outside the checkout. The pack is not archived for the long term. Without it, prepare the inputs in this table again; new recordings will not give identical pictures.
 
    | Files | Content |
    | --- | --- |

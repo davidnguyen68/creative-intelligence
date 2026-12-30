@@ -9,17 +9,28 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from looks import LOOKS
+
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
 PAGE = 1620                # pixels across the app recordings
-INK = (30, 18, 66)
-CONFETTI = np.float32([(255, 221, 51), (255, 84, 132), (72, 214, 255), (255, 255, 255), (126, 255, 140), (255, 150, 40)])
 PIECES = np.random.default_rng(5).random((400, 7))
 inputs = Path()
+paint = LOOKS['bright']
 
 
-def use(folder):
-    global inputs
-    inputs = Path(folder)
+def use(folder, look='bright'):
+    """Call it before anything is drawn: finished layers are kept in the colours of their look."""
+    global inputs, paint
+    inputs, paint = Path(folder), LOOKS[look]
+
+
+def paints():
+    return paint
+
+
+def recording_path(name):
+    """The making of a pet looks the same in every room; the rooms were recorded once for each look."""
+    return f"{'app' if name.startswith('make-') else paint['rooms']}/{name}"
 
 
 def inputs_file(name):
@@ -69,9 +80,10 @@ def polar():
 
 def rays(light, dark, now):
     """Thirteen turning rays."""
+    light, dark = (paint['rays'].get(colour, colour) for colour in (light, dark))
     turn, far = polar()
     mix = np.clip(np.sin(2 * np.pi * (turn * 13 + now * .16)) * (6 + 26 * far) * .5 + .5, 0, 1)[..., None]
-    picture = (np.float32(light) * mix + np.float32(dark) * (1 - mix)) * (1.06 - .2 * far)[..., None]
+    picture = (np.float32(light) * mix + np.float32(dark) * (1 - mix)) * (1.06 - paint['dim_edges'] * far)[..., None]
     return cv2.resize(np.clip(picture, 0, 255), (WIDTH, HEIGHT), interpolation=cv2.INTER_LINEAR)
 
 
@@ -94,7 +106,7 @@ def put(frame, layer, x, y, scale=1., seen=1., turn=0.):
 
 @functools.lru_cache(300)
 def words(text, lit=-1, size=112):
-    """A caption with an outline, its spoken word in yellow."""
+    """A caption with an outline, its spoken word in another colour."""
     rows = [row.split(' ') for row in text.split('|')]
     while max(font(size).getlength(' '.join(row)) for row in rows) > 980:
         size -= 4
@@ -106,11 +118,11 @@ def words(text, lit=-1, size=112):
         for n, row in enumerate(rows):
             x, y = WIDTH / 2 - face.getlength(' '.join(row)) / 2, 45 + size * (n + .5)
             for word in row:
-                pen.text((x, y), word, font=face, fill=(255, 222, 40) if i == lit else (255, 255, 255), anchor='lm', **outline)
+                pen.text((x, y), word, font=face, fill=paint['spoken'] if i == lit else paint['caption'], anchor='lm', **outline)
                 x += face.getlength(word + ' ')
                 i += 1
         return picture
-    picture = write(stroke_width=round(size * .125), stroke_fill=INK)
+    picture = write(stroke_width=round(size * .125), stroke_fill=paint['outline'])
     picture.alpha_composite(write())  # again on top, because an outline covers the letter before it
     return picture
 
@@ -120,9 +132,9 @@ def tag(name, about, colour):
     picture = Image.new('RGBA', (900, 250), (0, 0, 0, 0))
     pen = ImageDraw.Draw(picture)
     width = max(font(104).getlength(name), font(52).getlength(about)) + 90
-    pen.rounded_rectangle((450 - width / 2, 12, 450 + width / 2, 238), 44, fill=colour, outline=(255, 255, 255, 255), width=9)
-    pen.text((450, 84), name, font=font(104), fill='white', anchor='mm')
-    pen.text((450, 182), about, font=font(52), fill=(255, 240, 150), anchor='mm')
+    pen.rounded_rectangle((450 - width / 2, 12, 450 + width / 2, 238), 44, fill=paint['badges'].get(colour, colour), outline=(255, 255, 255, 255), width=9)
+    pen.text((450, 84), name, font=font(104), fill=paint['badge_text'], anchor='mm')
+    pen.text((450, 182), about, font=font(52), fill=paint['badge_note'], anchor='mm')
     return picture
 
 
@@ -130,10 +142,10 @@ def tag(name, about, colour):
 def star(text, size, colour):
     picture = Image.new('RGBA', (520, 520), (0, 0, 0, 0))
     pen = ImageDraw.Draw(picture)
-    for radius, fill in ((252, (255, 255, 255)), (226, colour)):
+    for radius, fill in ((252, (255, 255, 255)), (226, paint['badges'].get(colour, colour))):
         points = [(i * np.pi / 14, radius * (1 if i % 2 else .76)) for i in range(28)]
         pen.polygon([(260 + np.cos(a) * r, 260 + np.sin(a) * r) for a, r in points], fill=fill)
-    pen.text((260, 268), text, font=font(size), fill=(255, 255, 255), anchor='mm', stroke_width=8, stroke_fill=INK)
+    pen.text((260, 268), text, font=font(size), fill=(255, 255, 255), anchor='mm', stroke_width=8, stroke_fill=paint['ink'])
     return picture
 
 
@@ -142,8 +154,8 @@ def dot(text, colour):
     picture = Image.new('RGBA', (230, 230), (0, 0, 0, 0))
     pen = ImageDraw.Draw(picture)
     pen.ellipse((5, 5, 225, 225), fill='white')
-    pen.ellipse((20, 20, 210, 210), fill=colour)
-    pen.text((115, 122), text, font=font(136), fill='white', anchor='mm')
+    pen.ellipse((20, 20, 210, 210), fill=paint['badges'].get(colour, colour))
+    pen.text((115, 122), text, font=font(136), fill=paint['badge_text'], anchor='mm')
     return picture
 
 
@@ -167,8 +179,8 @@ def button():
     picture = Image.new('RGBA', (700, 190), (0, 0, 0, 0))
     pen = ImageDraw.Draw(picture)
     pen.rounded_rectangle((20, 20, 680, 170), 75, fill=(255, 255, 255))
-    pen.rounded_rectangle((32, 32, 668, 158), 63, fill=(56, 111, 235))
-    pen.text((350, 98), 'Try ThingPal', font=font(80), fill='white', anchor='mm')
+    pen.rounded_rectangle((32, 32, 668, 158), 63, fill=paint['button'])
+    pen.text((350, 98), 'Try ThingPal', font=font(80), fill=paint['button_text'], anchor='mm')
     return picture
 
 
@@ -188,16 +200,16 @@ def burst(frame, age, x, y, count, kind):
         size = (12 + 22 * size) * min(1, age * 9) * min(1, (1.5 - age) * 3)
         if size < 1:
             continue
-        colour = CONFETTI[int(hue * 6) % 6]
+        colour = np.float32(paint['confetti'][int(hue * 6) % 6])
         if kind == 'heart':
-            colour = np.float32((255, 64, 120) if shade > .4 else (255, 170, 200))
+            colour = np.float32(paint['hearts'][0 if shade > .4 else 1])
             a = np.linspace(0, 2 * np.pi, 22)
             points = np.c_[16 * np.sin(a) ** 3, -(13 * np.cos(a) - 5 * np.cos(2 * a) - 2 * np.cos(3 * a) - np.cos(4 * a))] * size / 13
         elif kind == 'star' or i % 3 == 0:
             a, radius = np.arange(10) * np.pi / 5 + spin * 6 + age * 3, np.where(np.arange(10) % 2, .45, 1) * size
             points = np.c_[np.cos(a) * radius, np.sin(a) * radius]
             if kind == 'star':
-                colour = np.float32((255, 226, 60) if shade > .35 else (255, 255, 255))
+                colour = np.float32(paint['stars'] if shade > .35 else (255, 255, 255))
         else:
             a = spin * 6 + age * 7 * (reach - .5) * 2
             points = np.array([[-1, -.55], [1, -.55], [1, .55], [-1, .55]]) * size * .75 \

@@ -6,7 +6,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from picture import HEIGHT, INK, PAGE, WIDTH, ease, font, frame_at, rays, read
+from looks import soften
+from picture import HEIGHT, PAGE, WIDTH, ease, font, frame_at, paints, rays, read, recording_path
 
 # Each pet was recorded alone in the app on a room of one flat colour, which is keyed out here. BGR.
 GROUND = {'mug': (0, 255, 0), 'clog': (0, 255, 0), 'mango': (255, 0, 0), 'clock': (255, 0, 255)}
@@ -16,7 +17,7 @@ FEET = (550, 1410)  # in the cut-out picture of a pet
 @functools.lru_cache(6)
 def page(recording, number, width):
     still = recording.startswith('empty')
-    picture = read(f'app/{recording}.png' if still else f'app/{recording}/{number:05d}.jpg')
+    picture = read(f'{recording_path(recording)}.png' if still else f'{recording_path(recording)}/{number:05d}.jpg')
     size = width, round(width * picture.shape[0] / picture.shape[1])
     return cv2.resize(picture, size, interpolation=cv2.INTER_AREA)[:, :, ::-1]
 
@@ -33,20 +34,26 @@ def body(width, height):
         return np.asarray(picture, np.float32) / 255
     case = rounded((room, room, room + width + 2 * rim, room + height + 2 * rim), corner + rim)
     screen = np.roll(rounded((room, room, room + width, room + height), corner), (rim, rim), (0, 1))
-    shadow = cv2.GaussianBlur(np.roll(case, 22, 0), (0, 0), 20) * .42
+    shadow = cv2.GaussianBlur(np.roll(case, 22, 0), (0, 0), 20) * paints()['shadow_depth']
     return rim, room, cv2.GaussianBlur(case, (0, 0), .7), cv2.GaussianBlur(screen, (0, 0), .7), shadow
+
+
+def shade(frame, depth, colour):
+    frame *= (1 - depth)[..., None]
+    if any(colour):
+        frame += np.float32(colour) * depth[..., None]
 
 
 def draw_phone(frame, recording, second, x, y, width, scale, tilt):
     """Draw the whole app page in a phone. Returns where a point of the page is in the film."""
-    number = 0 if recording.startswith('empty') else frame_at(f'app/{recording}', second)
+    number = 0 if recording.startswith('empty') else frame_at(recording_path(recording), second)
     screen = page(recording, number, int(round(width / 20) * 20))
     h, w = screen.shape[:2]
     rim, room, case, glass, shadow = body(w, h)
     left = room + rim
     inside = np.s_[left:left + h, left:left + w]
     picture = np.empty((*case.shape, 3), np.float32)
-    picture[:] = (22, 20, 40)
+    picture[:] = paints()['phone']
     seen = glass[inside][..., None]
     picture[inside] = screen * seen + picture[inside] * (1 - seen)
     k = width * scale / w
@@ -55,7 +62,7 @@ def draw_phone(frame, recording, second, x, y, width, scale, tilt):
 
     def placed(layer):
         return cv2.warpAffine(layer, move, (WIDTH, HEIGHT), flags=cv2.INTER_LINEAR if abs(k - 1) < .3 else cv2.INTER_AREA)
-    frame *= (1 - placed(shadow))[..., None]
+    shade(frame, placed(shadow), paints()['shadow'])
     alpha = placed(case)[..., None]
     frame *= 1 - alpha
     frame += placed(picture) * alpha
@@ -69,7 +76,7 @@ def draw_tap(frame, place, x, y, age, size):
         return
     spot, radius = tuple(int(c) for c in place(x, y)), int((46 - 12 * np.sin(np.pi * v)) * size)
     marked = frame.copy()
-    cv2.circle(marked, spot, radius, (30, 24, 60), -1, cv2.LINE_AA)
+    cv2.circle(marked, spot, radius, paints()['tap'], -1, cv2.LINE_AA)
     cv2.circle(marked, spot, radius, (255, 255, 255), 7, cv2.LINE_AA)
     frame += (marked - frame) * (.75 * min(1, v * 4, (1 - v) * 4))
 
@@ -101,11 +108,11 @@ def draw_pet(frame, name, second, x, y, scale, flip=False, turn=0., dark=0., squ
     grow = np.array([[scale * squash * c, -scale / squash * s], [scale * squash * s, scale / squash * c]])
     move = np.c_[grow, np.array([x, y]) - grow @ [foot_x, foot_y]]
     shadow = cv2.warpAffine(cv2.GaussianBlur(alpha, (0, 0), 9), move + np.array([[0, 0, 8], [0, 0, 16]]), (WIDTH, HEIGHT))
-    frame *= (1 - .28 * shadow)[..., None]
+    shade(frame, paints()['pet_shadow'] * shadow, paints()['shadow'])
     if light != 1:
         picture = (picture / 255.) ** (1 / light) * 255
     if dark:
-        picture = picture * (1 - dark) + np.float32((34, 18, 66)) * dark
+        picture = picture * (1 - dark) + np.float32(paints()['silhouette']) * dark
     alpha = cv2.warpAffine(alpha, move, (WIDTH, HEIGHT))[..., None]
     frame *= 1 - alpha
     frame += cv2.warpAffine(picture, move, (WIDTH, HEIGHT)) * alpha
@@ -132,7 +139,7 @@ def stare(faces, age, now):
             whole += (half - whole) * below[..., None]
     jag = np.random.default_rng(int(now * 12)).uniform(-46, 46, 13)
     points = np.linspace(*line, 13) + np.c_[np.zeros(13), jag]
-    for width, colour in ((40, INK), (24, (255, 226, 60)), (9, (255, 255, 255))):
+    for width, colour in ((40, paints()['ink']), (24, paints()['lightning']), (9, (255, 255, 255))):
         cv2.polylines(whole, [np.int32(points)], False, colour, width, cv2.LINE_AA)
     return whole
 
@@ -143,7 +150,7 @@ def spotlight(frame, left, right, age):
     light = np.zeros((HEIGHT // 4, WIDTH // 4), np.float32)
     cv2.circle(light, (int(x / 4), int(y / 4)), 62, 1, -1, cv2.LINE_AA)
     light = cv2.resize(cv2.GaussianBlur(light, (0, 0), 3), (WIDTH, HEIGHT))
-    frame *= (1 - .62 * ease(age / .25) * (1 - light))[..., None]
+    shade(frame, .62 * ease(age / .25) * (1 - light), paints()['night'])
 
 
 @functools.lru_cache(None)
@@ -166,6 +173,10 @@ def table():
     return vivid(photo), vivid(empty)
 
 
+def hazed(picture):
+    return soften(picture, paints()['haze']) if paints()['haze'] else picture
+
+
 def zoomed(picture, zoom):
     move = np.float32([[zoom, 0, WIDTH / 2 - 537 * zoom], [0, zoom, 1220 - 1280 * zoom]])
     return cv2.warpAffine(picture, move, (WIDTH, HEIGHT), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -174,12 +185,12 @@ def zoomed(picture, zoom):
 @functools.lru_cache(4)
 def snapshot(label):
     """The real mug as a paper photo."""
-    photo = cv2.resize(table()[0][860:1660, 190:880], (430, 500), interpolation=cv2.INTER_AREA)
+    photo = cv2.resize(hazed(table()[0])[860:1660, 190:880], (430, 500), interpolation=cv2.INTER_AREA)
     picture = Image.new('RGBA', (500, 660), (0, 0, 0, 0))
     pen = ImageDraw.Draw(picture)
     pen.rounded_rectangle((4, 4, 496, 656), 26, fill='white')
     picture.paste(Image.fromarray(photo.astype(np.uint8)), (35, 34))
-    pen.text((250, 598), label, font=font(74), fill=INK, anchor='mm')
+    pen.text((250, 598), label, font=font(74), fill=paints()['ink'], anchor='mm')
     return picture
 
 

@@ -30,6 +30,17 @@ One young woman’s voice tells every story.
 
 The app holds at most three pets in a room, so `three` counts to three.
 
+## Two looks
+
+Each story renders in two looks with the same words, voice, music, shots and timing.
+
+| Look | Colours |
+| --- | --- |
+| `bright`, the default | strong rays and rooms, white captions with a dark outline, a dark phone |
+| `pastel` | pale rays, pale rooms, plum captions with a white outline, a white phone |
+
+The pastel rooms are recordings too, not recoloured pictures: the same app scenes with the room colours set lighter, which a user can do with the app’s own slider. The app picks how a quarrel goes at random, so that scene was recorded with the same quarrel chosen. The pets and the app’s buttons keep their colours in both looks.
+
 ## Rebuild privately
 
 1. Use the private input pack, `ThingPal-inputs.zip`, which is kept with the private review copies. Unpack it outside the checkout.
@@ -38,6 +49,7 @@ The app holds at most three pets in a room, so `three` counts to three.
    | --- | --- |
    | `app/<recording>/` | screen recordings of the app, frame by frame, and `times.json` with the second of every frame |
    | `app/empty-*.png` | the three rooms without a pet |
+   | `app-pastel/` | the room recordings and empty rooms again, in pastel colours |
    | `pets/<name>/` | each pet recorded alone on one flat colour, in the same form |
    | `voice/` | spoken lines, 24 kHz mono, and `words.json` with the start of every word |
    | `mug.png`, `logo.png` | the real mug on a table and the app’s logo |
@@ -59,7 +71,9 @@ The app holds at most three pets in a room, so `three` counts to three.
    python3 -B scripts/thingpal/render.py fight "$INPUTS" "$OUTPUT/ThingPal-Shoe-versus-mango.mp4"
    ```
 
-3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same story, inputs and export. It also needs `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
+   Add `--look pastel` for the pastel film.
+
+3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same story, inputs and export. The check is the same for both looks. It also needs `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
 
    ```sh
    python3 -B scripts/check_film.py thingpal "$INPUTS" "$OUTPUT/ThingPal-Shoe-versus-mango.mp4" --story fight
@@ -72,6 +86,7 @@ The app holds at most three pets in a room, so `three` counts to three.
 - `stories.py` holds each story as data: lines, captions, shots, taps and sounds. Its times are cues such as a word, so a shot moves with the voice.
 - `timeline.py` turns the cues into seconds from the recorded voice.
 - `film.py` draws one frame, with `stage.py` for the phone, the taps, the pets and the real mug, and `picture.py` for rays, words, badges and confetti.
+- `looks.py` holds the colours of the two looks.
 - `score.py` synthesizes the music and every effect and mixes in the voice. Bars are counted back from the ending, so the last word lands on a downbeat and the music is never cut short.
 
 In `fight` the music holds back for three heartbeats before “Ready?”, and a drum roll fills the wait for the winner. The heartbeats, the hit and this roll are mixed on their own track, so they stand out without turning the music down.

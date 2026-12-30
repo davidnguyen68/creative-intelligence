@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add the local edit, original music and effects source for three ThingPal films of 22 to 30 seconds with a young computer voice, built on free stock video of a mug, a clog, a mango and an alarm clock with the web app's own rooms and pets. The shared film check now covers them. The private inputs and exports stay outside Git; neither research workflow changes.
+- Add the local edit, original music and effects source for three ThingPal films of 22 to 30 seconds with a young computer voice, built on free stock video of a mug, a clog, a mango and an alarm clock with the web app's own rooms and pets. Each film renders in a bright or a pastel look with the same words, voice and timing. The shared film check now covers them. The private inputs and exports stay outside Git; neither research workflow changes.
 - Add one private AppBiz film check before the story card for Norna, Face Reader, ClipKeep, Paperly and both Palm Reader cuts. It reports caption edges and overlaps, uncovered speech, blank or frozen app areas, single-frame flashes and finished sound levels. The film guides give matching commands. The root test suite now includes offline fault tests using Python 3.
 
 - Add the local edit and original music source for three Face Reader films of 24 to 27 seconds, two of them with a male and a female computer voice and one with two friends talking, built on free stock video with the web app's own face reading screens. The private inputs and exports stay outside Git; neither research workflow changes.

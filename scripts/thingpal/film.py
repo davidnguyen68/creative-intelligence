@@ -95,7 +95,7 @@ class Film:
         near, nearer, wakes = shot['mug']
         zoom, since = near + (nearer - near) * ease(done), now - self.at(wakes)
         real, empty = stage.table()
-        frame = stage.zoomed(real if since < 0 else empty, zoom)
+        frame = stage.hazed(stage.zoomed(real if since < 0 else empty, zoom))
         if since >= 0:
             feet = stage.wake(frame, since, zoom, self.timeline.beat)
             picture.burst(frame, since, WIDTH / 2, feet - 480, 40, 'star')

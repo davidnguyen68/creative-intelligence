@@ -1,4 +1,4 @@
-"""The two looks of every film: `bright`, and `pastel` with the same shots and timing in soft colours."""
+"""The two looks of every film, with the same shots and timing: `pastel`, which the ads use, and `bright`."""
 
 import cv2
 import numpy as np

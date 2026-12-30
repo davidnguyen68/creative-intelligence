@@ -32,12 +32,12 @@ The app holds at most three pets in a room, so `three` counts to three.
 
 ## Two looks
 
-Each story renders in two looks with the same words, voice, music, shots and timing.
+The ads use the `pastel` look. The first films were `bright`, and each story still renders in both with the same words, voice, music, shots and timing.
 
 | Look | Colours |
 | --- | --- |
-| `bright`, the default | strong rays and rooms, white captions with a dark outline, a dark phone |
-| `pastel` | pale rays, pale rooms, plum captions with a white outline, a white phone |
+| `pastel`, the default | pale rays, pale rooms, plum captions with a white outline, a white phone |
+| `bright` | strong rays and rooms, white captions with a dark outline, a dark phone |
 
 The pastel rooms are recordings too, not recoloured pictures: the same app scenes with the room colours set lighter, which a user can do with the app’s own slider. The app picks how a quarrel goes at random, so that scene was recorded with the same quarrel chosen. The pets and the app’s buttons keep their colours in both looks.
 
@@ -71,7 +71,7 @@ The pastel rooms are recordings too, not recoloured pictures: the same app scene
    python3 -B scripts/thingpal/render.py fight "$INPUTS" "$OUTPUT/ThingPal-Shoe-versus-mango.mp4"
    ```
 
-   Add `--look pastel` for the pastel film.
+   Add `--look bright` for the first, brighter look.
 
 3. **Before the story card**, run the [shared film check](../../README.md#check-each-appbiz-film-before-the-story-card) with the same story, inputs and export. The check is the same for both looks. It also needs `ffprobe`. Review the reported times and sound levels; fix confirmed faults and verify the corrected export.
 

@@ -44,7 +44,7 @@ def main():
     parser.add_argument('story', choices=STORIES)
     parser.add_argument('inputs', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--look', choices=LOOKS, default='bright')
+    parser.add_argument('--look', choices=LOOKS, default='pastel')
     args = parser.parse_args()
     picture.use(args.inputs, args.look)
     if gone := missing(args.inputs, args.story):

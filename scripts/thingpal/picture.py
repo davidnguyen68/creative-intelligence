@@ -15,10 +15,10 @@ WIDTH, HEIGHT, FPS = 1080, 1920, 30
 PAGE = 1620                # pixels across the app recordings
 PIECES = np.random.default_rng(5).random((400, 7))
 inputs = Path()
-paint = LOOKS['bright']
+paint = LOOKS['pastel']
 
 
-def use(folder, look='bright'):
+def use(folder, look='pastel'):
     """Call it before anything is drawn: finished layers are kept in the colours of their look."""
     global inputs, paint
     inputs, paint = Path(folder), LOOKS[look]

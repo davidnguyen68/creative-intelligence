@@ -142,13 +142,22 @@ def illuminate(frame, index, age, path):
     frame.paste(stroke, (left, top), stroke)
 
 
+def line_ages(t):
+    return [10, 10, 10] if t < 4 else [t-7, t-10, t-13]
+
+
+def label_position(index, age):
+    x, y = [(458, 866), (458, 962), (22, 948)][index]
+    alpha = ease((age - .76) / .36)
+    x += round((1-alpha) * (42 if index != 2 else -42))
+    return x, y, alpha
+
+
 def label(frame, index, age):
     if age < .76:
         return
     name, color, _ = LINES[index]
-    x, y = [(458, 866), (458, 962), (22, 948)][index]
-    alpha = ease((age - .76) / .36)
-    x += round((1-alpha) * (42 if index != 2 else -42))
+    x, y, alpha = label_position(index, age)
     layer = Image.new('RGBA', (246, 82))
     draw = ImageDraw.Draw(layer)
     draw.rounded_rectangle((0, 0, 245, 81), radius=25, fill='#fffdfa')
@@ -250,7 +259,7 @@ class Film:
             frame.paste('white', (0, 0, *SIZE), self.outline)
         if t >= 6:
             frame = ImageOps.grayscale(frame).convert('RGB')
-        ages = [10, 10, 10] if opening else [t-7, t-10, t-13]
+        ages = line_ages(t)
         for i, age in enumerate(ages):
             path = self.paths[key][i][number] @ camera[:, :2].T + camera[:, 2]
             illuminate(frame, i, age, path)

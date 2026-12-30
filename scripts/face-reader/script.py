@@ -67,36 +67,46 @@ def speech(story, voice):
     return [(spoken(voice, line)[0], at / 30) for line, at, _ in SCRIPT[story]]
 
 
+def groups(story, voice):
+    for line, _, wanted in SCRIPT[story]:
+        times, k, group = starts(story, voice, line) if wanted else [], 0, []
+        for rows, height, leave, side in wanted:
+            count = sum(len(row.split()) for row in rows)
+            group.append([rows, height, leave, side, times[k:k + count]])
+            k += count
+        if wanted and k != len(times) and line not in READ_ON:
+            raise ValueError(f'{story}, {line}: {k} caption words for {len(times)} spoken words')
+        for this, following in zip(group, group[1:]):
+            this[2] = following[4][0] - 1 if this[2] is None else this[2]
+        if group and group[-1][2] is None:
+            group[-1][2] = times[k] - 1
+        for rows, height, leave, side, times in group:
+            yield line, rows, height, leave, side, times
+
+
 class Captions:
     def __init__(self, story, voice):
-        self.shown = []
-        for line, _, wanted in SCRIPT[story]:
-            times, k, group = starts(story, voice, line) if wanted else [], 0, []
-            for rows, height, leave, side in wanted:
-                count = sum(len(row.split()) for row in rows)
-                group.append([rows, height, leave, side, times[k:k + count]])
-                k += count
-            if wanted and k != len(times) and line not in READ_ON:
-                raise ValueError(f'{story}, {line}: {k} caption words for {len(times)} spoken words')
-            for this, following in zip(group, group[1:]):
-                this[2] = following[4][0] - 1 if this[2] is None else this[2]
-            if group and group[-1][2] is None:
-                group[-1][2] = times[k] - 1
-            self.shown += [(self.pill(rows, height, side, times), times[0] - 2, leave, side, height)
-                           for rows, height, leave, side, times in group]
+        self.shown = [(self.pill(rows, height, side, times), times[0] - 2, leave, side, height)
+                      for _, rows, height, leave, side, times in groups(story, voice)]
 
     @staticmethod
-    def pill(rows, height, side, times, size=76):
-        """The pill, and each word with its first frame, on layers the size of the film."""
+    def layout(rows, side, size=76):
         ruler = ImageDraw.Draw(Image.new('L', (8, 8)))
         bare = [[word.strip('*') for word in row.split()] for row in rows]
         widest = max(ruler.textlength(' '.join(row), font=font(size, 700)) for row in bare)
         size = min(size, int(size * 860 / widest))
         face, step = font(size, 700), size * 1.22
-        space = ruler.textlength(' ', font=face)
         widest = max(ruler.textlength(' '.join(row), font=face) for row in bare)
         w, h = widest / 2 + 54, len(rows) * step / 2 + 34
         middle = WIDTH / 2 + side * min(70, WIDTH / 2 - w - 40)
+        return bare, face, step, middle, w, h
+
+    @staticmethod
+    def pill(rows, height, side, times, size=76):
+        """The pill, and each word with its first frame, on layers the size of the film."""
+        bare, face, step, middle, w, h = Captions.layout(rows, side, size)
+        ruler = ImageDraw.Draw(Image.new('L', (8, 8)))
+        space = ruler.textlength(' ', font=face)
         ink, back = (INK, PAPER) if side < 0 else (PAPER, INK)
         base = Image.new('RGBA', (WIDTH, HEIGHT))
         draw = ImageDraw.Draw(base)

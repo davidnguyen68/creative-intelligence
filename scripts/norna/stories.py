@@ -14,6 +14,7 @@ from picture import HEIGHT, WIDTH, clip, ease_out, font, over, read, shade, smoo
 
 LENGTH = {'rain': 705, 'friends': 645, 'person': 670}
 ENDING = {'rain': 580, 'friends': 520, 'person': 540}
+GLEAM = (416, 486)
 TAP = {'rain': 160, 'friends': 160, 'person': 500}
 TURNS = {'rain': (240, 280, 320), 'friends': (240, 280, 340), 'person': (120, 180, 240)}
 
@@ -70,7 +71,7 @@ def bubble(deleted):
 
 def reading(f):
     """The app's own reading of the three cards, with one slow gleam across the sentence the voice reads."""
-    shown, t = phone.screen(read('app/reading.jpg')), (f - 416) / 70
+    shown, t = phone.screen(read('app/reading.jpg')), (f - GLEAM[0]) / (GLEAM[1] - GLEAM[0])
     if 0 < t < 1:
         k = shown.shape[1] / phone.APP
         y0, y1, x0, x1 = int(164 * k), int(275 * k), int(20 * k), int(370 * k)

@@ -252,5 +252,41 @@ def palm_reader(inputs, story, voice):
     return film
 
 
+def thingpal(inputs, story, voice):
+    import film as renderer
+    import picture
+    import stories
+    import timeline
+
+    if story not in stories.STORIES or voice:
+        raise ValueError('choose look, fight or three without a voice option')
+    picture.use(inputs)
+    times = timeline.Timeline(story)
+    drawn = renderer.Film(times)
+    film = Timeline((picture.WIDTH, picture.HEIGHT), picture.FPS, times.frames)
+    for f, frame in enumerate(film.frames):
+        for name, layer, x, y, scale, seen, _ in drawn.labels(f / film.fps):
+            if seen > 0:
+                box = layer.getchannel('A').getbbox()
+                frame[name] = scale_box((box[0] + x - layer.width / 2, box[1] + y - layer.height / 2,
+                                         box[2] + x - layer.width / 2, box[3] + y - layer.height / 2), (x, y), scale)
+    for shot, start, end in zip(times.story['shots'], times.cuts, times.cuts[1:] + [times.length]):
+        for phone in shot['phones']:
+            if not phone['recording'].startswith('empty'):  # a still room behind the pets
+                settled = .5 if shot['enter'] else 0
+                (x, y), w = phone['middle'], phone['width']
+                film.screen(ceil((start + settled) * film.fps), ceil(end * film.fps),
+                            tuple(v / size for v, size in zip((x - .36*w, y - .5*w, x + .36*w, y + .5*w), (film.width, film.height) * 2)))
+    asks = times.at(times.story['asks'])
+    for line, _, captions in times.story['lines']:
+        first, end = (ceil(times.at(cue) * film.fps) for cue in (line, line + '$'))
+        if captions:
+            film.say(line, first, end, *captions)
+        else:
+            film.say(line, first, ceil(asks * film.fps), 'ThingPal')
+            film.say('question', ceil(asks * film.fps), end, times.story['question'])
+    return film
+
+
 SOURCES = {'norna': norna, 'face-reader': face_reader, 'clipkeep': clipkeep,
-           'paperly': paperly, 'palm-reader': palm_reader}
+           'paperly': paperly, 'palm-reader': palm_reader, 'thingpal': thingpal}

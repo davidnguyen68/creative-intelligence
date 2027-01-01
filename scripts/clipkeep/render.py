@@ -41,6 +41,16 @@ def start(inputs, name, folder):
                 ending=ending.Ending(name, animals, layers))
 
 
+def captions(f):
+    """The captions before the ending: name, how visible, and how far below its place."""
+    for name, first, end in CAPTIONS:
+        if first <= f < end:
+            seen, down = smooth((end - f) / 4), 0
+            if name != 'hook':  # frame 0 is also the cover picture, so the hook is there from the start
+                seen, down = seen * smooth((f - first) / 5), int((1 - ease_out((f - first) / 7)) * 30)
+            yield name, seen, down
+
+
 def picture(f):
     if f < hand.LAST:
         frame = work['hand'].frame(f, work['screen'].frame(f))
@@ -49,12 +59,8 @@ def picture(f):
     if f < 78:  # a shade at the top keeps the first line readable over pale fur
         shade = np.clip((560 - np.arange(HEIGHT)) / 560, 0, 1)[:, None, None]
         frame = frame * (1 - .42 * shade * (1 - smooth((f - 62) / 14)))
-    for name, first, end in CAPTIONS:
-        if first <= f < end:
-            seen, down = smooth((end - f) / 4), 0
-            if name != 'hook':  # frame 0 is also the cover picture, so the hook is there from the start
-                seen, down = seen * smooth((f - first) / 5), int((1 - ease_out((f - first) / 7)) * 30)
-            frame = over(frame, np.roll(work['layers'][name], down, 0), seen)
+    for name, seen, down in captions(f):
+        frame = over(frame, np.roll(work['layers'][name], down, 0), seen)
     if f < ending.START:
         return frame
     return work['ending'].frame(f, frame, work['hand'].outline(min(f, hand.LAST - 1)))

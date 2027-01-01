@@ -1,6 +1,6 @@
 # Flipbook: preview clips from the studio's own drawings
 
-Make a short, lively clip of Haru, Kuku and Yuki from a list of what they do, where, when and how fast. No video model, no upload, no cost. No character is redrawn: each picture is a studio sticker with its ears, paws, tail, eyes, wings or feet turned a little, plus in-between pictures that warp one sticker toward the next.
+Make a short, lively clip of Haru, Kuku and Yuki from a list of what they do, where, when and how fast. No video model, no upload, no cost. No character is redrawn: each picture is a studio sticker with its ears, paws, tail, eyes, wings or feet turned a little, plus in-between pictures that warp one sticker toward the next. Some of Haru's expressions put one sticker's eyes, brows and mouth on another sticker's body.
 
 ## Make a clip
 
@@ -14,7 +14,7 @@ It takes two to three minutes for ten seconds of film: 1080 × 1920, 60 pictures
 
 The art, sounds and clock are private and never go into Git. They live in a `flipbook-art` folder in `Projects` on the Mac mini's external drive, with a note of where each file came from. Elsewhere, pass `--art FOLDER` or set `FLIPBOOK_ART`. The whistled notes use a macOS system font.
 
-Six clips come with the tool:
+Seven clips come with the tool:
 
 | Clip | Place | What happens | Length |
 | --- | --- | --- | --- |
@@ -24,6 +24,7 @@ Six clips come with the tool:
 | `clips/moon-jump.json` | moon | Haru jumps too high and is gone for a while | 11 s |
 | `clips/meadow-nap.json` | meadow | Haru wants a nap, Kuku will not stop giggling | 11 s |
 | `clips/kitchen-hot-seat.json` | kitchen | Haru gets comfortable too close to the stove | 10.5 s |
+| `clips/expressions.json` | board | Haru goes through the 18 expressions, one after another | 21.6 s |
 
 ## Write your own
 
@@ -65,6 +66,29 @@ The clock appears when anyone pokes or shoves it. It falls at the first shove an
 | `fall` | Drops back in from above and lands | 1.1 s |
 | `smoulder` | Lies still while smoke creeps out underneath | 1.4 s |
 
+Haru's expressions hold as long as the clip lets them; about 1.2 s is enough to read one. "Sitting" is the body lying with paws tucked in.
+
+| Haru | What you see | How it is made |
+| --- | --- | --- |
+| `beg` | Begs, shiny eyes, paws paddling | studio sticker |
+| `cry` | Sobs, tears and paws up | studio sticker |
+| `bliss` | Eyes shut, swaying | studio sticker |
+| `love` | Heart eyes and blush | studio sticker |
+| `yawn` | A big yawn | studio sticker |
+| `furious` | Shouts and flaps both arms | studio sticker |
+| `hug` | Arms wide open | studio sticker |
+| `wink` | Winks and waves a paw | studio sticker |
+| `doubt` | Leans back, eyes darting | studio sticker |
+| `refuse` | Turns up the nose, sitting | another sticker's face |
+| `love_sit` | Heart eyes, sitting | another sticker's face |
+| `beg_sit` | Begs, sitting | another sticker's face |
+| `cry_sit` | Cries, sitting | another sticker's face |
+| `yawn_sit` | Yawns, sitting | another sticker's face |
+| `swoon` | Heart eyes, paws up, little hops | another sticker's face |
+| `smug` | Pleased with itself, arms crossed | another sticker's face |
+| `worried` | Brows up in the middle, ears back | own brows turned |
+| `hope` | Looks up, hoping | own brows turned |
+
 | Kuku | What happens | About |
 | --- | --- | --- |
 | `drop` | Falls in from above | 0.6 s |
@@ -86,6 +110,16 @@ The clock appears when anyone pokes or shoves it. It falls at the first shove an
 | `sleep` | Snores, on the back | 2 s |
 
 A story works best with one want, one obstacle, a still wait and one surprise.
+
+## Put a face on another body
+
+`face.py` lays the eyes, brows and mouth of one drawing on another when the clip is rendered; only the plain fur behind the old face is filled in, and no picture is saved. To make another:
+
+1. In `haru.py`, give both drawings a line in `FEATURES`: outlines round their eyes, brows and mouth, in drawing pixels.
+2. Add a named entry to the `DRAWINGS.update` below it: `'cry_sit': borrow('wide', face('wide', 'cry', ((830, 480), (885, 650), 1.05, 0)))` puts the face of `cry` on the body `wide`, moving the point (830, 480) of `cry` to (885, 650) of `wide`, 1.05 times the size, not turned. `take` picks which features to bring over when there is no room for all.
+3. Add an action with `feeling(...)`, play it in a short clip with `--sheet`, and look at the still.
+
+It looks right when both drawings face forward and have the bold black line. A front-facing face on a turned head looks pasted on, and brown-line stickers do not match a black-line body. Turning a drawing's own brows (`brows`) and moving its pupils also works; half-closing round eyes and turning ears far do not.
 
 ## What it checks
 

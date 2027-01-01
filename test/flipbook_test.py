@@ -21,6 +21,13 @@ class Flipbook(unittest.TestCase):
                 squash = [abs(track.at(f / 60)[1]['sq']) for f in range(round(show.length * 60)) if track.at(f / 60)]
                 self.assertLessEqual(max(squash), .04, f'{path.name}: {track.name}')
 
+    def test_the_turtle_walks_in_from_the_side_and_squashes_no_more_than_its_friends(self):
+        show = clip.load(FLIPBOOK / 'clips' / 'haru-and-yuki.json')
+        yuki = show.tracks['yuki']
+        self.assertIsNone(yuki.at(.8))
+        self.assertEqual((yuki.at(.9)[1]['x'], round(yuki.at(2.55)[1]['x'])), (-600, 0))
+        self.assertEqual({yuki.at(f / 60)[0] for f in range(54, 636)}, {'wave', 'think', 'gasp', 'stuck', 'sleep'})
+
     def test_a_row_sets_what_when_and_how_fast(self):
         show = clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[1, 'poke', 2]]}}})
         self.assertIsNone(show.tracks['haru'].at(.9))

@@ -32,7 +32,7 @@ CUTS = {
         drags={'toto': (2.4, 3.3), 'tinman': (5.6, 6.5), 'lion': (7.4, 8.6)},
         also={'bench': 6.5, 'axe': 6.5},  # his bench and axe come back with him
         burst=(0.35, ['bench', 'tinman', 'toto', 'axe', 'lion']),  # her friends fly apart, the lion past the viewer
-        miss=dict(piece='tinman', grab=3.9, drop=4.8, over='lion', home=5.25),
+        miss=dict(piece='tinman', grab=3.9, drop=4.8, over='lion', home=5.6),
         camera=[(0.0, NEAR), (0.35, (SCREEN, 520, 930, 1.16)), (1.0, ROOM), (1.8, ALONE), (2.0, ALONE), (2.4, ROOM), (7.6, ROOM),
                 (8.8, (SCREEN, 560, 960, 0.86)), (9.8, ROOM)],
         hand=[(1.9, 800, 1900, 0), ('grab', 'toto'), ('drop', 'toto'), ('grab', 'miss'), ('drop', 'miss'),

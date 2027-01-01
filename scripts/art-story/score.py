@@ -110,19 +110,6 @@ def buzzer():
     return shaped(lowpass(tone, 1500) * np.where((t > 0.24) & (t < 0.31), 0, 1), 0.005, 0.08)
 
 
-def sad():
-    """Three falling notes after FAIL."""
-    out = np.zeros(int(1.6 * RATE))
-    for i, (note, length) in enumerate([(58, 0.32), (57, 0.32), (55, 0.9)]):
-        t = span(length)
-        wobble = 1 + 0.008 * np.sin(2 * np.pi * 6 * t)
-        phase = 2 * np.pi * np.cumsum(hz(note) * wobble) / RATE
-        tone = lowpass(sum(np.sin(k * phase) / k for k in range(1, 8)), 1100)
-        start = int(i * 0.34 * RATE)
-        out[start:start + len(t)] += shaped(tone, 0.04, 0.08)
-    return out * 0.7
-
-
 class Mix:
     def __init__(self, seconds):
         self.left_right = np.zeros((int(seconds * RATE), 2))
@@ -190,16 +177,29 @@ def build(name):
     cut = CUTS[name]
     mix = Mix(cut['length'])
     effects(mix, cut)
-    wrong = [at for states in cut['covers'].values() for at, state in states if state == 'wrong'][0]
     if name == 'rival':
-        sneaking(mix, 0.0, wrong)
-        mix.add(8.4, pad([57, 58, 64], wrong - 8.4), 0.14)
-        mix.add(wrong - 0.02, tick(), 0.4)
-        mix.add(wrong + 0.05, buzzer(), 0.5)
-        mix.add(wrong + 0.05, thud(), 0.6)
-        mix.add(wrong + 0.9, sad(), 0.42)
-        sneaking(mix, 12.6, cut['end'], 48)
+        broke = cut['burst'][0]
+        mix.add(0.0, growl(), 0.8)
+        mix.add(broke - 0.3, whoosh(0.5), 0.5)
+        mix.add(broke, thunder(), 0.5)
+        mix.add(broke, thud(), 0.8)
+        mix.add(broke, chop(), 0.5)
+        for i, note in enumerate((91, 88, 84, 79, 76)):  # the friends scatter
+            mix.add(broke + 0.08 + i * 0.07, bell(note, 0.8), 0.16, (i - 2) / 3)
+        lion = cut['drags']['lion'][1]
+        sneaking(mix, 1.4, lion - 0.1)
+        miss = cut['miss']
+        mix.add(miss['grab'], pop(), 0.45)
+        mix.add(miss['drop'], buzzer(), 0.45)
+        mix.add(miss['home'] - 0.25, whoosh(0.3), 0.2)
+        right = cut['covers']['oz'][0][0]
+        waltz(mix, lion + 0.35, cut['end'], 0.9)
+        mix.add(cut['covers_from'], whoosh(0.4), 0.3)
+        mix.add(right, pop(), 0.5)
+        for i, note in enumerate((72, 76, 79, 84, 88)):
+            mix.add(right + 0.05 + i * 0.07, bell(note), 0.22)
     else:
+        wrong = cut['covers']['frankenstein'][-1][0]
         picked = cut['covers']['frankenstein'][0][0]
         right = cut['covers']['oz'][0][0]
         mix.add(0.0, pad([33, 40, 45], picked + 0.6), 0.3)

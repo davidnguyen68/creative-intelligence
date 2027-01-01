@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import score
-from story import CUTS, FPS, ORDER, grab_and_drop
+from story import CUTS, FPS, ORDER, SCREEN, grab_and_drop
 
 W, H = 1080, 1920
 TRAY_TOP = 1575
@@ -169,14 +169,19 @@ def board(art, cut, t):
     """The whole picture as it stands at `t`, before the camera."""
     picture = art.plate.copy()
     used = set(cut['drags']) | set(cut['slams']) | set(cut['also'])
+    broke, loose = cut.get('burst', (None, []))
+    whole = broke is not None and t < broke
     pulse = 0.5 + 0.5 * sin(2 * pi * t * 1.1)
     for name in ORDER:
         when = landed(cut, name)
-        if name not in used or when is None:
+        stays_put = name == 'dorothy' and broke is not None  # she is left behind when the rest fly off
+        if not stays_put and (name not in used or when is None):
             continue
         cx, cy = middle(art, name)
         piece = art.piece[name]
-        if name in cut['slams']:
+        if whole or stays_put:
+            put(picture, piece, (cx, cy))
+        elif name in cut['slams']:
             fall = 0.28
             if t < when - fall:
                 continue
@@ -189,10 +194,14 @@ def board(art, cut, t):
             if k < 0.6:  # the game brings the full art up out of a soft glow
                 shown = piece.filter(ImageFilter.GaussianBlur(14 * (1 - k / 0.6)))
             put(picture, shown, (cx, cy), 1 + 0.07 * sin(pi * k) * (1 - k) if name in cut['drags'] else 1, smooth(k * 2))
-    times = sorted(landed(cut, n) for n in used)
+    stays = {'dorothy'} if broke is not None else set()
+    times = sorted(landed(cut, n) for n in used - stays)
     done = [at for at in times if t >= at + 0.3]
+    if whole:
+        picture.alpha_composite(art.settled(frozenset(used | {'dorothy'})))
+        done = []
     for i, at in enumerate(done[-2:]):
-        patch = art.settled(frozenset(n for n in used if landed(cut, n) <= at))
+        patch = art.settled(frozenset(stays | {n for n in used - stays if landed(cut, n) <= at}))
         fresh = i == len(done[-2:]) - 1
         k = smooth((t - at - 0.3) / 0.2) if fresh else 1
         if k < 1:
@@ -202,6 +211,9 @@ def board(art, cut, t):
     for name in ORDER:  # empty places, drawn as the game draws them
         when = landed(cut, name)
         if when is not None and t >= when + 0.1:
+            continue
+        # With friends to bring back, only their own places are marked.
+        if broke is not None and (whole or name not in cut['drags']):
             continue
         line, (x, y) = art.outline[name]
         active = name in cut['drags'] and cut['drags'][name][0] <= t
@@ -227,15 +239,45 @@ def board(art, cut, t):
                 r = reach * (0.75 + 0.6 * smooth(age / 0.55))
                 x, y = cx + r * np.cos(angle), cy + r * np.sin(angle)
                 s = (26 - 6 * (i % 3)) * (1 - age / 0.55)
-                draw.polygon([(x, y - s), (x + s / 4, y - s / 4), (x + s, y), (x + s / 4, y + s / 4),
-                              (x, y + s), (x - s / 4, y + s / 4), (x - s, y), (x - s / 4, y - s / 4)],
-                             fill=(255, 244, 190, round(235 * (1 - age / 0.55))))
+                sparkle(draw, x, y, s, (255, 244, 190, round(235 * (1 - age / 0.55))))
+    if broke is not None and 0 <= t - broke < 0.9:
+        burst(art, picture, loose, t - broke)
     return picture
+
+
+def sparkle(draw, x, y, s, colour):
+    draw.polygon([(x, y - s), (x + s / 4, y - s / 4), (x + s, y), (x + s / 4, y + s / 4),
+                  (x, y + s), (x - s / 4, y + s / 4), (x - s, y), (x - s / 4, y - s / 4)], fill=colour)
+
+
+def burst(art, picture, names, age):
+    """The pieces thrown out of the picture, spinning towards the viewer, with a trail behind each."""
+    draw = ImageDraw.Draw(picture, 'RGBA')
+    for n, name in enumerate(names):
+        cx, cy = middle(art, name)
+        dx, dy = cx - 520, cy - 1150
+        length = max(1.0, (dx * dx + dy * dy) ** 0.5)
+        dx, dy = dx / length, dy / length
+        for lag, alpha in ((0.09, 0.22), (0.045, 0.4), (0.0, 1.0)):
+            a = max(0.0, age - lag)
+            far = 2600 * a * a + 240 * a
+            rush = name == 'lion'  # the biggest comes at the viewer
+            put(picture, art.piece[name], (cx + dx * far * (0.25 if rush else 1), cy + dy * far * (0.25 if rush else 1)),
+                1 + (2.6 if rush else 0.9) * a, alpha * (1 - smooth((a - 0.35) / 0.35)),
+                (1 if n % 2 else -1) * (60 if rush else 190) * a)
+        for i in range(12):
+            angle = i * 2 * pi / 12 + n
+            reach = 70 + (650 + 60 * (i % 4)) * age
+            sparkle(draw, cx + reach * np.cos(angle), cy + reach * np.sin(angle) + 500 * age * age,
+                    (30 - 5 * (i % 3)) * (1 - age / 0.9), (255, 244, 200, round(240 * (1 - age / 0.9))))
 
 
 def night(cut, t):
     if cut['night'] is None:
         return 0.0
+    if isinstance(cut['night'], list):
+        times, levels = zip(*cut['night'])
+        return float(np.interp(t, times, levels))
     a, b = cut['night']
     return 1 - smooth((t - a) / (b - a))
 
@@ -261,12 +303,21 @@ def words(art, text, size, colour, weight='Bold', edge=None):
 
 
 def headline(art, frame, cut, t, dark):
+    over = cut['camera'][0][1][0] == SCREEN  # the words lie on the scene itself
+    if over and any(first <= t < leave for first, leave, _ in cut['headlines']):
+        shadow = Image.new('RGBA', (1, 420))
+        for y in range(420):
+            shadow.putpixel((0, y), (16, 12, 30, round(205 * (1 - smooth((y - 180) / 240)))))
+        frame.alpha_composite(shadow.resize((W, 420)))
     for first, leave, text in cut['headlines']:
         if not first <= t < leave:
             continue
         size = 84 if '\n' in text else 98
         colour = tuple(round(v) for v in mix(INK, (255, 244, 214), dark))
-        layer = words(art, text, size, colour)
+        if over:
+            size += 14
+            colour = (255, 248, 226, 255)
+        layer = words(art, text, size, colour, edge=(30, 18, 24, 255) if over else None)
         if layer.width > 1000:
             layer = layer.resize((1000, round(layer.height * 1000 / layer.width)), Image.LANCZOS)
         # The opening question is already there on the first frame, for the feed and for muted viewers.
@@ -277,18 +328,36 @@ def headline(art, frame, cut, t, dark):
 def chip(art, frame, cut, view, t):
     for first, leave, text in cut['chips']:
         if first <= t < leave:
-            label = words(art, text, 50, (255, 250, 235, 255), 'SemiBold')
-            pill = Image.new('RGBA', (label.width + 44, 84))
-            ImageDraw.Draw(pill).rounded_rectangle([0, 0, pill.width - 1, 83], 42, fill=(38, 28, 18, 222))
-            pill.alpha_composite(label, (22, (84 - label.height) // 2))
+            full = view[0] == SCREEN
+            label = words(art, text, 66 if full else 50, (255, 250, 235, 255), 'SemiBold')
+            tall = 108 if full else 84
+            side = 27 if full else 22
+            pill = Image.new('RGBA', (label.width + 2 * side, tall))
+            ImageDraw.Draw(pill).rounded_rectangle([0, 0, pill.width - 1, tall - 1], tall // 2, fill=(38, 28, 18, 222))
+            pill.alpha_composite(label, (side, (tall - label.height) // 2))
             k = (t - first) / 0.22
             x, y, w, _ = view[0]
-            put(frame, pill, (x + w / 2, y + 62), 0.6 + 0.4 * back(k), smooth(k * 2))
+            put(frame, pill, (x + w / 2, y + (362 if view[0][:4] == SCREEN else 62)), 0.6 + 0.4 * back(k), smooth(k * 2))
+
+
+def badge(state):
+    """A red cross for a wrong answer, a green tick for the right one."""
+    mark = Image.new('RGBA', (150, 150))
+    draw = ImageDraw.Draw(mark)
+    draw.ellipse([5, 5, 144, 144], fill=(214, 45, 38, 255) if state == 'wrong' else (52, 156, 72, 255),
+                 outline=(255, 255, 255, 255), width=9)
+    if state == 'wrong':
+        draw.line([46, 46, 104, 104], fill='white', width=19)
+        draw.line([104, 46, 46, 104], fill='white', width=19)
+    else:
+        draw.line([40, 78, 66, 104, 112, 52], fill='white', width=19, joint='curve')
+    return mark
 
 
 def covers(art, frame, cut, t, dark):
     gone = 0 if cut['covers_gone'] is None else smooth((t - cut['covers_gone']) / 0.35)
-    if gone >= 1:
+    arrive = cut.get('covers_from')
+    if gone >= 1 or (arrive is not None and t < arrive):
         return
     for i, (name, x) in enumerate(COVERS.items()):
         state, since = 'idle', 0.0
@@ -297,6 +366,8 @@ def covers(art, frame, cut, t, dark):
                 state, since = new, t - when
         cover = art.covers[name]
         y = COVER_Y + 5 * sin(2 * pi * (t * 0.55 + i / 3))
+        if arrive is not None:
+            y = 1732 + 420 * (1 - back((t - arrive - i * 0.08) / 0.35))
         scale, angle = 1.0, 0.0
         if state in ('picked', 'right'):
             scale = 1 + 0.12 * back(since / 0.3)
@@ -313,16 +384,10 @@ def covers(art, frame, cut, t, dark):
             cover = shade(cover, dark * 0.45)
         put(frame, cover, (x, y), scale, 1 - gone, angle)
         if state in ('wrong', 'right'):
-            badge = Image.new('RGBA', (150, 150))
-            draw = ImageDraw.Draw(badge)
-            draw.ellipse([5, 5, 144, 144], fill=(214, 45, 38, 255) if state == 'wrong' else (52, 156, 72, 255),
-                         outline=(255, 255, 255, 255), width=9)
-            if state == 'wrong':
-                draw.line([46, 46, 104, 104], fill='white', width=19)
-                draw.line([104, 46, 46, 104], fill='white', width=19)
-            else:
-                draw.line([40, 78, 66, 104, 112, 52], fill='white', width=19, joint='curve')
-            put(frame, badge, (x, y + cover.height * 0.34), 0.5 + 0.5 * back(since / 0.25), 1 - gone)
+            spot = (x, y + cover.height * 0.34)
+            if arrive is not None:  # on the corner, so the title stays readable
+                spot = (x + cover.width * 0.46, y - cover.height * 0.42)
+            put(frame, badge(state), spot, 0.5 + 0.5 * back(since / 0.25), 1 - gone)
 
 
 def tray(art, frame, cut, t, dark):
@@ -332,9 +397,11 @@ def tray(art, frame, cut, t, dark):
                    fill=tuple(round(v) for v in mix(TRAY, (52, 49, 74), dark)) + (255,))
     if away:
         put(frame, art.logo, (W / 2, 1700), 1.3 * (0.7 + 0.3 * back(away)), away)
+    miss = cut.get('miss')
     for name, (x, y) in slots(art, cut).items():
         grabbed = cut['drags'].get(name, (1e9,))[0]
-        if t < grabbed:
+        away_missing = miss and name == miss['piece'] and miss['grab'] <= t < miss['home']
+        if t < grabbed and not away_missing:
             put(frame, shade(art.tray[name], dark * 0.5), (x, y))
 
 
@@ -349,10 +416,10 @@ def icon_scale(art, cut, name):
     return min(1.0, (W / len(cut['tray']) - 20) / icon.width)
 
 
-def dragged(art, cut, view, name, k):
-    """Centre of the piece between its place in the tray and its place in the picture."""
+def dragged(art, cut, view, name, k, over=None):
+    """Centre of the piece between its place in the tray and its place (or `over`'s) in the picture."""
     start = slots(art, cut)[name]
-    goal = on_screen(view, middle(art, name))
+    goal = on_screen(view, middle(art, over or name))
     e = smooth(k)
     x, y = mix(start, goal, e)
     return x, y - 70 * sin(pi * e)
@@ -363,11 +430,41 @@ def hand_keys(art, cut):
     for key in cut['hand']:
         if key[0] in ('grab', 'drop'):
             name = key[1]
-            when = cut['drags'][name][0 if key[0] == 'grab' else 1]
+            miss = cut.get('miss')
+            when = miss[key[0]] if name == 'miss' else cut['drags'][name][0 if key[0] == 'grab' else 1]
             keys.append((when, key[0], name))
         else:
             keys.append((key[0], 'at', key[1:]))
     return keys
+
+
+def carried(art, cut, view, name, k):
+    if name == 'miss':
+        miss = cut['miss']
+        return dragged(art, cut, view, miss['piece'], k, miss['over'])
+    return dragged(art, cut, view, name, k)
+
+
+def wrong_try(art, frame, cut, view, t):
+    """A piece tried on the wrong place: crossed out, shaken, sent back to the tray."""
+    miss = cut.get('miss')
+    if not miss or not miss['grab'] <= t < miss['home']:
+        return
+    name, drop = miss['piece'], miss['drop']
+    icon, size = art.tray[name], icon_scale(art, cut, name)
+    if t < drop:
+        k = (t - miss['grab']) / (drop - miss['grab'])
+        put(frame, icon, carried(art, cut, view, 'miss', k), size + 0.5 * smooth(k))
+        return
+    x, y = carried(art, cut, view, 'miss', 1)
+    back_from = miss['home'] - 0.25
+    if t < back_from:
+        x += 34 * exp(-(t - drop) * 6) * sin((t - drop) * 55)
+        put(frame, icon, (x, y), size + 0.5)
+        put(frame, badge('wrong'), (x, y), 0.8 + 0.7 * back((t - drop) / 0.2))
+    else:
+        k = (t - back_from) / 0.25
+        put(frame, icon, mix((x, y), slots(art, cut)[name], smooth(k)), size + 0.5 * (1 - smooth(k)))
 
 
 def hand(art, frame, cut, view, t):
@@ -379,7 +476,7 @@ def hand(art, frame, cut, view, t):
         when, kind, value = key
         if kind == 'at':
             return value[0], value[1], value[2]
-        x, y = dragged(art, cut, camera(cut, when), value, 0 if kind == 'grab' else 1)
+        x, y = carried(art, cut, camera(cut, when), value, 0 if kind == 'grab' else 1)
         return x, y + 20, 1
 
     a = b = keys[0]
@@ -390,7 +487,7 @@ def hand(art, frame, cut, view, t):
             b = key
             break
     if a[1] == 'grab' and b[1] == 'drop' and a is not b:
-        x, y = dragged(art, cut, view, a[2], (t - a[0]) / (b[0] - a[0]))
+        x, y = carried(art, cut, view, a[2], (t - a[0]) / (b[0] - a[0]))
         y, pressed = y + 20, 1
     else:
         (x, y, pa), (bx, by, pb) = point(a), point(b)
@@ -410,19 +507,6 @@ def hand(art, frame, cut, view, t):
     put(frame, art.hand, centre, scale, smooth((t - keys[0][0] + 0.2) / 0.2))
 
 
-def stamp(art, frame, cut, view, t):
-    if not cut['stamp']:
-        return
-    first, leave, text = cut['stamp']
-    if not first <= t < leave + 0.25:
-        return
-    word = words(art, text, 320, (222, 38, 32, 255), edge=(255, 255, 255, 255))
-    k = clamp((t - first) / 0.18)
-    x, y, w, h = view[0]
-    put(frame, word, (x + w / 2, y + h * 0.5), 2.1 - 1.1 * smooth(k), smooth(k * 1.6) * (1 - smooth((t - leave) / 0.25)),
-        angle=11)
-
-
 def scene(art, cut, t):
     dark = night(cut, t)
     frame = Image.new('RGBA', (W, H), tuple(round(v) for v in mix(PAPER, (25, 23, 46), dark)) + (255,))
@@ -435,17 +519,12 @@ def scene(art, cut, t):
     flash = sum(exp(-(t - at) * 11) for at in cut['flashes'] if 0 <= t - at < 0.4)
     if flash:
         window += (np.array([225, 232, 255], np.float32) - window) * min(0.45, flash * 0.45)
-    if cut['stamp'] and t >= cut['stamp'][0]:  # the picture goes flat on a wrong answer
-        k = smooth((t - cut['stamp'][0]) / 0.2) * (1 - smooth((t - cut['stamp'][1]) / 0.6))
-        grey = window @ np.array([0.299, 0.587, 0.114], np.float32)
-        window += (grey[..., None] * 0.62 - window) * k
     mask = Image.new('L', (w, h))
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], 26, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], 0 if view[0] == SCREEN else 26, fill=255)
     frame.paste(Image.fromarray(window.clip(0, 255).astype(np.uint8)), (x, y), mask)
-    tray(art, frame, cut, t, dark)
+    tray(art, frame, cut, t, 0 if view[0] == SCREEN else dark)  # full screen keeps the pieces bright
     covers(art, frame, cut, t, dark)
     chip(art, frame, cut, view, t)
-    stamp(art, frame, cut, view, t)
     headline(art, frame, cut, t, dark)
     for name, a, b in grab_and_drop(cut):
         if a <= t < b:
@@ -457,6 +536,7 @@ def scene(art, cut, t):
             full = art.piece[name].width * view[3] / art.tray[name].width
             small = icon_scale(art, cut, name) + 0.1
             put(frame, art.tray[name], on_screen(view, middle(art, name)), small + (full - small) * k, 1 - k)
+    wrong_try(art, frame, cut, view, t)
     hand(art, frame, cut, view, t)
     for at, strength in cut['shakes']:
         age = t - at

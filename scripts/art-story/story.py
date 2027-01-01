@@ -14,35 +14,45 @@ GIRL = (QUIZ, 380, 1330, 1.04)
 LION = (QUIZ, 500, 900, 0.80)
 MIDDLE = (QUIZ, 700, 1220, 0.70)
 FULL = (WIDE, 771, 1004, 960 / 1542)
+# The whole screen above the tray, as the game shows it.
+SCREEN = (0, 0, 1080, 1575)
+NEAR = (SCREEN, 520, 930, 1.06)
+ROOM = (SCREEN, 700, 1004, 1575 / 2008)
+ALONE = (SCREEN, 420, 1150, 1.08)
 
 # Back to front, as the pieces overlap in the finished picture.
 ORDER = ['lion', 'bench', 'smith', 'tinman', 'dorothy', 'toto', 'tinner', 'axe']
 
 CUTS = {
-    # Close to what rival puzzle ads run: someone keeps guessing, picks wrong, FAIL.
+    # Close to what rival puzzle ads run: trouble at once, a wrong try, then the fix.
     'rival': dict(
-        length=18.1,
-        tray=['dorothy', 'lion', 'tinman', 'tinner'],
-        slams={'axe': 0.50},
-        drags={'dorothy': (2.9, 4.0), 'lion': (6.3, 7.5)},
-        also={},
-        camera=[(0.0, AXE), (2.5, AXE), (3.4, GIRL), (5.9, GIRL), (6.8, LION), (8.4, LION), (9.4, MIDDLE)],
-        # time, x, y of the fingertip, pressed
-        hand=[(0.9, 900, 1760, 0), (1.5, 240, 1420, 0), (2.1, 560, 1420, 0), ('grab', 'dorothy'),
-              ('drop', 'dorothy'), (4.6, 830, 1420, 0), (5.3, 540, 1430, 0), ('grab', 'lion'), ('drop', 'lion'),
-              (8.5, 860, 1430, 0), (9.4, 850, 1410, 0), (10.0, 540, 1395, 0), (10.15, 540, 1395, 1),
-              (10.5, 560, 1430, 0), (11.2, 900, 2100, 0)],
-        headlines=[(0.0, 10.1, 'Which book is this?'), (12.6, 14.8, 'Can you do better?')],
-        chips=[(0.65, 2.9, 'CLUE 1 · an axe'), (4.15, 6.3, 'CLUE 2 · a girl in white'),
-               (7.65, 10.1, 'CLUE 3 · a lion')],
-        covers={'frankenstein': [(10.15, 'wrong')]},
+        length=16.6,
+        tray=['toto', 'tinman', 'lion'],
+        slams={},
+        drags={'toto': (2.4, 3.3), 'tinman': (5.6, 6.5), 'lion': (7.4, 8.6)},
+        also={'bench': 6.5, 'axe': 6.5},  # his bench and axe come back with him
+        burst=(0.35, ['bench', 'tinman', 'toto', 'axe', 'lion']),  # her friends fly apart, the lion past the viewer
+        miss=dict(piece='tinman', grab=3.9, drop=4.8, over='lion', home=5.25),
+        camera=[(0.0, NEAR), (0.35, (SCREEN, 520, 930, 1.16)), (1.0, ROOM), (1.8, ALONE), (2.0, ALONE), (2.4, ROOM), (7.6, ROOM),
+                (8.8, (SCREEN, 560, 960, 0.86)), (9.8, ROOM)],
+        hand=[(1.9, 800, 1900, 0), ('grab', 'toto'), ('drop', 'toto'), ('grab', 'miss'), ('drop', 'miss'),
+              (5.35, 560, 1500, 0), ('grab', 'tinman'), ('drop', 'tinman'), ('grab', 'lion'), ('drop', 'lion'),
+              (9.4, 1250, 2050, 0), (10.8, 1200, 1980, 0), (11.3, 850, 1700, 0), (11.45, 850, 1700, 1),
+              (11.8, 870, 1760, 0), (12.5, 960, 2150, 0)],
+        headlines=[(0.0, 1.9, 'Someone scattered\nher friends!'), (1.9, 3.3, 'Bring them back'),
+                   (3.3, 4.8, 'Her dog!'), (4.8, 5.6, 'Not there!'), (5.6, 6.5, 'Match the shape'),
+                   (6.5, 8.6, 'A man made of tin!'), (8.6, 9.8, 'And a lion!'),
+                   (9.8, 11.45, 'Which book is this?'), (11.45, 13.6, 'The Wonderful\nWizard of Oz!')],
+        chips=[(1.9, 3.3, '0 of 3 friends'), (3.3, 6.5, '1 of 3 friends'), (6.5, 8.6, '2 of 3 friends'),
+               (8.6, 9.8, '3 of 3 friends')],
+        covers={'oz': [(11.45, 'right')]},
+        covers_from=9.8,
         covers_gone=None,
-        stamp=(10.2, 12.6, 'FAIL'),
-        night=None,
-        flashes=[],
-        shakes=[(0.50, 14), (10.2, 18)],
+        night=[(0.65, 0.0), (1.05, 1.0), (3.3, 1.0), (3.7, 0.68), (6.5, 0.68), (6.9, 0.36), (8.6, 0.36), (9.0, 0.0)],
+        flashes=[0.35],
+        shakes=[(0.0, 9), (0.18, 13), (0.35, 28), (4.8, 14), (8.6, 18)],
         logo=None,
-        end=14.8,
+        end=13.6,
     ),
     # The surprise: every clue says Frankenstein, until a lion walks in.
     'twist': dict(
@@ -66,7 +76,6 @@ CUTS = {
                (5.25, 8.2, 'CLUE 3 · a girl in white'), (9.6, 11.4, 'CLUE 4 · a lion')],
         covers={'frankenstein': [(6.65, 'picked'), (9.55, 'wrong')], 'oz': [(11.35, 'right')]},
         covers_gone=11.85,
-        stamp=None,
         night=(11.35, 12.2),  # dark until Oz is chosen, then daylight
         flashes=[0.05, 0.50, 2.75],
         shakes=[(0.50, 14), (9.4, 16)],

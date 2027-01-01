@@ -4,6 +4,8 @@ import math
 import cv2
 import numpy as np
 
+from face import compose
+
 S = .6                              # canvas pixels per drawing pixel
 CW, CH, FX, FY = 2200, 2000, 1100, 1860   # the canvas, and where the feet stand, in drawing pixels
 
@@ -16,7 +18,7 @@ def ss(x):
 class Drawing:
     def __init__(self, pose, path):
         self.P = P = pose
-        self.a = cv2.imread(str(path), -1)
+        self.a = compose(path.parent, P['face']) if 'face' in P else cv2.imread(str(path), -1)
         if self.a is None:
             raise FileNotFoundError(path)
         H, W = self.a.shape[:2]

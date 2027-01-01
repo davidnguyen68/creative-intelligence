@@ -222,6 +222,76 @@ class Track:
             add('x', 5 * wave(a, 11) * math.exp(-2 * a))
             add('footL', .08 * wave(a, 5) * math.exp(-1.5 * a))
             add('footR', -.08 * wave(a, 5) * math.exp(-1.5 * a))
+        # Haru's expressions
+        elif kind == 'plead':  # paws paddle and the whole cat bounces a little
+            add('paL', .1 * wave(a, 2.4))
+            add('paR', -.1 * wave(a, 2.4))
+            add('head', .03 * wave(a, 1.2))
+            p['up'] = 14 * abs(wave(a, 1.2))
+            add('tail', .14 * wave(a, 2.2))
+        elif kind == 'sob':
+            add('x', 4 * wave(a, 8))
+            add('head', .025 * wave(a, 2))
+            add('paL', .07 * wave(a, 2))
+            add('paR', -.07 * wave(a, 2))
+        elif kind == 'bliss':
+            add('lean', .035 * wave(a, .7))
+            add('tail', .14 * wave(a, .9))
+            add('head', .03 * wave(a, .7, .6))
+        elif kind == 'loaf':  # puffs up and down, ears with it
+            add('sq', .03 * wave(a, 2.6))
+            add('earL', .1 * wave(a, 2.6))
+            add('earR', -.1 * wave(a, 2.6))
+            add('head', .02 * wave(a, 1.3))
+        elif kind == 'yawn':  # stretches up as the mouth opens, then sags
+            h = math.sin(math.pi * min(1, a / 1.1)) ** 2
+            p['jaw'] = 24 * h
+            add('sq', .03 * h)
+            add('head', -.04 * h)
+            add('earL', -.14 * h)
+            add('earR', .14 * h)
+        elif kind == 'rage':  # shakes all over, arms flapping, shouting
+            add('x', 6 * wave(a, 11))
+            add('paL', .11 * wave(a, 5))
+            add('paR', -.11 * wave(a, 5))
+            add('tail', .18 * wave(a, 5, 1))
+            add('head', .02 * wave(a, 5))
+            p['jaw'] = 18 * abs(wave(a, 2.5)) * q0
+        elif kind == 'hug':  # opens the arms wide and bobs
+            add('paL', .16 * wave(a, 1.5))
+            add('paR', -.16 * wave(a, 1.5))
+            p['up'] = 22 * abs(wave(a, 1.5))
+            add('lean', .02 * wave(a, .75))
+        elif kind == 'wink':  # tips the head and waves one paw
+            add('head', .05 * q0)
+            add('lean', .02 * wave(a, 1.1))
+            add('paR', .18 * wave(a, 2.2) * q0)
+            add('tail', .12 * wave(a, 1.1))
+        elif kind == 'doubt':  # leans back for a better look
+            add('lean', -.04 * q0)
+            add('head', -.04 * ss((a - .2) / .3))
+            add('paR', .07 * wave(a, 1.4))
+        elif kind == 'huffy':  # turns up the nose
+            add('lean', -.03 * q0)
+            add('sq', .02 * wave(a, 1.2))
+            add('earL', .12 * q0)
+            add('earR', -.12 * q0)
+        elif kind == 'swoon':  # little hops, paws up
+            h = abs(math.sin(math.pi * 3 * a))
+            p['up'] = 34 * h
+            add('lean', .04 * wave(a, 1.5))
+            add('paL', .08 * h)
+            add('paR', -.08 * h)
+        elif kind == 'smug':  # chin up, swaying
+            add('head', -.04 * q0 + .015 * wave(a, .8))
+            add('lean', .03 * wave(a, .8))
+            add('earR', -.1 * ring(a - .4, 3, 4))
+        elif kind == 'fret':  # a small tremble
+            add('x', 3 * wave(a, 9))
+            add('sq', .01 * wave(a, 2))
+        elif kind == 'hoping':  # rises on its paws, waiting
+            add('sq', .018 * q0 + .008 * wave(a, 1.4))
+            add('lean', .02 * wave(a, .9))
         # the turtle
         elif kind == 'stroll':  # rocks from foot to foot until it arrives
             g = 1 - ss((a - act['walk'] + .25) / .25)
@@ -280,6 +350,9 @@ class Track:
         for i, (start, _, _, act) in enumerate(self.rows):
             h, m = act['turn']
             if i and start - h < t < start + h:
+                before = self.rows[i - 1][3]
+                if before.get('gentle'):  # leaving an expression bends no further than entering it does
+                    m = min(m, before['turn'][1])
                 return start, h, m
         return None
 

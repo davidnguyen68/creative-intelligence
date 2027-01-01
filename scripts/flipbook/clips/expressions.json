@@ -1,0 +1,28 @@
+{
+  "length": 21.6,
+  "cast": {
+    "haru": {
+      "x": 665,
+      "does": [
+        [0, "hope"],
+        [1.2, "beg_sit"],
+        [2.4, "refuse"],
+        [3.6, "worried"],
+        [4.8, "cry_sit"],
+        [6, "cry"],
+        [7.2, "doubt"],
+        [8.4, "furious"],
+        [9.6, "smug"],
+        [10.8, "wink"],
+        [12, "love"],
+        [13.2, "love_sit"],
+        [14.4, "swoon"],
+        [15.6, "hug"],
+        [16.8, "bliss"],
+        [18, "yawn"],
+        [19.2, "yawn_sit"],
+        [20.4, "beg"]
+      ]
+    }
+  }
+}

@@ -30,9 +30,14 @@ class Flipbook(unittest.TestCase):
 
     def test_a_clip_names_its_place_and_a_wrong_name_is_refused(self):
         places = {path.stem: clip.load(path).scene for path in (FLIPBOOK / 'clips').glob('*.json')}
-        self.assertEqual(places, {'sample': 'board', 'haru-and-kuku': 'board', 'haru-and-yuki': 'board', 'moon-jump': 'moon', 'meadow-nap': 'meadow', 'kitchen-hot-seat': 'kitchen'})
+        self.assertEqual(places, {'sample': 'board', 'haru-and-kuku': 'board', 'haru-and-yuki': 'board', 'moon-jump': 'moon', 'meadow-nap': 'meadow', 'kitchen-hot-seat': 'kitchen', 'expressions': 'board'})
         with self.assertRaisesRegex(ValueError, 'no scene "beach"'):
             clip.Show(dict(length=1, scene='beach', cast=dict(haru=dict(x=665, does=[[0, 'sulk']]))))
+
+    def test_a_clip_can_name_each_new_expression(self):
+        show = clip.load(FLIPBOOK / 'clips' / 'expressions.json')
+        named = {action for _, action, _, _ in show.tracks['haru'].rows}
+        self.assertEqual(named, set('beg cry bliss love yawn furious hug wink doubt refuse love_sit beg_sit cry_sit yawn_sit swoon smug worried hope'.split()))
 
     def test_a_row_sets_what_when_and_how_fast(self):
         show = clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[1, 'poke', 2]]}}})

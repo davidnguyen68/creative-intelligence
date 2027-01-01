@@ -45,6 +45,94 @@ DRAWINGS = {
                   match=[(365, 265), (470, 95), (605, 220), (760, 245), (890, 135), (985, 350), (190, 600), (1065, 640), (145, 1120), (1165, 1100), (300, 1450), (1040, 1470), (650, 1480), (420, 430), (750, 440), (570, 565)]),
 }
 
+
+# More studio drawings, each with its own face. None of them blinks: eyes=[] keeps the studio's.
+DRAWINGS.update({
+    'beg': dict(k=.95, cx=880, foot=1500, eye=[], turn=dict(earL=((620, 320), (645, 130), 150, 1.), earR=((1110, 310), (1095, 115), 150, 1.), paL=('o', (740, 1010), 190, (760, 1130)), paR=('o', (1010, 1010), 190, (990, 1120)), head=('y', 1000, 800, (880, 900))),
+                match=[(520, 360), (645, 130), (765, 275), (970, 275), (1095, 115), (1230, 390), (370, 760), (1385, 790), (305, 1080), (1420, 1080), (440, 1430), (1290, 1430), (870, 1500), (680, 580), (1045, 580), (865, 650)]),
+    'cry': dict(k=.97, cx=850, foot=1510, eye=[], turn=dict(paL=('o', (700, 960), 170, (640, 900)), paR=('o', (1000, 950), 170, (1060, 900)), head=('y', 800, 640, (850, 740))),
+                match=[(530, 365), (480, 260), (750, 232), (1030, 232), (1225, 250), (1190, 365), (430, 590), (1300, 590), (355, 1080), (1385, 1080), (420, 1470), (1310, 1480), (850, 1508), (660, 450), (1000, 450), (845, 560)]),
+    'bliss': dict(k=.95, cx=800, foot=1560, eye=[], turn=dict(earL=((470, 270), (420, 120), 130, 1.), earR=((800, 190), (770, 50), 130, 1.), head=('y', 880, 680, (740, 780))),
+                  cut=dict(tail=([(1218, 600), (1640, 600), (1640, 1250), (1310, 1225), (1308, 1110), (1288, 1020), (1260, 950), (1236, 880)], (1300, 1130), (1420, 700), .9)),
+                  match=[(380, 325), (420, 118), (565, 225), (705, 190), (770, 45), (885, 190), (285, 590), (1150, 600), (280, 1060), (1295, 1100), (450, 1510), (1180, 1440), (860, 1555), (610, 550), (950, 460), (820, 540)]),
+    'love': dict(k=.93, cx=800, foot=1545, eye=[], turn=dict(earL=((420, 320), (320, 190), 130, 1.), earR=((1085, 270), (1095, 55), 150, 1.), head=('y', 950, 700, (780, 820))),
+                 match=[(310, 400), (320, 195), (580, 200), (915, 195), (1095, 55), (1200, 420), (320, 720), (1245, 720), (216, 1120), (1390, 1100), (300, 1440), (1500, 1470), (760, 1545), (600, 400), (940, 395), (760, 570)]),
+    'yawn': dict(k=.93, cx=800, foot=1490, eye=[], turn=dict(earL=((620, 330), (596, 130), 150, 1.), earR=((1020, 370), (1012, 194), 130, 1.), head=('y', 1000, 780, (820, 880))),
+                 mouth=(520, 760, 700, 900),
+                 match=[(406, 520), (596, 130), (736, 270), (906, 290), (1012, 194), (1136, 430), (396, 700), (1216, 680), (236, 1080), (1426, 1120), (306, 1380), (1246, 1400), (736, 1480), (706, 420), (1006, 470), (832, 640)]),
+    'furious': dict(k=1.0, cx=660, foot=1505, eye=[], turn=dict(earL=((440, 360), (436, 216), 130, 1.), earR=((820, 350), (804, 206), 130, 1.), paL=('o', (110, 720), 220, (250, 800)), paR=('o', (1150, 720), 220, (1020, 800)), head=('y', 960, 720, (620, 820))),
+                    cut=dict(tail=([(1138, 1190), (1240, 1140), (1320, 1030), (1360, 1000), (1460, 1000), (1460, 1120), (1400, 1240), (1290, 1300), (1134, 1310)], (1135, 1245), (1380, 1070), .9)), mouth=(640, 770, 500, 630),
+                    match=[(260, 560), (436, 216), (544, 320), (704, 316), (804, 206), (940, 430), (226, 720), (1034, 720), (180, 1160), (1136, 1160), (310, 1470), (1020, 1490), (620, 1450), (440, 550), (720, 564), (564, 690)]),
+    'hug': dict(k=.97, cx=780, foot=1520, eye=[], turn=dict(earL=((566, 340), (552, 224), 130, 1.), earR=((956, 330), (956, 200), 130, 1.), paL=('o', (230, 820), 240, (420, 850)), paR=('o', (1345, 815), 240, (1160, 850)), head=('y', 900, 700, (780, 800))),
+                match=[(416, 560), (552, 224), (696, 300), (866, 296), (956, 200), (1106, 500), (400, 740), (1176, 750), (300, 1160), (1260, 1160), (456, 1436), (1296, 1400), (796, 1430), (626, 584), (916, 586), (776, 656)]),
+    'wink': dict(k=.92, cx=860, foot=1515, eye=[], turn=dict(earL=((620, 280), (604, 144), 130, 1.), earR=((1060, 240), (1064, 90), 130, 1.), paR=('o', (1450, 670), 190, (1370, 750)), head=('y', 900, 650, (900, 760))),
+                 cut=dict(tail=([(60, 1445), (75, 1380), (260, 1245), (420, 1240), (430, 1300), (462, 1362), (505, 1390), (440, 1402), (385, 1425), (270, 1535), (200, 1550), (75, 1530)], (450, 1320), (120, 1430), .9)),
+                 match=[(530, 430), (604, 144), (690, 250), (994, 216), (1064, 90), (1160, 270), (506, 640), (1380, 560), (416, 1120), (1380, 1000), (470, 1330), (1220, 1300), (860, 1440), (808, 468), (1090, 370), (1090, 490)]),
+    'doubt': dict(k=.9, cx=850, foot=1520, turn=dict(earL=((700, 200), (700, 50), 130, 1.), earR=((1210, 280), (1305, 200), 120, 1.), paR=('o', (1360, 910), 170, (1270, 830)), head=('y', 900, 680, (870, 760))),
+                  eye=[((680, 260, 940, 440), [(760, 350)], 824, 357, 15), ((1040, 300, 1260, 465), [(1180, 400)], 1111, 395, 15)],
+                  match=[(506, 450), (700, 50), (826, 180), (1106, 190), (1316, 194), (1266, 370), (486, 580), (1336, 540), (396, 1040), (1330, 1120), (336, 1400), (1276, 1440), (836, 1470), (824, 357), (1111, 395), (980, 570)]),
+})
+
+
+def box(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+# Where a drawing keeps its features, as outlines round them. soft: blush, as (x, y, half width, half height).
+# cut: its lines run into their neighbours, so only what the outline holds is taken.
+# 'scowl' lends its face only; it has no pose of its own.
+FEATURES = {
+    'wide': dict(eyes=[box(560, 540, 830, 790), box(945, 540, 1210, 790)], brows=[box(660, 450, 835, 545), box(955, 450, 1150, 545)], mouth=[box(795, 700, 980, 875)]),
+    'arms': dict(eyes=[box(490, 415, 735, 535), box(805, 415, 1030, 535)], brows=[box(570, 240, 735, 405), box(805, 230, 960, 405)], mouth=[box(675, 455, 860, 675)]),
+    'glare': dict(eyes=[box(440, 655, 640, 800), box(740, 650, 1000, 795)], brows=[box(490, 520, 630, 655), box(740, 545, 910, 655)], mouth=[box(600, 735, 765, 910)]),
+    'shock': dict(eyes=[[(610, 285), (790, 285), (790, 400), (765, 455), (610, 455)], [(905, 280), (1090, 280), (1090, 445), (930, 445), (895, 400)]],
+                  brows=[[(700, 268), (740, 252), (825, 252), (825, 330), (700, 330)], [(880, 252), (1020, 252), (1020, 330), (880, 330)]], mouth=[box(750, 365, 950, 655)], cut=True),
+    'love': dict(eyes=[box(440, 290, 750, 540), box(790, 280, 1095, 530)], brows=[box(500, 225, 615, 295), box(845, 215, 960, 275)], mouth=[box(680, 470, 845, 675)],
+                 soft=[(490, 575, 78, 72), (1060, 550, 100, 80)]),
+    'beg': dict(eyes=[box(575, 475, 775, 690), box(940, 475, 1145, 690)], brows=[box(615, 330, 730, 420), box(945, 315, 1070, 405)],
+                mouth=[[(770, 560), (950, 560), (950, 730), (905, 800), (865, 752), (790, 800), (770, 700)]]),
+    'cry': dict(eyes=[[(620, 385), (765, 385), (765, 560), (650, 655), (520, 655), (535, 470)], box(900, 385, 1115, 595)], brows=[box(600, 300, 725, 395), box(930, 275, 1050, 372)],
+                mouth=[box(690, 450, 980, 720)]),
+    'hug': dict(eyes=[box(560, 550, 705, 620), box(840, 550, 990, 625)], brows=[box(610, 430, 725, 510), box(820, 425, 930, 510)], mouth=[box(700, 585, 850, 725)]),
+    'yawn': dict(eyes=[box(625, 385, 800, 470), box(930, 440, 1075, 545)], brows=[box(650, 300, 800, 358), box(945, 370, 1090, 430)], mouth=[box(670, 470, 970, 800)]),
+    'scowl': dict(eyes=[box(415, 325, 655, 470), box(765, 300, 1015, 460)], brows=[box(440, 230, 590, 305), box(750, 230, 890, 300)], mouth=[box(595, 445, 820, 685)]),
+}
+ALL = ('eyes', 'brows', 'mouth')
+
+
+def face(on, of, at, take=ALL, erase=ALL):
+    """The face of drawing of on the body of drawing on. at: (a point of of, where it lands on on, size, turn)."""
+    return dict(on=on, of=of, cut=FEATURES[on].get('cut', False), soft=FEATURES[of].get('soft', []),
+                erase=[q for part in erase for q in FEATURES[on][part]], lay=[([q for part in take for q in FEATURES[of][part]], *at)])
+
+
+def brows(on, angle, up):
+    """The drawing's own brows, each turned by angle (mirrored) and lifted."""
+    moved = []
+    for outline, side in zip(FEATURES[on]['brows'], (1, -1)):
+        x, y = (sum(v) / len(outline) for v in zip(*outline))
+        moved.append(([outline], (x, y), (x, y - up), 1, side * angle))
+    return dict(on=on, of=on, cut=False, soft=[], erase=FEATURES[on]['brows'], lay=moved)
+
+
+def borrow(body, recipe, **more):
+    """A drawing with another face: the body's joints and match points, and no eyes to move."""
+    return dict(DRAWINGS[body], eye=[], face=recipe, **more)
+
+
+DRAWINGS.update({
+    'refuse': borrow('wide', face('wide', 'scowl', ((710, 400), (885, 640), 1.0, 0))),
+    'love_sit': borrow('wide', face('wide', 'love', ((760, 395), (885, 640), 1.04, .02))),
+    'beg_sit': borrow('glare', face('glare', 'beg', ((860, 580), (690, 690), .98, 0))),
+    'cry_sit': borrow('wide', face('wide', 'cry', ((830, 480), (885, 650), 1.05, 0))),
+    'yawn_sit': borrow('wide', face('wide', 'yawn', ((860, 455), (885, 610), 1.0, -.16)), mouth=(630, 830, 790, 980)),
+    'swoon': borrow('shock', face('shock', 'love', ((760, 395), (850, 375), .95, .02), take=('eyes', 'mouth'))),
+    'smug': borrow('arms', face('arms', 'hug', ((774, 580), (768, 455), 1.12, 0))),
+    # the same body and eyes, so these two still look about and blink
+    'worried': dict(DRAWINGS['wide'], face=brows('wide', -1.0, 6)),
+    'hope': dict(DRAWINGS['wide'], face=brows('wide', -.9, 20)),
+})
+
 VIEW = (33, 8, 41, 2)  # pupils turned to the viewer
 
 
@@ -131,3 +219,33 @@ ACTIONS = {
                  rows=[(.08, .07, dict(look=(-100, 0, -24, 0), earL=-.2, earR=.2), 'out'), (.3, .14, dict(earL=0, earR=0), 'back')],
                  events=[(0, 'caught')]),
 }
+
+
+def feeling(draw, live, *events, turn=(.1, .24), **more):
+    """An expression: one drawing, a movement it keeps making and its sounds, with Haru in the middle."""
+    return dict(draw=draw, turn=turn, gentle=True, live=live, rows=more.pop('rows', []), events=list(events), camera=[(.15, (650, 370, 2600), 'smooth')], **more)
+
+
+ACTIONS.update({
+    'beg': feeling('beg', 'plead', (0, 'caught')),
+    'cry': feeling('cry', 'sob', (.05, 'turn'), (.5, 'huff'), (1.0, 'huff')),
+    'bliss': feeling('bliss', 'bliss', (0, 'blink'), (.2, 'watch')),
+    'love': feeling('love', 'loaf', (0, 'boing')),
+    'yawn': feeling('yawn', 'yawn', (0, 'turn'), (1.0, 'snore')),
+    'furious': feeling('furious', 'rage', (0, 'no'), (.4, 'nono')),
+    'hug': feeling('hug', 'hug', (0, 'hello')),
+    'wink': feeling('wink', 'wink', (0, 'idea'), (.35, 'tock')),
+    'doubt': feeling('doubt', 'doubt', (0, 'glare'), (.5, 'dart'),
+                     rows=[(.3, .07, dict(look=(-22, 0, -22, 0)), 'out'), (.8, .07, dict(look=(18, 4, 18, 4)), 'out')]),
+    'refuse': feeling('refuse', 'huffy', (0, 'glare'), (.5, 'huff')),
+    'love_sit': feeling('love_sit', 'loaf', (0, 'boing')),
+    'beg_sit': feeling('beg_sit', 'plead', (0, 'caught')),
+    'cry_sit': feeling('cry_sit', 'sob', (.05, 'turn'), (.5, 'huff'), (1.0, 'huff'), first=dict(earL=-.16, earR=.16)),
+    'yawn_sit': feeling('yawn_sit', 'yawn', (0, 'turn'), (1.0, 'snore')),
+    'swoon': feeling('swoon', 'swoon', (0, 'laugh'), turn=(.08, .24)),
+    'smug': feeling('smug', 'smug', (0, 'hear')),
+    'worried': feeling('worried', 'fret', (0, 'caught'), first=dict(earL=-.34, earR=.34, look=(-20, 30, 20, 30)),
+                       rows=[(.45, .07, dict(look=(-90, 24, -50, 24)), 'out'), (.85, .07, dict(look=(20, 30, 80, 30)), 'out')]),
+    'hope': feeling('hope', 'hoping', (0, 'dart0'), blinks=[.6],
+                    rows=[(.06, .07, dict(look=(-70, -45, 0, -45), earL=-.1, earR=.1), 'out')]),
+})

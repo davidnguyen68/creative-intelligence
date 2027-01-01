@@ -79,7 +79,7 @@ Before planning an ad from a reference or rival video, an agent that cannot take
 
 ## Preview clips without a video model
 
-[Flipbook](scripts/flipbook/README.md) makes short, lively clips of Haru, Kuku and the turtle Yuki on the Mac mini from a list of what they do, when and how fast. It moves the studio's own drawings part by part and redraws no character. Nothing is uploaded and nothing costs money; the art and sounds stay outside Git. It makes previews, not finished ads, and is separate from both research workflows.
+[Flipbook](scripts/flipbook/README.md) makes short, lively clips of Haru, Kuku and the turtle Yuki on the Mac mini from a list of what they do, where, when and how fast. It moves the studio's own drawings part by part and redraws no character. Nothing is uploaded and nothing costs money; the art and sounds stay outside Git. It makes previews, not finished ads, and is separate from both research workflows.
 
 ## Development
 

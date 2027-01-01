@@ -1,6 +1,6 @@
 """A clip: who is on the ledge, what each one does, when and how fast. No pictures here, only numbers.
 
-A clip file:  {"length": 10.7, "cast": {"haru": {"x": 665, "does": [[0, "sulk"], [1.3, "idea", 1.0], ...]}}}
+A clip file:  {"length": 10.7, "scene": "board", "cast": {"haru": {"x": 665, "does": [[0, "sulk"], [1.3, "idea", 1.0], ...]}}}
 Each row is [start in seconds, action, speed]. An action lasts until the next row. A character is absent
 before its first row. "camera": [[t, x, y, distance], ...] replaces the camera the actions bring.
 """
@@ -13,6 +13,10 @@ import yuki
 
 CHARACTERS = {'haru': haru, 'kuku': kuku, 'yuki': yuki}
 SHOVE_TO_CRASH = .9  # a shoved clock lands this long after it leaves the ledge
+
+# Places other than the board: one still each (art/scenes/<name>.png). width: how wide it is in scene units;
+# ground: how far down the picture the friends' feet stand.
+SCENES = dict(meadow=dict(width=1300, ground=.86), moon=dict(width=1200, ground=.95), kitchen=dict(width=1100, ground=.975))
 
 EASE = {
     'io': lambda u: u * u * (3 - 2 * u),
@@ -134,7 +138,19 @@ class Track:
         def swing(k):
             add('tail', k * (1 - EASE['back'](min(1, a / .3))))
 
-        if kind in ('side', 'shove'):
+        if kind == 'soar':  # up and out of the picture
+            u = min(1, a / act['air'])
+            p['lift'] = 4200 * u * u
+            add('earL', .18 * u)
+            add('earR', -.18 * u)
+        elif kind == 'fall':  # back down from above, and a bounce
+            u = min(1, a / act['air'])
+            p['lift'] = 4200 * (1 - u * u)
+            b = a - act['air']
+            add('sq', -.04 * math.exp(-9 * max(0, b)) * math.cos(18 * max(0, b)) * (b >= 0))
+            add('paL', .09 * wave(a, 7) * (1 - u))
+            add('paR', -.09 * wave(a, 7) * (1 - u))
+        elif kind in ('side', 'shove'):
             add('tail', .07 * wave(a, .7) - 1.6 * (p.get('lean', 0) - before.get('lean', 0)))
             if kind == 'shove' and a < .36 and wave(a, 1.6, 2 * math.pi * .104) > 0:
                 add('tail', .16)  # the tail thumps while Haru makes up their mind
@@ -151,6 +167,7 @@ class Track:
         elif kind == 'jump':
             u = min(1, a / act['air'])
             p['up'] = 300 * 4 * u * (1 - u)
+            p['lift'] = (act.get('high', 1) - 1) * p['up']  # past the canvas, so the scene moves the whole picture
             add('arm', .42 * wave(a, 6.5))
             add('earR', (-.25 + .5 * u) * q0)
             add('lean', -.05 + .1 * u)
@@ -270,6 +287,9 @@ class Track:
 class Show:
     def __init__(self, spec):
         self.length = spec['length']
+        self.scene = spec.get('scene', 'board')
+        if self.scene != 'board' and self.scene not in SCENES:
+            raise ValueError(f'no scene "{self.scene}"; there are: board, {", ".join(SCENES)}')
         unknown = set(spec['cast']) - set(CHARACTERS)
         if unknown or not spec['cast']:
             raise ValueError(f'the cast must name some of {", ".join(CHARACTERS)}: {sorted(unknown)}')

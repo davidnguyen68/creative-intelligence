@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add three Flipbook preview clips in three new places: Haru jumping too high on the moon, Haru's nap against a giggling Kuku in a meadow, and Haru sitting too close to the kitchen stove. A clip now names its place, made from stills of the studio's story animations, and Haru can leap, fly off, fall back in and smoulder.
 - Add the turtle Yuki to Flipbook, with eight actions from seven of the studio's own drawings, their sounds and a 10.6-second clip of Haru and Yuki. Words and marks around a sticker are left out; no character is redrawn.
 - Add Flipbook, a local tool that makes preview clips of Haru and Kuku from a short list of what they do, when and how fast, using only the studio's own drawings at 60 pictures a second. It remakes the accepted 10.7-second Haru sample and comes with a second clip of Haru and Kuku. No video model or upload is used; the art and sounds stay outside Git.
 - Add a local listening tool for reference videos on Apple Silicon Macs: speech with times, sound labels, an effects-only track, an audio model's description and questions about a chosen moment. Nothing is uploaded; setup downloads about 8 GB once. It is not part of either research skill.

@@ -21,7 +21,7 @@ from mlx_video.models.wan_2.vae22 import sanitize_wan22_vae_weights
 from mlx_video.models.wan_2.wan_2 import WanModel
 from safetensors import safe_open
 
-from home import BUILD_MARK, MODEL, in_the_way, model_home
+from home import MARK, MODEL, in_the_way, model_home
 import memory
 
 # Kijai's single-file copies: a third of the download of the original checkpoints.
@@ -140,13 +140,8 @@ def main():
     # Everything this writes or removes before the model has its name is in this one folder.
     building = home / f'{MODEL}.building'
     downloads = building / 'downloads'
-    free = shutil.disk_usage(home).free / 1e9
-    held = sum(f.stat().st_size for f in building.rglob('*') if f.is_file()) / 1e9
-    if free + held < 45:
-        print(f'{free:.0f} GB free at {home}; the download and conversion need 45 GB.', file=sys.stderr)
-        return 2
     building.mkdir(parents=True, exist_ok=True)
-    (building / BUILD_MARK).touch()
+    (building / MARK).touch()
 
     def fetch(repo, revision, name):
         print(f'Downloading {name}...', flush=True)

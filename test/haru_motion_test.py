@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 try:
     import numpy as np
@@ -20,8 +22,10 @@ except ImportError:
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts/haru-motion'
 sys.path.insert(0, str(SCRIPTS))
+import animate
 import art
-from home import BUILD_MARK, MODEL, VENV_MARK, in_the_way, model_home
+from home import MARK, MODEL, in_the_way, model_home, refusal
+import memory
 
 OPENCV = importlib.util.find_spec('cv2') is not None
 if OPENCV:
@@ -141,6 +145,10 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(motion.stretched(still + 9, cover), 0)
         down, across = np.mgrid[0:cover.shape[0], 0:cover.shape[1]].astype(np.float32)
         self.assertEqual(motion.stretched(np.dstack([across, down]) * 0.5, cover), 1)
+        # Half as wide and twice as tall covers the same area.
+        self.assertEqual(motion.stretched(np.dstack([across, -down / 2]), cover), 1)
+        # A quarter turn changes no proportion.
+        self.assertEqual(motion.stretched(np.dstack([-down - across, across - down]), cover), 0)
 
 
 class FlagTests(unittest.TestCase):
@@ -205,12 +213,16 @@ class CommandTests(unittest.TestCase):
             'size': list(size), 'backdrop': art.pick_key(drawing()), 'frames': 25}))
         return out
 
-    def animate(self, *arguments, out=None):
+    def animate(self, *arguments, out=None, **environment):
         return subprocess.run(
             [sys.executable, '-B', str(SCRIPTS / 'animate.py'), str(self.drawing), 'a sway',
              str(out or self.run_folder), '--size', '448', *arguments],
-            env={**os.environ, 'VIDEO_MODELS_HOME': str(self.root / 'home')},
+            env={**os.environ, 'VIDEO_MODELS_HOME': str(self.root / 'home'), **environment},
             capture_output=True, text=True, timeout=120)
+
+    def assert_private(self, *paths):
+        for path in paths:
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o077, 0, path)
 
     def place(self, at='100,120,150'):
         return ('--recut', '--over', str(self.screen), '--at', at)
@@ -224,7 +236,10 @@ class CommandTests(unittest.TestCase):
         self.assertIn(again.returncode, (0, 1), again.stderr)
         self.assertEqual(preview.read_bytes(), kept)
         self.assertTrue((self.run_folder / 'cut-2/preview.mp4').exists())
-        self.assertEqual(self.log.read_text().split(), ['sealed', 'sealed'])
+        # Each command tries the sandboxed Python once, then runs in it.
+        self.assertEqual(self.log.read_text().split(), ['sealed'] * 4)
+        cut = self.run_folder / 'cut-1'
+        self.assert_private(cut, preview, cut / 'contact.png', cut / 'fidelity.json', cut / 'layers/0000.png')
         shown = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v',
                                 '-show_entries', 'stream=width,height,nb_read_frames', '-of', 'csv=p=0',
                                 str(preview)], capture_output=True, text=True, check=True).stdout.strip()
@@ -241,9 +256,14 @@ class CommandTests(unittest.TestCase):
         run = self.animate(out=out)
         self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
         self.assertIn('No clip: generation stopped', run.stderr)
-        # The command itself, then the generation it starts.
-        self.assertEqual(self.log.read_text().split(), ['sealed', 'sealed'])
+        # The trial start, the command itself, then the generation it starts.
+        self.assertEqual(self.log.read_text().split(), ['sealed'] * 3)
         self.assertFalse((out / 'run.json').exists())
+        self.assert_private(out, out / 'raw', out / 'start.png')
+
+    def test_a_sandbox_that_cannot_start_is_no_clip(self):
+        (self.root / 'home/venv/bin/python').write_text('#!/bin/sh\nexit 1\n')
+        self.refused('could not be started with the network blocked')
 
     def refused(self, reason, *arguments):
         run = self.animate(*(arguments or self.place()))
@@ -267,8 +287,28 @@ class CommandTests(unittest.TestCase):
     def test_bad_inputs_end_with_status_2(self):
         self.refused('--at', *self.place('100,120'))
         self.refused('--size', '--recut', '--size', '500')
+        self.refused('--at', *self.place('inf,120,150'))
+        for limit in ('nan', 'plenty'):
+            run = self.animate(*self.place(), VIDEO_MEMORY_LIMIT_GB=limit)
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
         self.screen.write_text('not a picture')
         self.refused('No clip: cannot identify image')
+
+    def test_an_unexpected_failure_is_not_a_flagged_clip(self):
+        with mock.patch.object(animate, 'launch', side_effect=RuntimeError('broke')), \
+                mock.patch('sys.stderr'):
+            self.assertEqual(animate.main([str(self.drawing), 'a sway', str(self.run_folder)]), 2)
+
+    def test_the_first_start_is_relaunched_whatever_the_probe_or_environment_says(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        environment = {'VIDEO_MODELS_HOME': str(self.root / 'home'), animate.SEALED: '1'}
+        arguments = [str(self.drawing), 'a sway', str(self.run_folder), '--recut']
+        with mock.patch.dict(os.environ, environment), mock.patch.object(animate, 'sealed', return_value=True), \
+                mock.patch.object(animate, 'seal', side_effect=SystemExit('relaunched')), \
+                mock.patch.object(animate, 'animate') as opened, mock.patch.object(memory, 'guard'):
+            with self.assertRaisesRegex(SystemExit, 'relaunched'):
+                animate.main(arguments)
+        opened.assert_not_called()
 
 
 class SetupTests(unittest.TestCase):
@@ -277,27 +317,46 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
 
+    def folder(self, name, *files):
+        path = self.home / name
+        path.mkdir()
+        for file in files:
+            (path / file).touch()
+        return path
+
     def test_setup_leaves_folders_it_did_not_make(self):
         self.assertIsNone(in_the_way(self.home))
+        # A mark left beside the environment says nothing about what now has its name.
+        (self.home / 'venv.haru-motion').touch()
         for name in ('venv', MODEL, f'{MODEL}.building'):
-            theirs = self.home / name
-            theirs.mkdir()
-            (theirs / 'keep.txt').touch()
+            theirs = self.folder(name, 'keep.txt')
             self.assertEqual(in_the_way(self.home), theirs)
             shutil.rmtree(theirs)
-        (self.home / 'venv').mkdir()
-        (self.home / VENV_MARK).touch()
-        (self.home / f'{MODEL}.building').mkdir()
-        (self.home / f'{MODEL}.building' / BUILD_MARK).touch()
+        (self.home / 'venv').symlink_to(self.folder('elsewhere', MARK))
+        self.assertEqual(in_the_way(self.home), self.home / 'venv')
+        (self.home / 'venv').unlink()
+        self.folder('venv', MARK, 'pyvenv.cfg')
+        self.folder(f'{MODEL}.building', MARK, 'part')
         self.assertIsNone(in_the_way(self.home))
 
+    def test_too_little_space_stops_setup_unless_the_model_is_there(self):
+        self.assertIn('setup needs 45 GB', refusal(self.home, free=44))
+        self.assertIsNone(refusal(self.home, free=45))
+        self.assertIsNone(refusal(self.home / 'not-yet', free=45))
+        # What an interrupted setup already downloaded counts.
+        with open(self.folder(f'{MODEL}.building', MARK) / 'part', 'wb') as part:
+            part.truncate(2 * 10**9)
+        self.assertIsNone(refusal(self.home, free=44))
+        self.folder(MODEL, 'READY')
+        self.assertIsNone(refusal(self.home, free=1))
+
     def test_setup_script_stops_before_touching_someone_elses_environment(self):
-        (self.home / 'venv').mkdir()
+        self.folder('venv', 'keep.txt')
         run = subprocess.run(['/bin/sh', str(SCRIPTS / 'setup.sh')], capture_output=True, text=True, timeout=30,
                              env={'PATH': '/usr/bin:/bin', 'VIDEO_MODELS_HOME': str(self.home)})
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn('was not made by this setup', run.stderr)
-        self.assertEqual([path.name for path in self.home.rglob('*')], ['venv'])
+        self.assertEqual(sorted(path.name for path in self.home.rglob('*')), ['keep.txt', 'venv'])
 
 
 class MemoryTests(unittest.TestCase):
@@ -310,6 +369,12 @@ class MemoryTests(unittest.TestCase):
         run = subprocess.run([sys.executable, '-B', '-c', grow, str(SCRIPTS)], capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 2)
         self.assertIn(b'over the 0.2 GB limit', run.stderr)
+
+    def test_a_limit_that_would_switch_the_guard_off_is_refused(self):
+        self.assertEqual(memory.limit_gb({'VIDEO_MEMORY_LIMIT_GB': '7.5'}), 7.5)
+        for limit in ('nan', 'inf', '0', '-1', 'plenty'):
+            with self.assertRaises(ValueError, msg=limit):
+                memory.limit_gb({'VIDEO_MEMORY_LIMIT_GB': limit})
 
 
 class HomeTests(unittest.TestCase):

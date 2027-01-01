@@ -12,7 +12,7 @@ You need an Apple silicon Mac with 16 GB of memory, [uv](https://docs.astral.sh/
 scripts/haru-motion/setup.sh
 ```
 
-It downloads about 18 GB, converts the model to fit the memory and removes the downloads. The installed model takes 15.5 GB and its Python environment 1.6 GB. They go in `video-models` beside your Hugging Face cache (`HF_HUB_CACHE`), or else in `~/.cache/video-models`. Set `VIDEO_MODELS_HOME` to choose another place, and use the same value every time. Setup stops if that place already has a folder of the same name that it did not make. To remove the model, delete `venv`, `venv.haru-motion` and `wan2.2-ti2v-5b-fastwan-q8` there.
+It downloads about 18 GB, converts the model to fit the memory and removes the downloads. The installed model takes 15.5 GB and its Python environment 1.6 GB. They go in `video-models` beside your Hugging Face cache (`HF_HUB_CACHE`), or else in `~/.cache/video-models`. Set `VIDEO_MODELS_HOME` to choose another place, and use the same value every time. Before downloading anything, setup stops if there is too little space or if that place already has a folder of the same name that it did not make. To remove the model, delete `venv` and `wan2.2-ti2v-5b-fastwan-q8` there, and `wan2.2-ti2v-5b-fastwan-q8.building` if a setup was interrupted.
 
 ## Animate a drawing
 
@@ -40,7 +40,7 @@ On an Apple M1 with 16 GB, a clip took about 4 minutes and held at most 8.3 GB o
 - A calm request, such as a blink or a swaying tail, gives very little movement: the model barely moves, and its blink is not part of the drawing.
 - A lively request, such as a bounce, gives a squash-and-stretch bounce. The drawing changes proportion at the top of the jump, and that is flagged.
 - The drawing cannot show anything it does not contain. Where the model grew arms or turned the character, the drawing only bends.
-- The automatic flags report a stretched drawing, movement the drawing could not follow, a character leaving the model's frame and one cut off by the screen edge. They do not judge how a clip looks.
+- The automatic flags report a drawing stretched out of size or proportion, movement the drawing could not follow, a character leaving the model's frame and one cut off by the screen edge. They do not judge how a clip looks.
 - A run stops itself above 9 GB, so a busy Mac does not run out of memory. `VIDEO_MEMORY_LIMIT_GB` changes the limit.
 - Only a 512 pixel model frame has been tried. `--size` changes it.
 
@@ -50,6 +50,7 @@ On an Apple M1 with 16 GB, a clip took about 4 minutes and held at most 8.3 GB o
 - Its pictures are never shown. The drawing is resized once from the original file, bent by the movement and laid over the screen. Frames without movement are the drawing exactly.
 - The screen is not changed outside the character before the MP4 is made. MP4 compression then alters every pixel slightly, and a screen with an odd width or height gets one repeated edge row or column.
 - The whole command runs in a macOS sandbox that refuses every network connection, from before the drawing is opened. Only setup downloads anything, without using a saved sign-in.
+- The folders and files a run makes are readable by you alone.
 
 ## Model and code
 

@@ -127,9 +127,9 @@ def look(bent, cover):
 
 # These judge how the drawing moved, not whether it looks right: a person still has to watch.
 FAULTS = (
-    # A calm clip measured 0.02 and under; a bounce that stood the cat up, 0.5.
+    # A calm clip measured 0.0, one that dragged the tail down 0.11, two bounces 0.56 and 0.67.
     ('the movement stretches the drawing', lambda row: row['stretched'] > 0.1),
-    # The same calm clips measured 0.92 and up; the bounce, 0.84.
+    # The calm and tail clips measured 0.92 and up; the bounces, 0.86 and under.
     ("the drawing could not follow all of the model's movement", lambda row: row['follows'] < 0.9),
     ('character leaves the frame', lambda row: row['leavesFrame']),
     ('the screen edge cuts the character off', lambda row: row['cutOff']),

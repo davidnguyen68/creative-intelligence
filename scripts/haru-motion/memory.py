@@ -10,7 +10,11 @@ LIMIT_GB = 9.0
 
 
 def limit_gb(environ=os.environ):
-    return float(environ.get('VIDEO_MEMORY_LIMIT_GB') or LIMIT_GB)
+    limit = float(environ.get('VIDEO_MEMORY_LIMIT_GB') or LIMIT_GB)
+    # NaN compares false with every reading, which would switch the guard off.
+    if not 0 < limit < float('inf'):
+        raise ValueError('VIDEO_MEMORY_LIMIT_GB must be a number of gigabytes above 0')
+    return limit
 
 
 def footprint():

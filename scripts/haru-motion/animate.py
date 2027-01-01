@@ -8,6 +8,7 @@ Exit status 0: a clip with no flags. 1: a clip with frames to look at. 2: no cli
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -34,7 +35,7 @@ STAY = ' The camera does not move. Flat 2D hand-drawn cartoon, thick dark outlin
 
 def placement(text):
     x, y, height = (float(value) for value in text.split(','))
-    if not height >= 1:
+    if not (math.isfinite(x) and math.isfinite(y) and 1 <= height < math.inf):
         raise ValueError
     return round(x), round(y), round(height)
 
@@ -78,9 +79,13 @@ def sealed():
 
 def seal(python, argv):
     """Start this command again where nothing can be sent, before it opens a picture."""
-    command = ['/usr/bin/sandbox-exec', '-p', NO_NETWORK, str(python), '-B', str(Path(__file__).resolve()), *argv]
-    os.execve(command[0], command,
-              {**os.environ, SEALED: '1', 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1'})
+    sandbox = ['/usr/bin/sandbox-exec', '-p', NO_NETWORK, str(python), '-B']
+    # Tried first: once this process is replaced, a launch that fails can end with any status.
+    if subprocess.run([*sandbox, '-c', '']).returncode:
+        raise ValueError("the model's Python could not be started with the network blocked")
+    # The process id survives the relaunch, so an inherited variable cannot pass for the mark.
+    os.execve(sandbox[0], [*sandbox, str(Path(__file__).resolve()), *argv],
+              {**os.environ, SEALED: str(os.getpid()), 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1'})
 
 
 def generation_command(python, model, out, size, args):
@@ -140,7 +145,6 @@ def cut(folder, frames, key, first, placed, box, drawing, screen, at):
     (folder / 'layers').mkdir()
     height, width = art.even(screen).shape[:2]
     video = video_writer(folder / 'preview.mp4', width, height)
-    # The drawing first, then eight frames across the clip, for a look by eye.
     picks = [round(index * (FRAMES - 1) / 7) for index in range(8)]
     tiles, rows = [placed], []
     # One frame at a time: all of a large screen's frames at once would take gigabytes.
@@ -171,7 +175,7 @@ def animate(args, python, model):
     from PIL import Image
     import art
 
-    # Everything wrong with the inputs is found before the minutes of generation.
+    # Checked here so that such a mistake costs seconds, not the minutes of generation.
     if not shutil.which('ffmpeg'):
         raise ValueError('FFmpeg is not installed')
     drawing = art.trim(np.asarray(Image.open(args.drawing).convert('RGBA')))
@@ -204,7 +208,6 @@ def animate(args, python, model):
         flags = cut(working, frames, key, first, placed, box, drawing, screen, args.at)
         taken = [int(path.name[4:]) for path in out.glob('cut-*') if path.name[4:].isdigit()]
         folder = out / f'cut-{max(taken, default=0) + 1}'
-        working.chmod(0o755)
         working.rename(folder)
     finally:
         shutil.rmtree(working, ignore_errors=True)
@@ -218,23 +221,28 @@ def animate(args, python, model):
     return 1 if flags else 0
 
 
-def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    args = arguments(argv)
+def launch(args, argv):
+    # Drawings and clips are private: what this and its children write is for this user alone.
+    os.umask(0o077)
     home = model_home()
     python, model = home / 'venv/bin/python', home / MODEL
     if not (model / 'READY').exists() or not python.exists():
-        print(f'No model at {model}. Run scripts/haru-motion/setup.sh first.', file=sys.stderr)
-        return 2
-    if not sealed():
-        if os.environ.get(SEALED):
-            print('macOS did not block the network, so no picture was opened.', file=sys.stderr)
-            return 2
+        raise ValueError(f'there is no model at {model}; run scripts/haru-motion/setup.sh first')
+    # Every first start is relaunched. The probe can only refuse a relaunch, never excuse one.
+    if os.environ.get(SEALED) != str(os.getpid()):
         # The picture libraries live with the model, so this also changes to its Python.
         seal(python, argv)
+    if not sealed():
+        raise ValueError('macOS did not block the network, so no picture was opened')
     memory.guard()
+    return animate(args, python, model)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    args = arguments(argv)
     try:
-        return animate(args, python, model)
+        return launch(args, argv)
     except (OSError, ValueError) as error:
         print(f'No clip: {error}.', file=sys.stderr)
     except Exception:

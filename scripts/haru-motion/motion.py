@@ -64,11 +64,19 @@ def bend(drawing, move):
 
 
 def stretched(move, cover):
-    """Share of the character whose area is squeezed or pulled by about a third or more."""
+    """Share of the character whose size or proportions change by about a third or more.
+
+    Sliding and turning change neither.
+    """
     across = np.gradient(move, axis=1)
     down = np.gradient(move, axis=0)
-    area = (1 + across[..., 0]) * (1 + down[..., 1]) - across[..., 1] * down[..., 0]
+    a, b = 1 + across[..., 0], down[..., 0]
+    c, d = across[..., 1], 1 + down[..., 1]
+    area = a * d - b * c
+    # The singular values of [[a, b], [c, d]]: the most and the least any direction is scaled.
+    even, uneven = np.hypot(a + d, c - b) / 2, np.hypot(a - d, b + c) / 2
+    bad = (area < 0.7) | (area > 1.4) | (even + uneven > 1.4 * (even - uneven))
     solid = cover > 0.5
     if not solid.any():
         return 1.0
-    return float(((area < 0.7) | (area > 1.4))[solid].mean())
+    return float(bad[solid].mean())

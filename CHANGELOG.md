@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a video model that runs on a 16 GB Apple silicon Mac for Haru Cats ad previews: it animates one approved drawing into a one-second clip with no upload or spending, and lays it over an untouched game screen. One setup step downloads about 18 GB of Apache 2.0 model files. Faces are redrawn by the model, so every clip needs a look. Neither research workflow changes.
 - Add a local listening tool for reference videos on Apple Silicon Macs: speech with times, sound labels, an effects-only track, an audio model's description and questions about a chosen moment. Nothing is uploaded; setup downloads about 8 GB once. It is not part of either research skill.
 - Fix the three ClipKeep films: at 15 seconds the phone showed one white picture between the saved screen and the playing video. They now hold the saved screen for that picture. The shared film check reads ClipKeep caption movement from the code that draws it.
 - Add the local edit, original music and effects source for three ThingPal films of 22 to 30 seconds with a young computer voice, built on free stock video of a mug, a clog, a mango and an alarm clock with the web app's own rooms and pets. The ads use a soft pastel look; the first bright look still renders with the same words, voice and timing. The shared film check now covers them. The private inputs and exports stay outside Git; neither research workflow changes.

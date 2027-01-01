@@ -9,8 +9,9 @@ import math
 
 import haru
 import kuku
+import yuki
 
-CHARACTERS = {'haru': haru, 'kuku': kuku}
+CHARACTERS = {'haru': haru, 'kuku': kuku, 'yuki': yuki}
 SHOVE_TO_CRASH = .9  # a shoved clock lands this long after it leaves the ledge
 
 EASE = {
@@ -68,6 +69,7 @@ class Track:
     def __init__(self, name, spec, length):
         who = CHARACTERS[name]
         self.name, self.x, self.drawings = name, spec['x'], who.DRAWINGS
+        self.bob = getattr(who, 'BOB', {})  # what a friend's 'bob' keeps gently moving
         self.rows = []
         for row in spec['does']:
             start, action, speed = row[0], row[1], row[2] if len(row) > 2 else 1.0
@@ -178,7 +180,7 @@ class Track:
             add('paR', -.07 * h)
             add('tail', .22 * wave(a, 2.2, .8))
         elif kind == 'bob':
-            for part, (size, f) in kuku.BOB.items():
+            for part, (size, f) in self.bob.items():
                 add(part, size * wave(a, f))
         elif kind == 'drop':
             u = min(1, a / act['air'])
@@ -203,6 +205,58 @@ class Track:
             add('x', 5 * wave(a, 11) * math.exp(-2 * a))
             add('footL', .08 * wave(a, 5) * math.exp(-1.5 * a))
             add('footR', -.08 * wave(a, 5) * math.exp(-1.5 * a))
+        # the turtle
+        elif kind == 'stroll':  # rocks from foot to foot until it arrives
+            g = 1 - ss((a - act['walk'] + .25) / .25)
+            h = wave(a, 2.2) * g
+            p['up'] = 22 * abs(h)
+            add('lean', .06 * h)
+            add('footL', .16 * h)
+            add('footR', .16 * h)
+            add('armL', .12 * h)
+            add('armR', .1 * h)
+        elif kind == 'hello':
+            g = q0 * (1 - ss((a - 1.1) / .2))
+            add('armR', .22 * wave(a, 2.6) * g)
+            add('head', .035 * wave(a, 1.3) * g)
+            for part, (size, f) in self.bob.items():
+                add(part, size * wave(a, f))
+        elif kind == 'ponder':  # taps the chin and a foot, very slowly
+            tap = max(0, wave(a, 1.6)) * q0
+            add('hand', .05 * tap)
+            add('footL', .09 * tap)
+            add('head', .025 * wave(a, .5))
+        elif kind == 'eek':
+            k = math.exp(-2.5 * a)
+            add('x', 8 * wave(a, 9) * k)
+            add('armR', .24 * ring(a, 4, 5))
+            add('footL', .14 * ring(a - .05, 3.5, 4))
+        elif kind == 'chortle':
+            h = abs(math.sin(math.pi * 4.4 * a))
+            p['up'] = 40 * h
+            add('sq', .03 * (h - .5))
+            p['jaw'] = -12 + 26 * h
+            add('head', .04 * math.sin(math.pi * 4.4 * a))
+            add('armL', .18 * h)
+            add('armR', -.07 * h)
+        elif kind == 'flail':  # the tumble, then legs in the air and rocking on the shell
+            u = min(1, a / .34)
+            p['up'] = 260 * 4 * u * (1 - u)
+            add('lean', -.45 * (1 - u) + .09 * wave(a, 1.5) * u)
+            add('footL', .2 * wave(a, 3.2))
+            add('footR', .14 * wave(a, 3.2, math.pi))
+            add('armL', .1 * wave(a, 3.7))
+            add('armR', .06 * wave(a, 3.7, 2))
+        elif kind == 'tremble':
+            add('x', 5 * wave(a, 12) * math.exp(-1.2 * a))
+            add('head', .02 * wave(a, 6) * math.exp(-1.2 * a))
+            add('footR', .12 * ring(a - .1, 3, 3))
+        elif kind == 'snore':
+            b = wave(a, .7)
+            add('sq', .025 * b)
+            p['jaw'] = 16 * max(0, b) * q0
+            add('footR', .1 * wave(a, .7, 1.5))
+            add('armR', .05 * wave(a, .7, 2.5))
 
     def change(self, t):
         """(time of a change of pose near t, half length, how far each drawing bends), or None."""

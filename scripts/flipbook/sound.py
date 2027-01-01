@@ -257,6 +257,34 @@ def score(mix, show):
             mix.add(bloop(760, 190, .22), t, .9, -.4)
             mix.add(woodblock(.7, 380), t + .16, .6, -.4)
             mix.note('low', BSN, 40, t + .12, .35, .8)
+        # the turtle
+        elif kind == 'step':
+            mix.add(woodblock(.6, 300 if int(t * 100) % 2 else 360), t, .45, -.45)
+            mix.note('low', PIZ, 40 if int(t * 100) % 2 else 43, t, .08, .6)
+        elif kind == 'hello':
+            for k, m in enumerate((72, 79, 76)):
+                mix.note('bell', XYL, m, t + .13 * k, .14, .65)
+            mix.add(bloop(240, 430, .14), t, .5, -.4)
+        elif kind == 'hmm':
+            mix.note('low', BSN, 47, t, .22, .75)
+            mix.note('low', BSN, 50, t + .26, .32, .75)
+        elif kind == 'eek':
+            mix.add(sweep(600, 1500, .16, 1., .03), t, .3, -.4)
+            for m in (64, 67, 70):
+                mix.note('lead', TPT, m, t, .16, .7)
+        elif kind == 'chortle':
+            for k in range(5):
+                mix.add(bloop(240 + 30 * (k % 2), 420 + 30 * (k % 2), .09), t + .03 + .113 * k, .55, -.35)
+                mix.note('low', BSN, (52, 55, 53, 57, 59)[k], t + .03 + .113 * k, .08, .7)
+        elif kind == 'flail':
+            for k in range(3):
+                mix.add(sweep(900 - 120 * k, 1300 - 120 * k, .09, 1., .02), t + .02 + .11 * k, .2, -.4)
+        elif kind == 'hide':
+            mix.add(sweep(900, 260, .45, 1., .04), t, .3, -.4)
+            mix.note('low', BSN, 41, t + .2, .6, .65)
+        elif kind == 'snore':
+            mix.add(lowpass(noise(.75, 31), 520, 2) * np.sin(np.pi * tt(.75) / .75) ** 2 * (.6 + .4 * np.sin(2 * np.pi * 27 * tt(.75))), t, 1.1, -.4)
+            mix.add(sweep(1300, 700, .35, 1., .02), t + .8, .1, -.4)
 
 
 def reverb_ir(d=1.1, seed=22, bright=5000, pre=.012):

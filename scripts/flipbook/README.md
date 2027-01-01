@@ -1,6 +1,6 @@
 # Flipbook: preview clips from the studio's own drawings
 
-Make a short, lively clip of Haru and Kuku from a list of what they do, when and how fast. No video model, no upload, no cost. No character is redrawn: each picture is a studio sticker with its ears, paws, tail, eyes or wings turned a little, plus in-between pictures that warp one sticker toward the next.
+Make a short, lively clip of Haru, Kuku and Yuki from a list of what they do, when and how fast. No video model, no upload, no cost. No character is redrawn: each picture is a studio sticker with its ears, paws, tail, eyes, wings or feet turned a little, plus in-between pictures that warp one sticker toward the next.
 
 ## Make a clip
 
@@ -14,7 +14,7 @@ It takes two to three minutes for ten seconds of film: 1080 × 1920, 60 pictures
 
 The art, sounds and clock are private and never go into Git. They live in a `flipbook-art` folder in `Projects` on the Mac mini's external drive, with a note of where each file came from. Elsewhere, pass `--art FOLDER` or set `FLIPBOOK_ART`. The whistled notes use a macOS system font.
 
-Two clips come with the tool: `clips/sample.json` (Haru and the alarm clock, 10.7 s) and `clips/haru-and-kuku.json` (Kuku says no, then does it, 9.8 s).
+Three clips come with the tool: `clips/sample.json` (Haru and the alarm clock, 10.7 s), `clips/haru-and-kuku.json` (Kuku says no, then does it, 9.8 s) and `clips/haru-and-yuki.json` (the turtle Yuki arrives slowly and ends up on its back, 10.6 s).
 
 ## Write your own
 
@@ -59,6 +59,17 @@ The clock appears when anyone pokes or shoves it. It falls at the first shove an
 | `laugh` | Giggles | 1.9 s |
 | `duck` | Drops into the shell | 1 s |
 
+| Yuki (the turtle) | What happens | About |
+| --- | --- | --- |
+| `walk` | Waddles in from the side | 1.6 s |
+| `wave` | Says hello with one arm | 1.3 s |
+| `think` | Thinks for a long while, hand on chin | 2 s |
+| `gasp` | Caught by surprise | 0.7 s |
+| `laugh` | Laughs | 1.3 s |
+| `flip` | Tumbles onto the back and cannot get up | 1.5 s |
+| `hide` | Ducks down and trembles | 1 s |
+| `sleep` | Snores, on the back | 2 s |
+
 A story works best with one want, one obstacle, a still wait and one surprise.
 
 ## What it checks
@@ -75,4 +86,4 @@ These do not judge whether a clip is funny or looks right. Watch it.
 
 ## Add an action or a friend
 
-An action is a few lines in `haru.py` or `kuku.py`: which drawing, what moves when, what sounds (`sound.py`) and, for Haru, where the camera goes. A new drawing also needs its joints and sixteen match points; a new friend needs a file like `kuku.py` and a line in `clip.py`. Keep turns small: a large one tears the outline, and Kuku's eyes are not closed because a lid would mean redrawing the lashes. The turtle and Yuki are not in yet.
+An action is a few lines in `haru.py`, `kuku.py` or `yuki.py`: which drawing, what moves when, what sounds (`sound.py`) and, for Haru, where the camera goes. A new drawing also needs its joints and sixteen match points; a new friend needs a file like `kuku.py` and a line in `clip.py`. Keep turns small: a large one tears the outline, and Kuku's eyes are not closed because a lid would mean redrawing the lashes.

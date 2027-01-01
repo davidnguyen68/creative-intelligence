@@ -126,11 +126,20 @@ def foreign(layer, table, distance=40):
     return float((nearest > distance ** 2).mean())
 
 
+def overlap(solid, base):
+    """Share of two outlines that coincide with their centres together, so a move does not count."""
+    if not solid.any():
+        return 0.0
+    offset = np.mean(np.nonzero(base), axis=1) - np.mean(np.nonzero(solid), axis=1)
+    moved = np.roll(solid, tuple(np.round(offset).astype(int)), (0, 1))
+    return float((moved & base).sum() / (moved | base).sum())
+
+
 def measure(layers, art):
     """Compare every frame with the drawing. Returns the numbers and what to look at.
 
-    These catch new colours, a figure that swells or melts and one leaving the
-    frame. They cannot judge a face or a paw: a person still has to watch.
+    These catch new colours, a figure that changes size or pose and one leaving
+    the frame. They cannot judge a face or a paw: a person still has to watch.
     """
     table = palette(art)
     mask = _core(art[..., 3]) & _core(layers[0][..., 3])
@@ -143,10 +152,13 @@ def measure(layers, art):
         row = {'frame': index,
                'newColour': round(max(0.0, foreign(layer, table) - base_colour), 4),
                'area': round(float(solid.sum()) / base_area, 3),
+               'overlap': round(overlap(solid, art[..., 3] > 127), 3),
                'leavesFrame': bool(solid[0].any() or solid[-1].any() or solid[:, 0].any() or solid[:, -1].any())}
         frames.append(row)
     for name, bad in (('colours the drawing does not have', lambda r: r['newColour'] > 0.04),
                       ('shape grows or shrinks', lambda r: not 0.75 <= r['area'] <= 1.3),
+                      # Clips that held their pose measured 0.85 and up; a cat that sprouted arms, 0.69.
+                      ('pose differs from the drawing', lambda r: r['overlap'] < 0.8),
                       ('character leaves the frame', lambda r: r['leavesFrame'])):
         hits = [row['frame'] for row in frames if bad(row)]
         if hits:

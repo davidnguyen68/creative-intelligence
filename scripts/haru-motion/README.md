@@ -37,9 +37,9 @@ Exit code 0 means no automatic flags, 1 means look at the listed frames and 2 me
 On an Apple M1 with 16 GB, a clip took about 4 minutes and held at most 8.3 GB of memory.
 
 - Clips are not longer than one second. In every two-second try, even of a calm movement, the model swapped the backdrop after a few frames, so the character could not be cut out.
-- The movement is small: a blink, a swaying tail, a bob.
+- Ask for small movements: a blink, a swaying tail, a bob. Asked to bounce, a sitting cat stood up and grew arms.
 - The mouth and nose can come out redrawn, colours can shift, and a drawing with detailed eyes can get different eyes.
-- The automatic flags catch new colours, a large change of size and a character leaving the frame. They do not check faces or paws.
+- The automatic flags catch new colours, a large change of size or pose and a character leaving the frame. They do not check faces or paws.
 - The run stops itself above 9 GB, so a busy Mac does not run out of memory. `VIDEO_MEMORY_LIMIT_GB` changes the limit.
 - Only a 512 pixel frame has been tried. `--size` changes it.
 

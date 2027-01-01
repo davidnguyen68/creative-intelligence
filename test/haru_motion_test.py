@@ -8,7 +8,7 @@ import unittest
 
 try:
     import numpy as np
-    import PIL
+    from PIL import Image
 except ImportError:
     raise unittest.SkipTest('Haru motion tests need NumPy and Pillow')
 
@@ -92,7 +92,18 @@ class FidelityTests(unittest.TestCase):
     def test_swelling_and_leaving_the_frame(self):
         later = self.placed.copy()
         later[:, 40:400] = CREAM + (255,)
-        self.assertEqual(self.faults(later), ['shape grows or shrinks', 'character leaves the frame'])
+        self.assertEqual(self.faults(later), ['shape grows or shrinks', 'pose differs from the drawing',
+                                              'character leaves the frame'])
+
+    def test_a_figure_that_stands_up_is_a_new_pose_but_a_move_is_not(self):
+        self.assertEqual(self.faults(np.roll(self.placed, -30, axis=0)), [])
+        # Narrower and taller at nearly the same area, so only the outline gives it away.
+        ys, xs = np.nonzero(self.placed[..., 3])
+        figure = Image.fromarray(self.placed[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+        tall = figure.resize((round(figure.width * 0.75), round(figure.height * 1.2)))
+        later = Image.new('RGBA', (448, 640))
+        later.paste(tall, ((448 - tall.width) // 2, (640 - tall.height) // 2))
+        self.assertEqual(self.faults(np.asarray(later).copy()), ['pose differs from the drawing'])
 
     def test_colour_shift_of_the_model_is_taken_back_out(self):
         seen = self.placed.copy()

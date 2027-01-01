@@ -79,4 +79,4 @@ Before planning an ad from a reference or rival video, an agent that cannot take
 
 ## Development
 
-With Node.js and Python 3 (and FFmpeg for the listening tool's video tests, which are skipped without it), run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.
+With Node.js and Python 3 (and FFmpeg for the listening tool's video tests, which are skipped without it), install the skill's dependency with `npm ci --prefix skills/creative-intel`, then run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.

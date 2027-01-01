@@ -73,6 +73,10 @@ The [Palm Reader films](scripts/palm-reader/README.md), a labelled-palm cut and 
 
 The picture rules are local review thresholds, not platform specifications. [The check](scripts/check_film.py) reads every frame at 90 × 160 in shades of gray. On a 0–255 scale, it flags brightness spread (standard deviation) below 3, average pixel change from the start of a hold no greater than 0.65, and jumps over 30 on both sides of a frame when the neighbours differ by less than a third of the smaller jump. When changing a cut or adding an app, keep [the source mappings](scripts/film_sources.py) in step with its caption layout, spoken lines, marked passages and the times and areas where the phone is visible.
 
+## Hearing reference videos
+
+Before planning an ad from a reference or rival video, an agent that cannot take in sound can run [the local listening tool](scripts/listen/README.md) on an Apple Silicon Mac. It reports speech with times, music and sound effects, and answers questions about a chosen moment. Nothing is uploaded; one setup step downloads about 8 GB of models. It is separate from both research workflows, and its account of a soundtrack is not a person listening.
+
 ## Development
 
-With Node.js and Python 3, run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.
+With Node.js and Python 3 (and FFmpeg for the listening tool's video tests, which are skipped without it), run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.

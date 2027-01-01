@@ -175,15 +175,14 @@ def clipkeep(inputs, story, voice):
     film = Timeline((render.WIDTH, render.HEIGHT), render.FPS, render.FRAMES)
     film.screen(screen.OPEN, ending.START)
     files = render.layer_files(story)
-    for name, first, end in [*render.CAPTIONS, ('name', ending.START + ending.NAME, render.FRAMES),
-                             ('line', ending.START + ending.LINE, render.FRAMES)]:
-        x, y, right, bottom = layer_box(inputs / files[name])
-        for f in range(first + (name != 'hook'), end):
-            if name in ('line', 'name'):
-                down = int((1 - render.ease_out((f - first) / 11)) * 46)
-            else:
-                down = 0 if name == 'hook' else int((1 - render.ease_out((f - first) / 7)) * 30)
-            film.frames[f][name] = (x, y + down, right, bottom + down)
+    boxes = {}
+    for f, frame in enumerate(film.frames):
+        for name, seen, down in (*render.captions(f), *ending.captions(f - ending.START)):
+            if seen > 0:
+                if name not in boxes:
+                    boxes[name] = layer_box(inputs / files[name])
+                x, y, right, bottom = boxes[name]
+                frame[name] = (x, y + down, right, bottom + down)
     names = {f'{story}-hook': ('hook',), 'gone': ('gone-line',), 'copy': ('step-1',), 'open': ('step-2',),
              'saved': ('saved',), f'{story}-watch': ('step-3', 'offline'), 'end': ('name', 'line')}
     for line, first in score.LINES[story]:

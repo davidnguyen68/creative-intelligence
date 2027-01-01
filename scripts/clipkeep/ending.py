@@ -13,10 +13,12 @@ TILE = (220, 250, 860, 890)
 SIDE_SIZE, BORDER = 430, 10
 
 
-def rise(picture, layer, progress):
-    if progress <= 0:
-        return picture
-    return over(picture, np.roll(layer, int((1 - ease_out(progress)) * 46), 0), smooth(progress * 1.4))
+def captions(n):
+    """The ending's lines `n` frames in: name, how visible, and how far below its place."""
+    for name, first in (('name', NAME), ('line', LINE)):
+        progress = (n - first) / 11
+        if progress > 0:
+            yield name, smooth(progress * 1.4), int((1 - ease_out(progress)) * 46)
 
 
 def pop(picture, layer, progress, centre_y, pulse=1):
@@ -80,7 +82,7 @@ class Ending:
             picture = self.side_tile(picture, other, side, n)
         picture = self.main_tile(picture, n, outline)
         picture = pop(picture, self.layers['icon'], (n - ICON) / 11, 900)
-        picture = rise(picture, self.layers['name'], (n - NAME) / 11)
-        picture = rise(picture, self.layers['line'], (n - LINE) / 11)
+        for name, seen, down in captions(n):
+            picture = over(picture, np.roll(self.layers[name], down, 0), seen)
         pulse = 1 + .045 * np.exp(-((n - PULSE) % 30) / 7) if n >= PULSE else 1
         return pop(picture, self.layers['button'], (n - BUTTON) / 11, 1522, pulse)

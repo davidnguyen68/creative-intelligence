@@ -60,7 +60,7 @@ flowchart LR
 ## How it is made
 
 - `hand.py` sets the order and speed of the hand clip, moves the camera, replaces the phone’s white screen and puts the finger back over it.
-- `screen.py` draws what the phone shows. The prototype’s screens start when the app opens at 8.4 seconds.
+- `screen.py` draws what the phone shows. The prototype’s screens start when the app opens at 8.4 seconds. The recording is white for one frame, 375, as the video opens, so the saved screen is held for it.
 - `animals.py` picks the clip frames for each scene and keeps the face in the middle.
 - `ending.py` lifts the playing video off the phone without a cut, then adds one new thing per beat.
 - `score.py` synthesizes the music and tap sounds without recordings or samples, and mixes in the narrator.

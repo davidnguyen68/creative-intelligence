@@ -23,6 +23,8 @@ def app_frame(f):
         return round(262 + (f - 270) * 40 / 30)
     if 300 <= f < 353:
         return f + 2  # puts Saved on the beat at frame 315
+    if f == 375:
+        return 374  # the recording caught one white screen while the prototype opened the video
     return min(max(f, FIRST_APP), LAST_APP)
 
 

@@ -77,6 +77,10 @@ The picture rules are local review thresholds, not platform specifications. [The
 
 Before planning an ad from a reference or rival video, an agent that cannot take in sound can run [the local listening tool](scripts/listen/README.md) on an Apple Silicon Mac. It reports speech with times, music and sound effects, and answers questions about a chosen moment. Nothing is uploaded; one setup step downloads about 8 GB of models. It is separate from both research workflows, and its account of a soundtrack is not a person listening.
 
+## Preview clips without a video model
+
+[Flipbook](scripts/flipbook/README.md) makes short, lively clips of Haru and Kuku on the Mac mini from a list of what they do, when and how fast. It moves the studio's own drawings part by part and redraws no character. Nothing is uploaded and nothing costs money; the art and sounds stay outside Git. It makes previews, not finished ads, and is separate from both research workflows.
+
 ## Development
 
 With Node.js and Python 3 (and FFmpeg for the listening tool's video tests, which are skipped without it), install the skill's dependency with `npm ci --prefix skills/creative-intel`, then run `npm test` at the repository root and `npm test --prefix skills/creative-intel` for the skill suite. The repository's `scripts/pre-commit` rejects staged media; preserve any existing hooks when installing it. Never commit local research or media.

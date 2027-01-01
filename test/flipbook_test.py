@@ -1,0 +1,33 @@
+"""Flipbook: a clip list must keep the accepted timing, and no picture may squash a friend more than 4%."""
+
+from pathlib import Path
+import sys
+import unittest
+
+FLIPBOOK = Path(__file__).resolve().parents[1] / 'scripts' / 'flipbook'
+sys.path.insert(0, str(FLIPBOOK))
+import clip
+
+
+class Flipbook(unittest.TestCase):
+    def test_the_sample_keeps_its_timing_and_no_clip_squashes_past_four_percent(self):
+        sample = clip.load(FLIPBOOK / 'clips' / 'sample.json')
+        self.assertEqual(round(sample.length * 60), 642)
+        times = {kind: [e['t'] for e in sample.events if e['type'] == kind] for kind in ('poke', 'shove', 'crash', 'land', 'laugh')}
+        self.assertEqual(times, dict(poke=[2.52, 2.88], shove=[4.92], crash=[5.82], land=[6.26], laugh=[9.56]))
+        for path in sorted((FLIPBOOK / 'clips').glob('*.json')):
+            show = clip.load(path)
+            for track in show.tracks.values():
+                squash = [abs(track.at(f / 60)[1]['sq']) for f in range(round(show.length * 60)) if track.at(f / 60)]
+                self.assertLessEqual(max(squash), .04, f'{path.name}: {track.name}')
+
+    def test_a_row_sets_what_when_and_how_fast(self):
+        show = clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[1, 'poke', 2]]}}})
+        self.assertIsNone(show.tracks['haru'].at(.9))
+        self.assertEqual([e['t'] for e in show.events if e['type'] == 'poke'], [1.29, 1.47])
+        with self.assertRaisesRegex(ValueError, 'cannot "fly"'):
+            clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[0, 'fly']]}}})
+
+
+if __name__ == '__main__':
+    unittest.main()

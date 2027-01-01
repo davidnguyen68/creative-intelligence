@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the local edit and original music and effects source for two cuts of an Art Story “Guess the book” ad: a wrong pick that ends on FAIL, and a Frankenstein fake-out that turns into The Wonderful Wizard of Oz. The art is cut from the studio's earlier ads. No video model is used; the private inputs and exports stay outside Git, and neither research workflow changes.
 - Add 18 expressions to Haru in Flipbook, such as begging, crying, in love, yawning, furious, refusing and worried, with a 21.6-second clip that shows each one. Nine are more of the studio's stickers, seven put one sticker's face on another sticker's body, and two turn Haru's own brows. A new face step in the tool makes more of the second kind; no character is redrawn.
 - Add three Flipbook preview clips in three new places: Haru jumping too high on the moon, Haru's nap against a giggling Kuku in a meadow, and Haru sitting too close to the kitchen stove. A clip now names its place, made from stills of the studio's story animations, and Haru can leap, fly off, fall back in and smoulder.
 - Add the turtle Yuki to Flipbook, with eight actions from seven of the studio's own drawings, their sounds and a 10.6-second clip of Haru and Yuki. Words and marks around a sticker are left out; no character is redrawn.

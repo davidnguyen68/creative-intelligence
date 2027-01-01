@@ -148,6 +148,29 @@ class Mix:
             self._bus(bus)[:len(x)] += x
 
 
+def ambience(mix, show):
+    """The quiet sound of a place; the board has none."""
+    if show.scene == 'meadow':  # two birds, answering each other
+        for k in range(int(show.length / 1.3) + 1):
+            for j in range(2 + k % 2):
+                mix.add(sweep(3100 + 500 * (k % 2), 4200 + 300 * (j % 2), .07, 1., .03), .3 + 1.3 * k + .11 * j, .05, (-.7, .7)[k % 2])
+    elif show.scene == 'moon':  # a low hum and far twinkles
+        t = tt(show.length)
+        hum = (np.sin(2 * np.pi * 55 * t) + .6 * np.sin(2 * np.pi * 82.6 * t) * (.6 + .4 * np.sin(2 * np.pi * .35 * t))) * np.clip(np.minimum(t, show.length - t) / .6, 0, 1)
+        mix.add(hum, 0, .07)
+        for k in range(int(show.length / 1.9) + 1):
+            mix.note('bell', XYL, (91, 98, 95, 100)[k % 4], .6 + 1.9 * k, .25, .22, (-.6, .5, .1, -.2)[k % 4])
+    elif show.scene == 'kitchen':  # the pot bubbles and the flame breathes
+        r = np.random.RandomState(40)
+        flame = lowpass(noise(show.length, 41), 380) * (.8 + .2 * np.sin(2 * np.pi * 1.7 * tt(show.length)))
+        mix.add(flame, 0, .09)
+        at_ = .1
+        while at_ < show.length - .1:
+            f = r.uniform(170, 320)
+            mix.add(bloop(f, f * 2.1, .07), at_, r.uniform(.07, .16), r.uniform(-.1, .5))
+            at_ += r.uniform(.09, .3)
+
+
 def score(mix, show):
     """Every event of the clip, as it sounds."""
     first = lambda kind: next((e['t'] for e in show.events if e['type'] == kind), None)
@@ -157,6 +180,7 @@ def score(mix, show):
             if t >= min(show.length, show.go or show.length):
                 break
             mix.add(tick(.7, 1900 if k % 2 else 1500), t, .34, -.5)
+    ambience(mix, show)
     pokes = 0
     for e in show.events:
         t, kind, who = e['t'], e['type'], e['who']
@@ -182,6 +206,20 @@ def score(mix, show):
             mix.add(tick(.7, 900 + 160 * pokes), t, .7, -.3)
             mix.add(bell(.12), t + .02, .22, -.4)
             pokes += 1
+        elif kind == 'boing':  # a springy take-off
+            mix.add(sweep(220, 880, .3, 1., .04, .6), t, .35)
+        elif kind == 'soar':  # away, higher and fainter, and one far twinkle
+            mix.add(sweep(300, 2600, .8, 1., .02, .8), t, .3)
+            mix.add(whoosh(.7, .6, seed=12, lo=500, hi=5200), t, .6)
+            mix.note('bell', XYL, 96, t + .95, .2, .5)
+            mix.note('bell', XYL, 103, t + 1.07, .3, .4)
+        elif kind == 'plunge':  # the whistle of something coming down
+            mix.add(sweep(2600, 500, .55, 1., .015), t, .32)
+        elif kind == 'singe':  # something starts to sizzle, slowly louder
+            hiss = highpass(noise(1.5, 31), 3200) * np.linspace(.15, 1, int(1.5 * SR)) ** 2
+            mix.add(hiss * (.7 + .3 * np.sign(noise(1.5, 32))), t, .3)
+            for k in range(7):
+                mix.add(tick(.8, 2500 + 260 * ((k * 3) % 5)), t + .25 + .18 * k * (1 - .04 * k), .2)
         elif kind == 'glare':
             mix.add(bloop(300, 210, .12), t, .6)
         elif kind == 'blink':

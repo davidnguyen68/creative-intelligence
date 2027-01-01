@@ -28,6 +28,12 @@ class Flipbook(unittest.TestCase):
         self.assertEqual((yuki.at(.9)[1]['x'], round(yuki.at(2.55)[1]['x'])), (-600, 0))
         self.assertEqual({yuki.at(f / 60)[0] for f in range(54, 636)}, {'wave', 'think', 'gasp', 'stuck', 'sleep'})
 
+    def test_a_clip_names_its_place_and_a_wrong_name_is_refused(self):
+        places = {path.stem: clip.load(path).scene for path in (FLIPBOOK / 'clips').glob('*.json')}
+        self.assertEqual(places, {'sample': 'board', 'haru-and-kuku': 'board', 'haru-and-yuki': 'board', 'moon-jump': 'moon', 'meadow-nap': 'meadow', 'kitchen-hot-seat': 'kitchen'})
+        with self.assertRaisesRegex(ValueError, 'no scene "beach"'):
+            clip.Show(dict(length=1, scene='beach', cast=dict(haru=dict(x=665, does=[[0, 'sulk']]))))
+
     def test_a_row_sets_what_when_and_how_fast(self):
         show = clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[1, 'poke', 2]]}}})
         self.assertIsNone(show.tracks['haru'].at(.9))

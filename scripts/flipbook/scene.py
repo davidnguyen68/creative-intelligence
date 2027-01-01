@@ -1,6 +1,6 @@
-"""The ledge: board, cats, friends, clock, dust and notes, seen by a camera. Places are scene units, y down.
+"""The scene: board or other place, cats, friends, clock, dust, smoke and notes, seen by a camera. Places are scene units, y down.
 
-The board and its cats are pictures taken from the accepted Haru ads; the friends are drawn by draw.py.
+The board, its cats and the other places are pictures taken from the studio's ads and animations; the friends are drawn by draw.py.
 A layer at depth z is seen with scale F / (distance - z).
 """
 import json
@@ -9,7 +9,7 @@ import math
 import cv2
 import numpy as np
 
-from clip import CHARACTERS, ss
+from clip import CHARACTERS, SCENES, ss
 from draw import CW, S, Drawing, bend, box, cut_off, marks, pieces
 
 W, H = 1080, 1920
@@ -78,24 +78,33 @@ def place(ax, ay, wx, wy, sx=1., sy=1., r=0.):
 
 
 class Stage:
-    """The still art of the ledge."""
+    """The still art: the place behind the friends, and the things in it."""
 
-    def __init__(self, art):
-        def read(name, flags=-1):
-            img = cv2.imread(str(art / 'stage' / name), flags)
+    def __init__(self, art, scene='board'):
+        def read(name, flags=-1, folder='stage'):
+            img = cv2.imread(str(art / folder / name), flags)
             if img is None:
-                raise FileNotFoundError(art / 'stage' / name)
+                raise FileNotFoundError(art / folder / name)
             return img
 
-        plate, full = read('board-empty.jpg', 1), read('board.jpg', 1)
-        meta = json.loads((art / 'stage' / 'cats.json').read_text())
-        unit = (EYE[2] - meta['z']) / F / 2  # scene units per plate pixel
-        self.z = meta['z']
-        self.origin = (EYE[0] - W / 2 * (EYE[2] - meta['z']) / F, EYE[1] - H / 2 * (EYE[2] - meta['z']) / F)
-        self.size = (plate.shape[1] * unit, plate.shape[0] * unit)
-        self.plate = cv2.resize(plate, None, fx=PLATE_SCALE, fy=PLATE_SCALE, interpolation=cv2.INTER_AREA)
-        self.unit = unit / PLATE_SCALE
-        self.cats = self.cut_cats(plate, full, meta['cats'], unit)
+        self.board = scene == 'board'
+        if self.board:
+            plate, full = read('board-empty.jpg', 1), read('board.jpg', 1)
+            meta = json.loads((art / 'stage' / 'cats.json').read_text())
+            unit = (EYE[2] - meta['z']) / F / 2  # scene units per plate pixel
+            self.z = meta['z']
+            self.origin = (EYE[0] - W / 2 * (EYE[2] - meta['z']) / F, EYE[1] - H / 2 * (EYE[2] - meta['z']) / F)
+            self.size = (plate.shape[1] * unit, plate.shape[0] * unit)
+            self.plate = cv2.resize(plate, None, fx=PLATE_SCALE, fy=PLATE_SCALE, interpolation=cv2.INTER_AREA)
+            self.unit = unit / PLATE_SCALE
+            self.cats = self.cut_cats(plate, full, meta['cats'], unit)
+        else:  # a still at the friends' own depth, so their feet never slide on it
+            place_ = SCENES[scene]
+            self.plate = read(f'{scene}.png', 1, 'scenes')
+            self.z, self.unit = HZ, place_['width'] / self.plate.shape[1]
+            self.size = (place_['width'], self.plate.shape[0] * self.unit)
+            self.origin = (EYE[0] - self.size[0] / 2, HY + 8 - place_['ground'] * self.size[1])
+            self.cats = []
         self.clock = premultiply(read('clock.png'))
         ys, xs = np.nonzero(self.clock[:, :, 3] > 100)
         self.clock_box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
@@ -206,7 +215,7 @@ class Notes:
 
 class Scene:
     def __init__(self, show, art):
-        self.show, self.stage, self.puppets, self.notes = show, Stage(art), Puppets(art), Notes()
+        self.show, self.stage, self.puppets, self.notes = show, Stage(art, show.scene), Puppets(art), Notes()
 
     def camera(self, t):
         cx, cy, d = self.show.camera(t)
@@ -217,11 +226,16 @@ class Scene:
                 a = strength * math.exp(-9 * (t - e['t']))
                 ox += noise1(26 * t, 1) * 15 * a
                 oy += noise1(26 * t, 2) * 13 * a - 6 * a
-        # never look past the photographed board
-        half = (W / 2) * (d - self.stage.z) / F
-        low, high = self.stage.origin[0] + half, self.stage.origin[0] + self.stage.size[0] - half
-        cx = min(max(cx + ox, low), high) if low < high else EYE[0]
-        return cx, cy - oy, d
+        # never look past the picture behind
+        st = self.stage
+
+        def inside(c, axis, view):
+            half = (view / 2) * (d - st.z) / F
+            low, high = st.origin[axis] + half, st.origin[axis] + st.size[axis] - half
+            return min(max(c, low), high) if low < high else st.origin[axis] + st.size[axis] / 2
+
+        cx, cy = inside(cx + ox, 0, W), cy - oy
+        return cx, cy if st.board else inside(cy, 1, H), d
 
     def frame(self, t, push):
         """The picture at time t (BGR) and the measurements of each friend in it."""
@@ -344,6 +358,16 @@ class Scene:
         show, st = self.show, self.stage
         for e in show.events:
             a = t - e['t']
+            if e['type'] == 'singe' and 0 <= a <= 3:  # smoke curls up from both sides of where Haru lies
+                R = rng(11)
+                for i in range(10):
+                    side, born, drift = (-1 if i % 2 else 1), i * .17 + R() * .06, R()
+                    k = (a - born) / 1.2
+                    if 0 < k < 1:
+                        s = 120 + 220 * k
+                        x = e['x'] + side * (210 + 50 * drift + 90 * k)
+                        for turn in (side * .5 * k, -side * (.35 + k)):  # the game's puff is faint, so two make a cloud
+                            billboard(st.smoke, x, HY - 20 - 430 * k, HZ + 20, s, s * .86, min(1, k * 5) * (1 - k), r=turn)
             if e['type'] == 'land' and 0 <= a <= .8:  # two puffs of dust along the ledge
                 R = rng(5)
                 for i in range(8):

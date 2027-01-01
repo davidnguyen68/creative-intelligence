@@ -1,9 +1,15 @@
 """Haru motion: the approved art and screen survive the video model, and nothing uploads."""
 
+import hashlib
+import importlib.util
+import json
+import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import unittest
 
 try:
@@ -12,10 +18,14 @@ try:
 except ImportError:
     raise unittest.SkipTest('Haru motion tests need NumPy and Pillow')
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts/haru-motion'))
+SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts/haru-motion'
+sys.path.insert(0, str(SCRIPTS))
 import art
-from animate import NO_NETWORK
-from home import model_home
+from home import BUILD_MARK, MODEL, VENV_MARK, in_the_way, model_home
+
+OPENCV = importlib.util.find_spec('cv2') is not None
+if OPENCV:
+    import motion
 
 CREAM, ORANGE, INK, GREEN = (243, 238, 226), (212, 126, 78), (20, 12, 8), (50, 190, 60)
 
@@ -26,9 +36,26 @@ def drawing(extra=None):
     rgba[10:90, 10:70] = INK + (255,)
     rgba[14:86, 14:66] = CREAM + (255,)
     rgba[14:34, 14:34] = ORANGE + (255,)
+    # Rounded corners, so the trimmed drawing still has a transparent background.
+    for rows in (slice(10, 16), slice(84, 90)):
+        for columns in (slice(10, 16), slice(64, 70)):
+            rgba[rows, columns] = 0
     if extra:
         rgba[50:70, 30:50] = extra + (255,)
     return art.trim(rgba)
+
+
+def model_frames(count=25):
+    """What a model might return: the character slides right and gets a mouth it never had."""
+    first, _, _ = art.start_frame(drawing(), (448, 384), 'green')
+    redrawn = first.copy()
+    redrawn[200:230, 210:240] = (150, 30, 30)
+    frames = [first]
+    for index in range(1, count):
+        frame = np.full_like(first, art.KEYS['green'][0])
+        frame[:, index:] = redrawn[:, :-index]
+        frames.append(frame)
+    return frames
 
 
 class BackdropTests(unittest.TestCase):
@@ -47,85 +74,230 @@ class BackdropTests(unittest.TestCase):
         self.assertEqual(tuple(first[0, 0]), art.KEYS['green'][0])
         self.assertEqual(placed[0, 0, 3], 0)
 
-    def test_cut_out_removes_a_shaded_backdrop_and_keeps_the_character(self):
+    def test_cover_ignores_a_shaded_backdrop_and_keeps_the_character(self):
         first, placed, _ = art.start_frame(drawing(), (448, 640), 'green')
         # A soft shadow the model paints onto the backdrop.
         first[600:620, 100:350] = (0, 130, 0)
-        layer = art.cut_out(first, 'green')
-        self.assertEqual(int(layer[610, 200, 3]), 0)
-        solid = placed[..., 3] == 255
-        self.assertTrue((layer[solid, 3] == 255).all())
-        np.testing.assert_array_equal(layer[solid, :3], placed[solid, :3])
+        cover = art.cover(first, 'green')
+        self.assertEqual(cover[610, 200], 0)
+        self.assertTrue((cover[placed[..., 3] == 255] == 1).all())
 
 
 class ScreenTests(unittest.TestCase):
-    def test_screen_is_untouched_away_from_the_character(self):
-        screen = np.random.default_rng(1).integers(0, 256, (900, 600, 3), dtype=np.uint8)
-        _, placed, box = art.start_frame(drawing(), (448, 640), 'green')
-        out = art.over(screen, placed, box, (100, 200, box[3] / 2))
-        changed = (out != screen).any(-1)
-        ys, xs = np.nonzero(changed)
-        self.assertGreater(changed.sum(), 1000)
-        # The resize filter feathers the outline by a few pixels, never further.
-        self.assertGreaterEqual(xs.min(), 100 - 4)
-        self.assertGreaterEqual(ys.min(), 200 - 4)
-        self.assertLessEqual(xs.max(), 100 + box[2] // 2 + 4)
-        self.assertLessEqual(ys.max(), 200 + box[3] // 2 + 4)
-
-
-class FidelityTests(unittest.TestCase):
     def setUp(self):
-        self.placed = art.start_frame(drawing(), (448, 640), 'green')[1]
+        self.screen = np.random.default_rng(1).integers(0, 256, (901, 601, 3), dtype=np.uint8)
+        _, self.layer, _ = art.start_frame(drawing(), (448, 640), 'green')
 
-    def faults(self, later):
-        report = art.measure([self.placed, later], self.placed)
-        return [flag['fault'] for flag in report['flags']]
+    def test_screen_is_untouched_where_the_layer_is_clear(self):
+        out = art.over(self.screen, self.layer, (-50, 100))
+        clear = np.ones(self.screen.shape[:2], bool)
+        clear[100:740, :398] = self.layer[:, 50:, 3] == 0
+        np.testing.assert_array_equal(out[clear], self.screen[clear])
+        self.assertGreater((out != self.screen).any(-1).sum(), 1000)
 
-    def test_the_drawing_itself_passes(self):
-        self.assertEqual(self.faults(self.placed.copy()), [])
+    def test_a_character_past_the_screen_edge_is_noticed(self):
+        self.assertFalse(art.cut_off(self.layer, (0, 0), self.screen))
+        for origin in ((-200, 0), (400, 0), (0, -400), (0, 500), (5000, 5000)):
+            self.assertTrue(art.cut_off(self.layer, origin, self.screen), origin)
 
-    def test_new_colour(self):
-        later = self.placed.copy()
-        later[later[..., 0] == CREAM[0], :3] = (90, 120, 200)
-        self.assertEqual(self.faults(later), ['colours the drawing does not have'])
-
-    def test_swelling_and_leaving_the_frame(self):
-        later = self.placed.copy()
-        later[:, 40:400] = CREAM + (255,)
-        self.assertEqual(self.faults(later), ['shape grows or shrinks', 'pose differs from the drawing',
-                                              'character leaves the frame'])
-
-    def test_a_figure_that_stands_up_is_a_new_pose_but_a_move_is_not(self):
-        self.assertEqual(self.faults(np.roll(self.placed, -30, axis=0)), [])
-        # Narrower and taller at nearly the same area, so only the outline gives it away.
-        ys, xs = np.nonzero(self.placed[..., 3])
-        figure = Image.fromarray(self.placed[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
-        tall = figure.resize((round(figure.width * 0.75), round(figure.height * 1.2)))
-        later = Image.new('RGBA', (448, 640))
-        later.paste(tall, ((448 - tall.width) // 2, (640 - tall.height) // 2))
-        self.assertEqual(self.faults(np.asarray(later).copy()), ['pose differs from the drawing'])
-
-    def test_colour_shift_of_the_model_is_taken_back_out(self):
-        seen = self.placed.copy()
-        seen[..., :3] = (seen[..., :3] * 0.93 + 4).round().astype(np.uint8)
-        fixed = art.apply_fit(seen, art.colour_fit(seen, self.placed))
-        solid = self.placed[..., 3] == 255
-        error = np.abs(fixed[solid, :3].astype(int) - self.placed[solid, :3]).mean()
-        self.assertLess(error, 1.5)
+    def test_odd_screen_sides_are_padded_never_cropped(self):
+        padded = art.even(self.screen)
+        self.assertEqual(padded.shape, (902, 602, 3))
+        np.testing.assert_array_equal(padded[:901, :601], self.screen)
 
 
-class PrivacyTests(unittest.TestCase):
-    @unittest.skipUnless(Path('/usr/bin/sandbox-exec').exists(), 'macOS only')
-    def test_generation_sandbox_refuses_connections(self):
-        with socket.socket() as server:
-            server.bind(('127.0.0.1', 0))
-            server.listen(2)
-            connect = [sys.executable, '-c',
-                       f'import socket; socket.create_connection(("127.0.0.1", {server.getsockname()[1]}), 2)']
-            self.assertEqual(subprocess.run(connect, capture_output=True).returncode, 0)
-            sealed = subprocess.run(['/usr/bin/sandbox-exec', '-p', NO_NETWORK, *connect], capture_output=True)
-            self.assertNotEqual(sealed.returncode, 0)
-            self.assertIn(b'PermissionError', sealed.stderr)
+class OriginalArtTests(unittest.TestCase):
+    def test_the_stage_holds_the_original_drawing_resized_once(self):
+        original = np.asarray(Image.fromarray(drawing()).resize((600, 800), Image.NEAREST))
+        _, _, box = art.start_frame(original, (448, 640), 'green')
+        stage, (x, y) = art.stage(original, (448, 640), box, 700)
+        want = np.asarray(Image.fromarray(original).resize((525, 700), Image.LANCZOS))
+        solid = want[..., 3] == 255
+        np.testing.assert_array_equal(stage[y:y + 700, x:x + 525][solid], want[solid])
+
+
+@unittest.skipUnless(OPENCV, 'needs OpenCV')
+class MotionTests(unittest.TestCase):
+    def setUp(self):
+        self.frames = model_frames(12)
+        self.covers = [art.cover(frame, 'green') for frame in self.frames]
+        self.placed = art.start_frame(drawing(), (448, 384), 'green')[1]
+
+    def test_an_unmoved_frame_is_the_drawing_itself(self):
+        moves = motion.follow(self.frames, self.covers)
+        np.testing.assert_array_equal(motion.bend(self.placed, moves[0]), self.placed)
+
+    def test_movement_carries_the_drawings_colours_not_the_models(self):
+        bent = motion.bend(self.placed, motion.follow(self.frames, self.covers)[-1])
+        across = lambda layer: np.nonzero(layer[..., 3] > 127)[1].mean()
+        self.assertAlmostEqual(across(bent) - across(self.placed), 11, delta=3)
+        # The model painted a dark red mouth; no pixel of it may reach the drawing.
+        red = (np.abs(bent[..., :3].astype(int) - (150, 30, 30)).sum(-1) < 60) & (bent[..., 3] > 200)
+        self.assertEqual(int(red.sum()), 0)
+
+    def test_stretching_is_measured_and_sliding_is_not(self):
+        cover = self.placed[..., 3] / 255
+        still = np.zeros((*cover.shape, 2), np.float32)
+        self.assertEqual(motion.stretched(still + 9, cover), 0)
+        down, across = np.mgrid[0:cover.shape[0], 0:cover.shape[1]].astype(np.float32)
+        self.assertEqual(motion.stretched(np.dstack([across, down]) * 0.5, cover), 1)
+
+
+class FlagTests(unittest.TestCase):
+    FINE = {'follows': 0.98, 'leavesFrame': False, 'stretched': 0.0, 'cutOff': False}
+
+    def faults(self, **change):
+        return [flag['fault'] for flag in art.flags([self.FINE, {**self.FINE, **change}])]
+
+    def test_each_fault_is_named(self):
+        self.assertEqual(self.faults(), [])
+        self.assertEqual(self.faults(stretched=0.5), ['the movement stretches the drawing'])
+        self.assertEqual(self.faults(follows=0.8), ["the drawing could not follow all of the model's movement"])
+        self.assertEqual(self.faults(leavesFrame=True), ['character leaves the frame'])
+        self.assertEqual(self.faults(cutOff=True), ['the screen edge cuts the character off'])
+
+
+# Stands in for the model's Python: it notes whether a connection is refused, then runs.
+PYTHON = '''#!/bin/sh
+"{python}" -I -c 'import socket
+try:
+    socket.create_connection(("127.0.0.1", {port}), 2); print("open")
+except PermissionError:
+    print("sealed")' >> "{log}"
+exec "{python}" "$@"
+'''
+
+
+@unittest.skipUnless(OPENCV and Path('/usr/bin/sandbox-exec').exists() and shutil.which('ffmpeg'),
+                     'needs macOS, OpenCV and FFmpeg')
+class CommandTests(unittest.TestCase):
+    """animate.py as it is really started, with a stand-in for the installed model."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        server = socket.socket()
+        self.addCleanup(server.close)
+        server.bind(('127.0.0.1', 0))
+        server.listen(8)
+        self.log = self.root / 'seen'
+        python = self.root / 'home/venv/bin/python'
+        python.parent.mkdir(parents=True)
+        python.write_text(PYTHON.format(python=sys.executable, port=server.getsockname()[1], log=self.log))
+        python.chmod(0o755)
+        (self.root / 'home' / MODEL).mkdir()
+        (self.root / 'home' / MODEL / 'READY').touch()
+        self.drawing = self.root / 'cat.png'
+        Image.fromarray(drawing()).save(self.drawing)
+        self.screen = self.root / 'screen.png'
+        Image.fromarray(np.full((301, 401, 3), 90, np.uint8)).save(self.screen)
+        self.run_folder = self.saved_run()
+
+    def saved_run(self):
+        out = self.root / 'run'
+        (out / 'raw').mkdir(parents=True)
+        size = art.canvas_size(*drawing().shape[1::-1], 448)
+        for index, frame in enumerate(model_frames()):
+            Image.fromarray(frame).resize(size).save(out / 'raw' / f'{index:04d}.png')
+        (out / 'run.json').write_text(json.dumps({
+            'drawing': hashlib.sha256(self.drawing.read_bytes()).hexdigest(),
+            'size': list(size), 'backdrop': art.pick_key(drawing()), 'frames': 25}))
+        return out
+
+    def animate(self, *arguments, out=None):
+        return subprocess.run(
+            [sys.executable, '-B', str(SCRIPTS / 'animate.py'), str(self.drawing), 'a sway',
+             str(out or self.run_folder), '--size', '448', *arguments],
+            env={**os.environ, 'VIDEO_MODELS_HOME': str(self.root / 'home')},
+            capture_output=True, text=True, timeout=120)
+
+    def place(self, at='100,120,150'):
+        return ('--recut', '--over', str(self.screen), '--at', at)
+
+    def test_a_clip_is_cut_offline_from_the_original_drawing_and_earlier_cuts_stay(self):
+        first = self.animate(*self.place())
+        self.assertIn(first.returncode, (0, 1), first.stderr)
+        preview = self.run_folder / 'cut-1/preview.mp4'
+        kept = preview.read_bytes()
+        again = self.animate(*self.place('10,20,100'))
+        self.assertIn(again.returncode, (0, 1), again.stderr)
+        self.assertEqual(preview.read_bytes(), kept)
+        self.assertTrue((self.run_folder / 'cut-2/preview.mp4').exists())
+        self.assertEqual(self.log.read_text().split(), ['sealed', 'sealed'])
+        shown = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v',
+                                '-show_entries', 'stream=width,height,nb_read_frames', '-of', 'csv=p=0',
+                                str(preview)], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(shown, '402,302,25')
+        layer = np.asarray(Image.open(self.run_folder / 'cut-1/layers/0000.png'))
+        width = round(drawing().shape[1] * 150 / drawing().shape[0])
+        want = np.asarray(Image.fromarray(drawing()).resize((width, 150), Image.LANCZOS))
+        rows, columns = np.nonzero(layer[..., 3])
+        top, left = rows.min(), columns.min()
+        np.testing.assert_array_equal(layer[top:top + 150, left:left + width], want)
+
+    def test_generation_runs_with_no_network_and_a_failure_is_no_clip(self):
+        out = self.root / 'new'
+        run = self.animate(out=out)
+        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+        self.assertIn('No clip: generation stopped', run.stderr)
+        # The command itself, then the generation it starts.
+        self.assertEqual(self.log.read_text().split(), ['sealed', 'sealed'])
+        self.assertFalse((out / 'run.json').exists())
+
+    def refused(self, reason, *arguments):
+        run = self.animate(*(arguments or self.place()))
+        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+        self.assertIn(reason, run.stderr)
+        self.assertEqual(list(self.run_folder.glob('*cut-*')), [])
+
+    def test_a_recut_of_another_drawing_is_refused(self):
+        Image.fromarray(drawing(extra=ORANGE)).save(self.drawing)
+        self.refused('made with another drawing')
+
+    def test_a_recut_of_an_incomplete_or_mismatched_run_is_refused(self):
+        (self.run_folder / 'raw/0024.png').rename(self.run_folder / 'raw/0025.png')
+        self.refused('exactly the 25 frames')
+        (self.run_folder / 'raw/0025.png').rename(self.run_folder / 'raw/0024.png')
+        Image.new('RGB', (384, 384)).save(self.run_folder / 'raw/0007.png')
+        self.refused('0007.png is not')
+        (self.run_folder / 'run.json').unlink()
+        self.refused('holds no finished run')
+
+    def test_bad_inputs_end_with_status_2(self):
+        self.refused('--at', *self.place('100,120'))
+        self.refused('--size', '--recut', '--size', '500')
+        self.screen.write_text('not a picture')
+        self.refused('No clip: cannot identify image')
+
+
+class SetupTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+
+    def test_setup_leaves_folders_it_did_not_make(self):
+        self.assertIsNone(in_the_way(self.home))
+        for name in ('venv', MODEL, f'{MODEL}.building'):
+            theirs = self.home / name
+            theirs.mkdir()
+            (theirs / 'keep.txt').touch()
+            self.assertEqual(in_the_way(self.home), theirs)
+            shutil.rmtree(theirs)
+        (self.home / 'venv').mkdir()
+        (self.home / VENV_MARK).touch()
+        (self.home / f'{MODEL}.building').mkdir()
+        (self.home / f'{MODEL}.building' / BUILD_MARK).touch()
+        self.assertIsNone(in_the_way(self.home))
+
+    def test_setup_script_stops_before_touching_someone_elses_environment(self):
+        (self.home / 'venv').mkdir()
+        run = subprocess.run(['/bin/sh', str(SCRIPTS / 'setup.sh')], capture_output=True, text=True, timeout=30,
+                             env={'PATH': '/usr/bin:/bin', 'VIDEO_MODELS_HOME': str(self.home)})
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn('was not made by this setup', run.stderr)
+        self.assertEqual([path.name for path in self.home.rglob('*')], ['venv'])
 
 
 class MemoryTests(unittest.TestCase):
@@ -135,9 +307,8 @@ class MemoryTests(unittest.TestCase):
                 'held = []\n'
                 'for _ in range(100):\n'
                 '    held.append(bytearray(b"x") * 10_000_000); time.sleep(0.01)\n')
-        scripts = str(Path(__file__).resolve().parents[1] / 'scripts/haru-motion')
-        run = subprocess.run([sys.executable, '-B', '-c', grow, scripts], capture_output=True, timeout=60)
-        self.assertEqual(run.returncode, 3)
+        run = subprocess.run([sys.executable, '-B', '-c', grow, str(SCRIPTS)], capture_output=True, timeout=60)
+        self.assertEqual(run.returncode, 2)
         self.assertIn(b'over the 0.2 GB limit', run.stderr)
 
 

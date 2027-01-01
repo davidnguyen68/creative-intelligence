@@ -21,7 +21,7 @@ from mlx_video.models.wan_2.vae22 import sanitize_wan22_vae_weights
 from mlx_video.models.wan_2.wan_2 import WanModel
 from safetensors import safe_open
 
-from home import MODEL, model_home
+from home import BUILD_MARK, MODEL, in_the_way, model_home
 import memory
 
 # Kijai's single-file copies: a third of the download of the original checkpoints.
@@ -133,16 +133,25 @@ def main():
     if (target / 'READY').exists():
         print(f'Already installed: {target}')
         return 0
-    downloads = home / 'downloads'
+    found = in_the_way(home)
+    if found:
+        print(f'{found} was not made by this setup and is left alone.', file=sys.stderr)
+        return 2
+    # Everything this writes or removes before the model has its name is in this one folder.
     building = home / f'{MODEL}.building'
+    downloads = building / 'downloads'
     free = shutil.disk_usage(home).free / 1e9
-    if free < 45 and not downloads.exists():
+    held = sum(f.stat().st_size for f in building.rglob('*') if f.is_file()) / 1e9
+    if free + held < 45:
         print(f'{free:.0f} GB free at {home}; the download and conversion need 45 GB.', file=sys.stderr)
         return 2
+    building.mkdir(parents=True, exist_ok=True)
+    (building / BUILD_MARK).touch()
 
     def fetch(repo, revision, name):
         print(f'Downloading {name}...', flush=True)
-        return hf_hub_download(repo, name, revision=revision, local_dir=downloads)
+        # Public files: a sign-in saved on this computer is not sent with the request.
+        return hf_hub_download(repo, name, revision=revision, local_dir=downloads, token=False)
 
     sources = {step: fetch(*WEIGHTS, name) for step, (_, name) in STEPS.items()}
     tokenizer = [fetch(*TOKENIZER, f'google/umt5-xxl/{name}') for name in TOKENIZER_FILES]
@@ -161,11 +170,10 @@ def main():
         if done.returncode:
             return done.returncode
 
-    shutil.rmtree(target, ignore_errors=True)
-    building.rename(target)
-    (target / 'READY').write_text(
+    (building / 'READY').write_text(
         ''.join(f'{WEIGHTS[0]}@{WEIGHTS[1]} {name}\n' for name in (TRANSFORMER, TEXT_ENCODER, VAE)))
     shutil.rmtree(downloads)
+    building.rename(target)
     size = sum(f.stat().st_size for f in target.rglob('*') if f.is_file()) / 1e9
     print(f'Installed {size:.1f} GB at {target}')
     return 0

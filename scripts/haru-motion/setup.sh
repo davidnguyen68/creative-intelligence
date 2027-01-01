@@ -6,6 +6,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 home=$(python3 -I "$here/home.py")
 command -v uv >/dev/null || { echo "Install uv first: https://docs.astral.sh/uv/" >&2; exit 2; }
 mkdir -p "$home"
+# Written first, so an interrupted setup still knows the environment is its own.
+: > "$home/venv.haru-motion"
 [ -x "$home/venv/bin/python" ] || uv venv --python 3.12 "$home/venv"
 VIRTUAL_ENV="$home/venv" uv pip install -r "$here/requirements.txt"
 # The hub's default chunked transfer measured ten times slower than a plain download.

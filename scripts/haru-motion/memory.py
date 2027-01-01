@@ -23,7 +23,7 @@ def footprint():
 
 
 def guard(gigabytes=None, every=0.25):
-    """Exit with code 3 once the ceiling is passed. Returns a function giving the peak seen, in GB."""
+    """Exit with code 2, as any run that made nothing does, once the ceiling is passed. Returns a function giving the peak seen, in GB."""
     ceiling = (gigabytes or limit_gb()) * 1e9
     peak = [footprint()]
 
@@ -34,7 +34,7 @@ def guard(gigabytes=None, every=0.25):
             if used > ceiling:
                 print(f'Stopped: {used / 1e9:.1f} GB is over the {ceiling / 1e9:.1f} GB limit. '
                       'Close other apps and run it again.', file=sys.stderr, flush=True)
-                os._exit(3)
+                os._exit(2)
             time.sleep(every)
 
     threading.Thread(target=watch, daemon=True).start()

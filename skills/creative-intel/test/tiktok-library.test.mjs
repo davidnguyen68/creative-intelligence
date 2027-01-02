@@ -49,7 +49,7 @@ test('CRI-67 a 429 or a server error is waited out, and a search that stops earl
     return answer({ error: { code: 'internal_error', message: 'try later' } }, 500);
   } });
   const result = await searchAds(api, 'meowdoku', dates);
-  assert.deepEqual(waits, [3000, 4000, 2000, 4000, 8000, 16000]);
+  assert.deepEqual(waits, [3000, 4000, 2000, 4000, 8000, 16000, ...Array(6).fill(30000)], 'ten retries of a failing page, none over 30 seconds apart');
   assert.equal(result.found.size, 1);
   assert.match(result.incomplete, /HTTP 500 internal_error/);
 });

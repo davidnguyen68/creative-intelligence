@@ -17,6 +17,9 @@ const DETAIL_FIELDS = 'ad.id,ad.download_url,ad.videos,ad.image_urls';
 // Asked apart from the rest: TikTok has answered HTTP 500 to a request naming ad.title.
 const TITLE_FIELDS = 'ad.id,ad.title';
 const RATE_LIMIT_RETRIES = 6;
+// Later result pages often answer HTTP 500: a live search needed six tries for one page.
+const SEARCH_RETRIES = 10;
+const serverBackoff = attempt => Math.min(2000 * 2 ** attempt, 30_000);
 const MAX_TITLE_FAILURES = 5;
 const KEY_NAMES = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
 
@@ -52,12 +55,12 @@ export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => ne
       try { response = await fetchImpl(url, { ...options, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000) }); }
       catch (error) {
         if (attempt >= serverRetries) throw failure(String(error?.message ?? error), false);
-        await sleep(2000 * 2 ** attempt);
+        await sleep(serverBackoff(attempt));
         continue;
       }
       if (attempt < (response.status === 429 ? RATE_LIMIT_RETRIES : response.status >= 500 ? serverRetries : 0)) {
         const asked = Number(response.headers.get('retry-after'));
-        await sleep(asked > 0 ? asked * 1000 : 2000 * 2 ** attempt);
+        await sleep(asked > 0 ? asked * 1000 : response.status === 429 ? 2000 * 2 ** attempt : serverBackoff(attempt));
         continue;
       }
       let body = null;
@@ -87,7 +90,7 @@ export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => ne
     return ask('detail', fields, `{"ad_id":${id}}`, serverRetries);
   };
   return {
-    query: body => ask('query', QUERY_FIELDS, JSON.stringify(body), 4),
+    query: body => ask('query', QUERY_FIELDS, JSON.stringify(body), SEARCH_RETRIES),
     detail: id => oneAd(id, DETAIL_FIELDS, 2),
     title: id => oneAd(id, TITLE_FIELDS, 0)
   };

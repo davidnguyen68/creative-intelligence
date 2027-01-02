@@ -11,6 +11,7 @@ import numpy as np
 
 from clip import CHARACTERS, SCENES, ss
 from draw import CW, S, Drawing, bend, box, cut_off, marks, pieces
+from parts import Rigid
 
 W, H = 1080, 1920
 F = (H / 2) / math.tan(math.radians(14))  # a 28 degree lens
@@ -153,7 +154,8 @@ class Puppets:
 
     def get(self, who, name):
         if (who, name) not in self.cache:
-            self.cache[who, name] = Drawing(CHARACTERS[who].DRAWINGS[name], self.art / who / f'{name}.png')
+            pose = CHARACTERS[who].DRAWINGS[name]
+            self.cache[who, name] = Rigid(pose, self.art / who) if 'parts' in pose else Drawing(pose, self.art / who / f'{name}.png')
         return self.cache[who, name]
 
     def still(self, who, name):
@@ -272,11 +274,11 @@ class Scene:
 
         for tr, _, p in cast:  # shadows on the ledge, smaller the higher the jump
             k = 1 - .55 * min(1, max(0, (p.get('up', 0) + p.get('lift', 0)) * K / 420))
-            billboard(st.shade, tr.x + p.get('x', 0) * K, HY - 4, HZ - 4, (400 if tr.name == 'haru' else 320) * 1.05 * k, 60 * k, .9 * k)
+            billboard(st.shade, tr.x + (p.get('x', 0) + p.get('travel', 0)) * K, HY - 4, HZ - 4, (400 if tr.name == 'haru' else 320) * 1.05 * k, 60 * k, .9 * k)
         if show.clock is not None and (show.go is None or t < show.go):
             billboard(st.shade, show.clock + push * K, HY - 4, HZ - 4, 190 * 1.05, 60, .9)
         def stand(tr, canvas, p):
-            left, top = tr.x - CW * S / 2 * PX, HY + 8 - 1860 * K - p.get('lift', 0) * K
+            left, top = tr.x - CW * S / 2 * PX + p.get('travel', 0) * K, HY + 8 - 1860 * K - p.get('lift', 0) * K
             lay(canvas, np.array([[PX, 0, left], [0, PX, top], [0, 0, 1]]), HZ)
 
         # Haru is behind the clock and Kuku in front of it, until it falls towards the viewer

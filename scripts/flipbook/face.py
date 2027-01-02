@@ -38,9 +38,9 @@ def _feature(a, outlines, cut, smallest):
     return m
 
 
-def _bare(a, m):
+def _bare(a, m, grow=21):
     """The drawing with the marked parts gone, and the plain fur that was filled in everywhere a line was."""
-    wide, c = cv2.dilate(m, _disc(21)), a[:, :, :3]
+    wide, c = cv2.dilate(m, _disc(grow)), a[:, :, :3]
     ink = cv2.dilate(((c.min(2) < 190) | (a[:, :, 3] < 250)).astype(np.uint8), _disc(9))
     hole = np.maximum(wide, ink)
     small = cv2.inpaint(cv2.resize(c, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA),

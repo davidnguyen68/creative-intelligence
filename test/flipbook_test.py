@@ -30,7 +30,7 @@ class Flipbook(unittest.TestCase):
 
     def test_a_clip_names_its_place_and_a_wrong_name_is_refused(self):
         places = {path.stem: clip.load(path).scene for path in (FLIPBOOK / 'clips').glob('*.json')}
-        self.assertEqual(places, {'sample': 'board', 'haru-and-kuku': 'board', 'haru-and-yuki': 'board', 'moon-jump': 'moon', 'meadow-nap': 'meadow', 'kitchen-hot-seat': 'kitchen', 'expressions': 'board'})
+        self.assertEqual(places, {'sample': 'board', 'haru-and-kuku': 'board', 'haru-and-yuki': 'board', 'moon-jump': 'moon', 'meadow-nap': 'meadow', 'kitchen-hot-seat': 'kitchen', 'expressions': 'board', 'poses': 'meadow'})
         with self.assertRaisesRegex(ValueError, 'no scene "beach"'):
             clip.Show(dict(length=1, scene='beach', cast=dict(haru=dict(x=665, does=[[0, 'sulk']]))))
 
@@ -38,6 +38,14 @@ class Flipbook(unittest.TestCase):
         show = clip.load(FLIPBOOK / 'clips' / 'expressions.json')
         named = {action for _, action, _, _ in show.tracks['haru'].rows}
         self.assertEqual(named, set('beg cry bliss love yawn furious hug wink doubt refuse love_sit beg_sit cry_sit yawn_sit swoon smug worried hope'.split()))
+
+    def test_a_pose_made_of_whole_parts_is_never_squashed_or_bent(self):
+        show = clip.load(FLIPBOOK / 'clips' / 'poses.json')
+        haru = show.tracks['haru']
+        self.assertEqual({haru.at(f / 60)[0] for f in range(600)}, {'pointing', 'waving', 'running'})
+        self.assertEqual({(haru.at(f / 60)[1]['sq'], haru.change(f / 60)) for f in range(600)}, {(0, None)})
+        after = clip.Show(dict(length=2, cast=dict(haru=dict(x=665, does=[[0, 'greet'], [1, 'sulk']]))))
+        self.assertIsNone(after.tracks['haru'].change(1), 'a whole-part pose must cut to the next drawing')
 
     def test_a_row_sets_what_when_and_how_fast(self):
         show = clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[1, 'poke', 2]]}}})

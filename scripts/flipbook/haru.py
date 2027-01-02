@@ -136,6 +136,36 @@ DRAWINGS.update({
 VIEW = (33, 8, 41, 2)  # pupils turned to the viewer
 
 
+# Poses put together from whole parts (parts.py): nothing bends, so each face stays where the artist drew it.
+# A limb is what a drawing has outside its body (out), plain fur of the colour at `fur` reaching in under the body
+# (root), and the line from its joint to its tip. A pose sets it at `to`, heading `angle` degrees (0 right, 90 up).
+SIDE_ARM = dict(of='side', out=[(100, 640), (232, 645), (322, 700), (329, 716), (320, 737), (295, 812), (279, 869), (272, 892), (100, 892)],
+                root=[(318, 722), (420, 770), (400, 830), (282, 872)], fur=(270, 790), joint=(309, 792), tip=(150, 672))
+HUG_ARM = dict(of='hug', out=[(1192, 762), (1290, 766), (1345, 758), (1410, 786), (1406, 838), (1305, 920), (1232, 940), (1197, 934)],
+               root=[(1080, 800), (1196, 770), (1200, 930), (1095, 895)], fur=(1215, 850), joint=(1192, 848), tip=(1378, 808))
+HOP_MARKS = dict(of='hop', out=box(150, 622, 278, 780), ink=110, joint=(262, 700), tip=(206, 700), name='marks')
+WINK_ARM = [(1383, 628), (1565, 600), (1565, 830), (1397, 830), (1389, 800), (1379, 762), (1368, 712), (1374, 660)]
+LAUGH_ARM = [(590, 800), (760, 800), (890, 915), (880, 1045), (700, 1075), (590, 1030)]  # one paw off the chest
+
+DRAWINGS.update({
+    'pointing': dict(k=.92, cx=860, foot=1515, parts=[
+        dict(SIDE_ARM, name='arm', to=(1335, 745), angle=6, length=345, mirror=True),
+        dict(body='wink', drop=WINK_ARM)]),
+    'waving': dict(k=.95, cx=640, foot=1530, parts=[
+        dict(SIDE_ARM, name='arm', to=(1062, 752), angle=52, length=262, mirror=True),
+        dict(body='laugh', main=True, fill=LAUGH_ARM),
+        dict(HOP_MARKS, to=(1330, 545), angle=12, length=70)]),
+    'running': dict(k=.92, cx=740, foot=1600, tilt=(12, (750, 1150)), parts=[
+        dict(HUG_ARM, name='legL', to=(485, 1338), angle=-122, length=258),
+        dict(HUG_ARM, name='legR', to=(884, 1362), angle=-62, length=262),
+        dict(SIDE_ARM, name='arm', to=(362, 795), angle=170, length=272),
+        dict(body='side', drop=SIDE_ARM['out']),
+        dict(HOP_MARKS, to=(1500, 960), angle=-68, length=78.4),
+        dict(HOP_MARKS, to=(1530, 1090), angle=-68, length=61.6),
+        dict(HOP_MARKS, to=(1180, 330), angle=-68, length=56)]),
+})
+
+
 def poke(t, x, lean, hold=.13):
     return [(t - .1, .1, dict(x=14, arm=.1), 'io'), (t, .07, dict(x=x, lean=lean, arm=-.12), 'out'), (t + hold, .2, dict(x=0, lean=0, arm=0), 'io')]
 
@@ -235,6 +265,16 @@ ACTIONS.update({
     'furious': feeling('furious', 'rage', (0, 'no'), (.4, 'nono')),
     'hug': feeling('hug', 'hug', (0, 'hello')),
     'wink': feeling('wink', 'wink', (0, 'idea'), (.35, 'tock')),
+    # Whole-part poses. A moving limb sits a little deeper behind the body (a negative jab) than at rest, so the
+    # end where it was cut never shows. The arm swings out from behind the body and jabs twice.
+    'point': dict(draw='pointing', turn=(0, 0), rigid=True, live='point', first=dict(arm=-.8, arm_jab=-100),
+                  rows=[(.35, .3, dict(arm=0), 'back'), (.35, .3, dict(arm_jab=-30), 'out'), (1.2, .1, dict(arm_jab=2), 'out'),
+                        (1.34, .2, dict(arm_jab=-30), 'io'), (1.9, .1, dict(arm_jab=2), 'out'), (2.04, .2, dict(arm_jab=-30), 'io')],
+                  events=[(.35, 'turn'), (1.2, 'tock'), (1.9, 'tock')]),
+    'greet': dict(draw='waving', turn=(0, 0), rigid=True, live='flap', rows=[], events=[(0, 'hello'), (1.5, 'hello')]),
+    # runs from right to left across the place
+    'run': dict(draw='running', turn=(0, 0), rigid=True, live='run', stride=2.6, first=dict(travel=1100),
+                rows=[(0, 3.4, dict(travel=-1100), 'lin')], events=[(round((i + .5) / 5.2, 3), 'step') for i in range(18)]),
     'doubt': feeling('doubt', 'doubt', (0, 'glare'), (.5, 'dart'),
                      rows=[(.3, .07, dict(look=(-22, 0, -22, 0)), 'out'), (.8, .07, dict(look=(18, 4, 18, 4)), 'out')]),
     'refuse': feeling('refuse', 'huffy', (0, 'glare'), (.5, 'huff')),

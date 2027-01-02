@@ -112,7 +112,8 @@ class Track:
         def add(k, v):
             p[k] = p.get(k, 0) + v
 
-        if i:  # a new pose arrives a little tall, then settles; ears and tail follow late
+        rigid = act.get('rigid')  # whole parts only move and turn: no settling, breathing or squash
+        if i and not rigid:  # a new pose arrives a little tall, then settles; ears and tail follow late
             add('sq', .04 * ring(a))
             for part, sign in (('earL', -1), ('earR', 1)):
                 add(part, sign * .13 * ring(a - .03, 3.6, 7))
@@ -120,15 +121,16 @@ class Track:
             tail = dict(side=1, stern=-1, laugh=1).get(draw)
             if tail:
                 add('tail', tail * .2 * ring(a - .05, 2.6, 5))
-        if i + 1 < len(self.rows) and act.get('anticipate', True):
-            add('sq', -.03 * ss(1 - (self.rows[i + 1][0] - t) / .14))
-        add('sq', .006 * wave(t, .6))
+        if not rigid:
+            if i + 1 < len(self.rows) and act.get('anticipate', True):
+                add('sq', -.03 * ss(1 - (self.rows[i + 1][0] - t) / .14))
+            add('sq', .006 * wave(t, .6))
         self.live(act, a, p, add, tween(first, rows, max(0, a - .1)))
         for b in act.get('blinks', []):
             q = a - b
             if 0 < q < .22:
                 p['lid'] = 2 * min(ss(q / .07), 1 - ss((q - .1) / .12))
-        p['sq'] = max(-.04, min(.04, p['sq']))
+        p['sq'] = max(-.04, min(.04, p.get('sq', 0)))
         return draw, p
 
     def live(self, act, a, p, add, before):
@@ -292,6 +294,27 @@ class Track:
         elif kind == 'hoping':  # rises on its paws, waiting
             add('sq', .018 * q0 + .008 * wave(a, 1.4))
             add('lean', .02 * wave(a, .9))
+        # poses made of whole parts (parts.py)
+        elif kind == 'point':  # holds the arm out, the body following it a little
+            add('arm', .025 * wave(a, 1.2) * q0)
+            add('lean', .02 * q0 + .008 * wave(a, .8))
+        elif kind == 'flap':  # the raised arm waves, with the motion marks at each end
+            s = wave(a, 2.2)
+            add('arm', .28 * s * q0)
+            add('arm_jab', -36)  # behind the body far enough for both ends of the swing
+            p['marks'] = int(abs(s) > .6)
+            p['up'] = 12 * abs(s)
+            add('lean', .018 * wave(a, 1.1))
+        elif kind == 'run':  # the legs scissor under the tilted body, which bounces as they pass
+            s = wave(a, act['stride'], -math.pi / 2)
+            add('legL', .52 * (1 + s))
+            add('legR', -.52 * (1 + s))
+            add('arm', .22 * s)
+            add('arm_jab', -36)
+            add('legL_jab', -66)
+            add('legR_jab', -50)
+            p['up'] = 42 * (1 - s * s)
+            p['marks'] = int(wave(a, 2 * act['stride']) > -.3)
         # the turtle
         elif kind == 'stroll':  # rocks from foot to foot until it arrives
             g = 1 - ss((a - act['walk'] + .25) / .25)
@@ -351,6 +374,8 @@ class Track:
             h, m = act['turn']
             if i and start - h < t < start + h:
                 before = self.rows[i - 1][3]
+                if before.get('rigid'):  # a pose made of whole parts cuts to the next drawing
+                    return None
                 if before.get('gentle'):  # leaving an expression bends no further than entering it does
                     m = min(m, before['turn'][1])
                 return start, h, m

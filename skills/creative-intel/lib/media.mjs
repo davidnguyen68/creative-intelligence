@@ -8,8 +8,6 @@ import { pipeline } from 'node:stream/promises';
 
 export const AD_MEDIA_HOSTS = ['.fbcdn.net', '.cdninstagram.com'];
 export const TIKTOK_MEDIA_HOSTS = ['.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokcdn-eu.com'];
-// Media links the TikTok Commercial Content API returns for an ad.
-export const TIKTOK_LIBRARY_MEDIA_HOSTS = [...TIKTOK_MEDIA_HOSTS];
 export const POSTER_ONLY_HOSTS = ['i.ytimg.com'];
 export const NOTION_FILE_HOSTS = ['prod-files-secure.s3.us-west-2.amazonaws.com', 'file.notion.so'];
 // Our own videos are read from their public YouTube page, never from a link a list row spells out in full.

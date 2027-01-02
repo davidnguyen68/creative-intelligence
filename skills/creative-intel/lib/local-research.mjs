@@ -10,7 +10,7 @@ import { rankAds } from './ads.mjs';
 import { collectStudio } from './adlibrary.mjs';
 import { collectGoogle } from './googleads.mjs';
 import { collectTikTok, readTikTokKey, MAX_SEARCH_TERM, NEEDS_KEY } from './tiktok-library.mjs';
-import { download, AD_MEDIA_HOSTS, TIKTOK_LIBRARY_MEDIA_HOSTS, assertAdKey } from './media.mjs';
+import { download, assertAdKey, sourceOfKey, mediaHostsFor } from './media.mjs';
 import { exportModel, toCsv } from './local-export.mjs';
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -27,7 +27,7 @@ export const DEFAULT_MIN_INSTALLS = 100_000;
 // floor. Nothing is filled in, so a run never uses a number nobody approved.
 const isDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value) === true;
 
-export function validateSettings(s) {
+export function validateSettings(s, now = new Date()) {
   if (!s || s.approved !== true || typeof s.app !== 'string' || !slug(s.app) || !Array.isArray(s.words) || !s.words.length || s.words.some(w => typeof w !== 'string' || !w.trim())) throw Error('Provide the app and search words approved by the teammate.');
   const limits = s.limits;
   if (!limits || typeof limits !== 'object' || Array.isArray(limits) || !Object.keys(limits).length || Object.keys(limits).some(f => !FORMATS.includes(f)) || Object.values(limits).some(n => !Number.isSafeInteger(n) || n < 0) || !Object.values(limits).some(n => n > 0)) throw Error('Give the approved limit for each format as limits: video, image and text, each a whole number (0 leaves a format out), at least one above 0.');
@@ -36,7 +36,8 @@ export function validateSettings(s) {
   if (typeof s.features !== 'string' || !s.features.trim()) throw Error('Provide the approved distinguishing features.');
   if (s.maxApps != null && (!Number.isSafeInteger(s.maxApps) || s.maxApps < 1)) throw Error('maxApps must be a positive whole number or omitted for no fixed maximum.');
   const tiktok = s.sources.includes('tiktok-library');
-  if (tiktok && (!isDay(s.tiktokDates?.from) || !isDay(s.tiktokDates?.to) || s.tiktokDates.from > s.tiktokDates.to)) throw Error('Give the approved TikTok publish dates as tiktokDates: {"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}, from no more than one year ago.');
+  const yearAgo = new Date(now); yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
+  if (tiktok && (!isDay(s.tiktokDates?.from) || !isDay(s.tiktokDates?.to) || s.tiktokDates.from > s.tiktokDates.to || s.tiktokDates.from < yearAgo.toISOString().slice(0, 10))) throw Error('Give the approved TikTok publish dates as tiktokDates: {"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}, from no more than one year ago.');
   if (tiktok && s.words.some(w => w.trim().length > MAX_SEARCH_TERM)) throw Error(`TikTok search words can have at most ${MAX_SEARCH_TERM} characters.`);
   return { ...(tiktok ? { tiktokDates: { from: s.tiktokDates.from, to: s.tiktokDates.to } } : {}), app: s.app.trim(), features: s.features.trim(), words: s.words.map(x => x.trim()), limits: Object.fromEntries(FORMATS.filter(f => f in limits).map(f => [f, limits[f]])), minInstalls: s.minInstalls, sources: s.sources, approved: true, ...(s.maxApps != null ? { maxApps: s.maxApps } : {}) };
 }
@@ -197,7 +198,8 @@ const MAX_FAILED_IN_ROW = 10;
 // Fills each format's places with distinct creatives, longest running first, then most copies. `keep(ad)` saves one ad
 // and answers { status, files?, hash?, reason?, discard? }; a hash already kept makes the ad a copy and its files are
 // discarded. A file is opened in Chrome (`verify`) only once it is known not to be a copy. A failed save takes no
-// place and the next ad is tried; ten failures in a row mean the media host is refusing, so the format stops trying.
+// place and the next ad is tried; ten failures in a row from one source mean its media host is refusing, so the format
+// stops trying that source.
 export async function chooseAds(pool, limits, keep, progress = async () => {}) {
   const chosen = []; const result = {};
   for (const [format, limit] of Object.entries(limits)) {
@@ -205,12 +207,12 @@ export async function chooseAds(pool, limits, keep, progress = async () => {}) {
     const ranked = rankAds(pool.filter(ad => ad.format === format));
     const byKey = new Map(); const candidates = []; const failed = [];
     const tally = result[format] = { limit, matched: ranked.length, kept: 0, duplicates: 0, failed: 0 };
-    let failedInRow = 0;
+    const failedInRow = new Map();
     const fold = (record, ad) => { record.ad.copies = (record.ad.copies ?? 1) + (ad.copies ?? 1); record.ad.sameCreative.push(ad.libraryId); };
     for (const ad of ranked) {
       const key = creativeKey(ad);
       if (key && byKey.has(key)) { fold(byKey.get(key), ad); continue; }
-      if (failedInRow >= MAX_FAILED_IN_ROW) continue;
+      if (failedInRow.get(ad.source) >= MAX_FAILED_IN_ROW) continue;
       const saved = await keep(ad);
       if (saved.hash && byKey.has(`hash:${saved.hash}`)) { await saved.discard?.(); fold(byKey.get(`hash:${saved.hash}`), ad); continue; }
       if (saved.verify) {
@@ -218,9 +220,9 @@ export async function chooseAds(pool, limits, keep, progress = async () => {}) {
         catch (error) { await saved.discard?.(); Object.assign(saved, { status: 'failed', reason: `Saved file did not open in Chrome: ${error.message.split('\n')[0]}`, files: undefined, hash: undefined }); }
       }
       const record = { ad: { ...ad, sameCreative: [], status: saved.status, ...(saved.files ? { files: saved.files } : {}), ...(saved.reason ? { reason: saved.reason } : {}) }, discard: saved.discard };
-      if (saved.status === 'failed') { tally.failed++; failedInRow++; failed.push(record.ad); }
+      if (saved.status === 'failed') { tally.failed++; failedInRow.set(ad.source, (failedInRow.get(ad.source) ?? 0) + 1); failed.push(record.ad); }
       else {
-        failedInRow = 0; candidates.push(record);
+        failedInRow.set(ad.source, 0); candidates.push(record);
         if (key) byKey.set(key, record);
         if (saved.hash) byKey.set(`hash:${saved.hash}`, record);
       }
@@ -251,31 +253,28 @@ async function fetchTo(root, url, target, hosts) {
   } finally { await unlink(partial).catch(() => {}); }
 }
 
-// Saves one Meta or TikTok ad's video or pictures, checking each in Chrome; a text ad has nothing to save.
 function mediaKeeper(root, dir, media) {
   return async ad => {
     if (ad.source === 'Google') return { status: 'link only', reason: 'Advertiser match only; Google does not provide a downloadable file or app match.' };
-    // An unverified TikTok match is said next to the ad's save outcome.
-    const note = ad.unverified ? { reason: ad.unverified } : {};
-    const hosts = ad.source === 'TikTok' ? TIKTOK_LIBRARY_MEDIA_HOSTS : AD_MEDIA_HOSTS;
+    // An unverified TikTok match or an unread caption is said next to the ad's save outcome.
+    const said = [ad.unverified, ad.textUnread && 'TikTok did not return its text'].filter(Boolean).join('; ');
+    const note = said ? { reason: said } : {};
     if (ad.format === 'text') return { status: 'saved', ...note };
     const urls = media.get(ad.libraryId) ?? [];
+    const video = ad.format === 'video';
     const made = [];
     const discard = async () => { for (const path of made) await unlink(path).catch(() => {}); };
     try {
-      if (ad.format === 'video') {
-        const target = join(dir, 'videos', `${ad.libraryId}.mp4`);
-        await fetchTo(root, urls[0], target, hosts); made.push(target);
-        const hash = await hashFile(target);
-        return { status: 'saved', ...note, hash, files: [relative(dir, target)], discard, verify: () => verifyVideo(target) };
-      }
+      if (!urls.length) throw Error('Media link missing');
       const hashes = [];
-      for (const [i, url] of urls.slice(0, MAX_PICTURES).entries()) {
-        const target = join(dir, 'images', `${ad.libraryId}-${i + 1}${pictureExt(url)}`);
-        await fetchTo(root, url, target, hosts); made.push(target);
+      for (const [i, url] of (video ? urls : urls.slice(0, MAX_PICTURES)).entries()) {
+        const target = video ? join(dir, 'videos', `${ad.libraryId}${i ? `-${i + 1}` : ''}.mp4`) : join(dir, 'images', `${ad.libraryId}-${i + 1}${pictureExt(url)}`);
+        await fetchTo(root, url, target, mediaHostsFor(sourceOfKey(ad.libraryId))); made.push(target);
         hashes.push(await hashFile(target));
       }
-      return { status: 'saved', ...note, hash: createHash('sha256').update(hashes.join('\n')).digest('hex'), files: made.map(p => relative(dir, p)), discard, verify: () => verifyImages(made) };
+      const hash = video && hashes.length === 1 ? hashes[0] : createHash('sha256').update(hashes.join('\n')).digest('hex');
+      const verify = video ? async () => { for (const path of made) await verifyVideo(path); } : () => verifyImages(made);
+      return { status: 'saved', ...note, hash, files: made.map(p => relative(dir, p)), discard, verify };
     } catch (error) {
       await discard();
       return { status: 'failed', reason: `Download failed: ${error.message.split('\n')[0]}` };
@@ -337,7 +336,9 @@ export async function main(args) {
   run.sourcesResult['Install floor'] = `${eligible.length} of ${run.picks.length} picked apps have at least ${number(run.minInstalls)} installs${skipped ? `; ${skipped} skipped` : ''}`;
   await persist(root, dir, run, []);
   const formats = Object.keys(run.limits).filter(f => run.limits[f] > 0);
-  const pool = []; const media = new Map();
+  const pool = []; const media = new Map(); const staged = new Map();
+  for (const folder of ['videos', 'images']) { await ensureDestination(root, join(dir, folder)); await mkdir(join(dir, folder), { recursive: true }); }
+  const keeper = mediaKeeper(root, dir, media);
   const studios = [...new Set(eligible.map(a => a.studio))];
   if (run.sources.includes('meta')) {
     for (const studio of studios) {
@@ -367,22 +368,25 @@ export async function main(args) {
     }
   }
   if (run.sources.includes('tiktok-library')) {
-    // Read last, so its short-lived media links are downloaded at once.
     const key = await readTikTokKey(root);
     if (!key) run.sourcesResult['TikTok Ad Library'] = NEEDS_KEY;
     else if (!eligible.length) run.sourcesResult['TikTok Ad Library'] = 'Not searched: no picked app passed the install floor';
     else {
       try {
-        const result = await collectTikTok({ ...key, words: run.words, dates: run.tiktokDates, apps: eligible });
+        const result = await collectTikTok({ ...key, words: run.words, dates: run.tiktokDates, apps: eligible, onAd: async (ad, urls) => {
+          media.set(assertAdKey(ad.libraryId), urls);
+          if (run.limits[ad.format] > 0) staged.set(ad.libraryId, await keeper(ad));
+        } });
         run.sourcesResult['TikTok Ad Library'] = result.note;
         pool.push(...result.ads);
-        for (const [id, urls] of result.media) media.set(assertAdKey(id), urls);
       } catch (error) { run.sourcesResult['TikTok Ad Library'] = `Failed: ${error.message.split('\n')[0]}`; }
     }
     await persist(root, dir, run, []);
   }
-  for (const folder of ['videos', 'images']) { await ensureDestination(root, join(dir, folder)); await mkdir(join(dir, folder), { recursive: true }); }
-  const { ads, result } = await chooseAds(pool, run.limits, mediaKeeper(root, dir, media), (sofar, tally) => persist(root, dir, { ...run, formatsResult: tally }, sofar));
+  const { ads, result } = await chooseAds(pool, run.limits, async ad => staged.get(ad.libraryId) ?? keeper(ad), (sofar, tally) => persist(root, dir, { ...run, formatsResult: tally }, sofar));
+  // Files saved ahead of ranking for ads that took no place.
+  const placed = new Set(ads.map(ad => ad.libraryId));
+  for (const [id, saved] of staged) if (!placed.has(id)) await saved.discard?.();
   run.formatsResult = result;
   run.phase = 'done';
   await persist(root, dir, run, ads);

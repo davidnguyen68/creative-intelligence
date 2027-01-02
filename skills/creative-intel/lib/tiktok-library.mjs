@@ -8,13 +8,17 @@ import { parseEnv } from 'node:util';
 import { daysRunning } from './ads.mjs';
 
 const API = 'https://open.tiktokapis.com/v2';
-// Every code on the API's Supported Countries page.
-export const COUNTRIES = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'NO', 'IS', 'LI', 'GB', 'CH', 'BR'];
+// The codes TikTok's query accepts. Its Supported Countries page also lists BR, which the query refuses, as it does TR.
+export const COUNTRIES = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'NO', 'IS', 'LI', 'GB', 'CH'];
 export const MAX_SEARCH_TERM = 50;
 const ACTIVE_WITHIN_DAYS = 7;
 const QUERY_FIELDS = 'ad.id,ad.first_shown_date,ad.last_shown_date,ad.status,ad.videos,ad.image_urls,ad.reach,advertiser.business_id,advertiser.business_name,advertiser.paid_for_by';
-const DETAIL_FIELDS = 'ad.id,ad.title,ad.download_url,ad.videos,ad.image_urls';
-const RETRIES = 6;
+const DETAIL_FIELDS = 'ad.id,ad.download_url,ad.videos,ad.image_urls';
+// Asked apart from the rest: TikTok has answered HTTP 500 to a request naming ad.title.
+const TITLE_FIELDS = 'ad.id,ad.title';
+const RATE_LIMIT_RETRIES = 6;
+const MAX_PAGES = 1000;
+const MAX_TITLE_FAILURES = 5;
 const KEY_NAMES = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
 
 export const NEEDS_KEY = `Needs a key: set ${KEY_NAMES.join(' and ')} in your environment or in the Git-ignored .env file at the clone root`;
@@ -38,11 +42,21 @@ export const parseAnswer = text => JSON.parse(text.replace(/("(?:id|ad_id|busine
 
 export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => new Promise(done => setTimeout(done, ms)) } = {}) {
   let token = null; let expires = 0;
-  // Waits and asks again while TikTok answers 429.
-  async function send(url, options) {
+  // Error text reaches saved summaries, and TikTok's own words are part of it.
+  // A value of a few characters is no real credential, and replacing it would garble the message.
+  const redact = text => [key, secret, token].filter(value => value?.length >= 6).reduce((out, value) => out.split(value).join('[hidden]').split(encodeURIComponent(value)).join('[hidden]'), text);
+  // `sourceWide`: TikTok refuses the key or any further request, so no other search or ad can succeed either.
+  const failure = (message, sourceWide) => Object.assign(Error(redact(message)), { sourceWide });
+  async function send(url, options, serverRetries) {
     for (let attempt = 0; ; attempt++) {
-      const response = await fetchImpl(url, { ...options, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000) });
-      if (response.status === 429 && attempt < RETRIES) {
+      let response;
+      try { response = await fetchImpl(url, { ...options, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000) }); }
+      catch (error) {
+        if (attempt >= serverRetries) throw error;
+        await sleep(2000 * 2 ** attempt);
+        continue;
+      }
+      if (attempt < (response.status === 429 ? RATE_LIMIT_RETRIES : response.status >= 500 ? serverRetries : 0)) {
         const asked = Number(response.headers.get('retry-after'));
         await sleep(asked > 0 ? asked * 1000 : 2000 * 2 ** attempt);
         continue;
@@ -54,25 +68,29 @@ export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => ne
   }
   async function authorize() {
     if (token && Date.now() < expires) return token;
-    const { response, body } = await send(`${API}/oauth/token/`, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_key: key, client_secret: secret, grant_type: 'client_credentials' }).toString() });
-    if (!response.ok || !body?.access_token) throw Error(`TikTok refused the key: ${body?.error ?? `HTTP ${response.status}`}${body?.error_description ? ` (${body.error_description})` : ''}`);
-    token = body.access_token;
-    expires = Date.now() + (Number(body.expires_in ?? 7200) - 60) * 1000;
-    return token;
+    try {
+      const { response, body } = await send(`${API}/oauth/token/`, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_key: key, client_secret: secret, grant_type: 'client_credentials' }).toString() }, 4);
+      if (!response.ok || !body?.access_token) throw Error(`TikTok refused the key: ${body?.error ?? `HTTP ${response.status}`}${body?.error_description ? ` (${body.error_description})` : ''}`);
+      token = body.access_token;
+      expires = Date.now() + (Number(body.expires_in ?? 7200) - 60) * 1000;
+      return token;
+    } catch (error) { throw failure(error.message, true); }
   }
-  async function ask(path, fields, payload) {
+  async function ask(path, fields, payload, serverRetries) {
     const bearer = await authorize();
-    const { response, body } = await send(`${API}/research/adlib/ad/${path}/?fields=${fields}`, { headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body: payload });
+    const { response, body } = await send(`${API}/research/adlib/ad/${path}/?fields=${fields}`, { headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body: payload }, serverRetries);
     const code = body?.error?.code;
-    if (!response.ok || !body?.data || (code && code !== 'ok')) throw Error(`TikTok ${path} failed: HTTP ${response.status}${code ? ` ${code}` : ''}${body?.error?.message ? ` (${body.error.message})` : ''}`);
+    if (!response.ok || !body?.data || (code && code !== 'ok')) throw failure(`TikTok ${path} failed: HTTP ${response.status}${code ? ` ${code}` : ''}${body?.error?.message ? ` (${body.error.message})` : ''}`, [401, 403, 429].includes(response.status));
     return body.data;
   }
+  const oneAd = (id, fields, serverRetries) => {
+    if (!/^\d{8,25}$/.test(id)) throw Error(`Not a TikTok ad ID: ${String(id).slice(0, 40)}`);
+    return ask('detail', fields, `{"ad_id":${id}}`, serverRetries);
+  };
   return {
-    query: body => ask('query', QUERY_FIELDS, JSON.stringify(body)),
-    detail: id => {
-      if (!/^\d{8,25}$/.test(id)) throw Error(`Not a TikTok ad ID: ${String(id).slice(0, 40)}`);
-      return ask('detail', DETAIL_FIELDS, `{"ad_id":${id}}`);
-    }
+    query: body => ask('query', QUERY_FIELDS, JSON.stringify(body), 4),
+    detail: id => oneAd(id, DETAIL_FIELDS, 2),
+    title: id => oneAd(id, TITLE_FIELDS, 0)
   };
 }
 
@@ -82,7 +100,6 @@ const videoUrls = ad => (ad?.videos ?? ad?.ad_videos ?? []).map(v => v?.url).fil
 const imageUrls = ad => (ad?.image_urls ?? []).filter(Boolean);
 export const adPage = id => `https://library.tiktok.com/ads/detail/?ad_id=${id}`;
 
-// The Google Play package an ad's download link names, if it is a Play link.
 export function playPackage(url) {
   try {
     const u = new URL(url);
@@ -90,78 +107,95 @@ export function playPackage(url) {
   } catch { return null; }
 }
 
-// Every page of one search word's results, ten ads a page, until TikTok says there are no more.
-export async function searchAds(api, word, dates) {
-  const found = new Map(); let pages = 0; let searchId; let empty = 0;
+export async function searchAds(api, word, dates, onPage = async () => {}) {
+  const found = new Map(); let pages = 0; let searchId;
   const query = { filters: { ad_published_date_range: { min: compact(dates.from), max: compact(dates.to) }, country_code_list: COUNTRIES }, search_term: word, max_count: 10 };
   try {
     for (;;) {
       const data = await api.query(searchId ? { ...query, search_id: searchId } : query);
+      const more = String(data.has_more);
+      const rows = data.ads ?? (more === 'false' ? [] : null);
+      if (!Array.isArray(rows) || (more !== 'true' && more !== 'false')) throw Error('TikTok answered a page without its ads or has_more');
       pages++;
       const before = found.size;
-      for (const item of data.ads ?? []) if (item?.ad?.id) found.set(String(item.ad.id), item);
-      if (String(data.has_more) !== 'true') return { found, pages, incomplete: null };
-      empty = found.size === before ? empty + 1 : 0;
+      for (const item of rows) if (item?.ad?.id) found.set(String(item.ad.id), item);
+      await onPage(rows);
+      if (more === 'false') return { found, pages, incomplete: null };
+      // The same search_id may name the next page: only a repeated one that brought no new ad ends the search.
+      if (!data.search_id || (data.search_id === searchId && found.size === before) || pages >= MAX_PAGES) throw Error('TikTok reported more results but no further page could be reached');
       searchId = data.search_id;
-      if (!searchId || empty >= 3) return { found, pages, incomplete: 'TikTok reported more results but returned no new ads' };
     }
   } catch (error) {
-    if (!pages) throw error;
-    return { found, pages, incomplete: error.message.split('\n')[0] };
+    return { found, pages, incomplete: error.message.split('\n')[0], refused: Boolean(error.sourceWide) };
   }
 }
 
-// Searches each approved word, keeps the ads still running, and reads each one's detail to match its Play link to a
-// picked app. An ad without such a match stays as an advertiser-level, unverified result.
-export async function collectTikTok({ key, secret, words, dates, apps, now = new Date(), ...options }) {
+// `onAd(ad, mediaLinks)` is awaited as soon as an ad's links arrive: they expire.
+export async function collectTikTok({ key, secret, words, dates, apps, now = new Date(), onAd = async () => {}, ...options }) {
   const api = tiktokApi({ key, secret }, options);
-  const found = new Map(); const searches = [];
-  for (const word of words) {
-    const result = await searchAds(api, word, dates);
-    for (const [id, item] of result.found) found.set(id, item);
-    searches.push(`'${word}' ${result.found.size} ads in ${result.pages} ${result.pages === 1 ? 'page' : 'pages'}${result.incomplete ? `, INCOMPLETE (${result.incomplete})` : ', all pages read'}`);
-  }
-  const running = [...found].filter(([, item]) => {
-    const last = day(item.ad.last_shown_date);
-    return day(item.ad.first_shown_date) && last && item.ad.status !== 'inactive' && daysRunning(last, now) <= ACTIVE_WITHIN_DAYS;
-  });
-  const ads = []; const media = new Map();
-  let linked = 0; let matched = 0; let empty = 0; let unread = 0; let unreadInRow = 0; let detailError = '';
-  for (const [id, item] of running) {
-    let detail = null;
-    // After five failures in a row TikTok is refusing; the remaining ads are kept from the search answer alone.
-    if (unreadInRow < 5) {
-      try { detail = (await api.detail(id)).ad ?? {}; unreadInRow = 0; }
-      catch (error) { unreadInRow++; detailError = error.message.split('\n')[0]; }
+  const seen = new Set(); const ads = []; const media = new Map();
+  let running = 0; let linked = 0; let matched = 0; let empty = 0; let unread = 0; let uncaptioned = 0; let titlesFailed = 0;
+  let detailError = ''; let titleError = ''; let refusal = '';
+
+  async function take(item) {
+    const id = String(item?.ad?.id ?? '');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const started = day(item.ad.first_shown_date); const last = day(item.ad.last_shown_date);
+    if (!started || !last || item.ad.status === 'inactive' || daysRunning(last, now) > ACTIVE_WITHIN_DAYS) return;
+    running++;
+    let detail = null; let title = null;
+    if (!refusal) {
+      try { detail = (await api.detail(id)).ad ?? {}; }
+      catch (error) { detailError = error.message.split('\n')[0]; if (error.sourceWide) refusal = detailError; }
+    }
+    // Captions TikTok keeps failing on are left unread; the package match is still asked for every ad.
+    if (!refusal && titlesFailed < MAX_TITLE_FAILURES) {
+      try { title = String((await api.title(id)).ad?.title ?? '').trim(); titlesFailed = 0; }
+      catch (error) { titlesFailed++; titleError = error.message.split('\n')[0]; if (error.sourceWide) refusal = titleError; }
     }
     if (!detail) unread++;
+    if (title === null) uncaptioned++;
     const videos = videoUrls(detail).length ? videoUrls(detail) : videoUrls(item.ad);
     const images = imageUrls(detail).length ? imageUrls(detail) : imageUrls(item.ad);
-    const title = String(detail?.title ?? '').trim();
-    const format = videos.length ? 'video' : images.length ? 'image' : title ? 'text' : null;
-    if (!format) { empty++; continue; }
+    // Without video or picture only text is left: an unread caption does not make the ad empty.
+    const format = videos.length ? 'video' : images.length ? 'image' : title === '' ? null : 'text';
+    if (!format) { empty++; return; }
     if (detail?.download_url) linked++;
     const packageName = playPackage(detail?.download_url);
     const app = apps.find(a => a.id === packageName);
     if (app) matched++;
     const advertiser = item.advertiser?.business_name ?? '';
-    const started = day(item.ad.first_shown_date);
     const libraryId = `tiktok-${id}`;
-    media.set(libraryId, format === 'video' ? videos : images);
-    ads.push({
+    const ad = {
       source: 'TikTok', format, libraryId, adLibraryLink: adPage(id), studio: app?.studio ?? advertiser, pageName: advertiser, competitorApp: app?.title ?? null, packageName: app?.id ?? '',
-      started, lastShown: day(item.ad.last_shown_date), daysRunning: daysRunning(started, now), copies: 1, headline: null, adText: title, active: true, platforms: ['TikTok'],
+      started, lastShown: last, daysRunning: daysRunning(started, now), copies: 1, headline: null, adText: title, active: true, platforms: ['TikTok'],
       paidBy: item.advertiser?.paid_by ?? item.advertiser?.paid_for_by ?? '', reach: item.ad.reach?.unique_users_seen ?? '',
       verification: app ? 'Play package matched' : 'Advertiser link; app match unverified',
-      ...(app ? {} : { unverified: packageName ? `app match unverified: its download link names ${packageName}, not a picked app` : 'advertiser only; app match unverified' })
-    });
+      ...(app ? {} : { unverified: packageName ? `app match unverified: its download link names ${packageName}, not a picked app` : detail ? 'advertiser only; app match unverified' : 'its details were not read; app match unverified' }),
+      ...(title === null ? { textUnread: true } : {})
+    };
+    ads.push(ad);
+    media.set(libraryId, format === 'video' ? videos : images);
+    await onAd(ad, media.get(libraryId));
   }
+
+  const searches = []; let answered = false;
+  for (const word of words) {
+    if (refusal) { searches.push(`'${word}' not searched`); continue; }
+    const { found, pages, incomplete, refused } = await searchAds(api, word, dates, async rows => { for (const item of rows) await take(item); });
+    if (refused) refusal = incomplete;
+    if (pages) answered = true;
+    searches.push(pages ? `'${word}' ${found.size} ads in ${pages} ${pages === 1 ? 'page' : 'pages'}${incomplete ? `, INCOMPLETE (${incomplete})` : ', all pages read'}` : `'${word}' failed (${incomplete})`);
+  }
+  if (!answered) throw Error(refusal || searches.join('; '));
   const note = [
-    `published ${dates.from} to ${dates.to} in the ${COUNTRIES.length} countries the API covers: ${searches.join('; ')}`,
-    `${found.size} distinct ads, ${running.length} shown in the last ${ACTIVE_WITHIN_DAYS} days`,
+    `published ${dates.from} to ${dates.to} in the ${COUNTRIES.length} countries TikTok's API accepts (Brazil and Türkiye are not covered): ${searches.join('; ')}`,
+    `${seen.size} distinct ads, ${running} shown in the last ${ACTIVE_WITHIN_DAYS} days`,
     `download link filled on ${linked} of ${ads.length}; ${matched} matched a picked app, ${ads.length - matched} unverified`,
     ...(empty ? [`${empty} had no video, picture or text`] : []),
-    ...(unread ? [`${unread} details not read (${detailError})`] : [])
+    ...(unread ? [`${unread} details not read (${detailError || refusal})`] : []),
+    ...(uncaptioned ? [`${uncaptioned} ad texts not read (${titleError || refusal})`] : [])
   ].join('. ');
   return { ads, media, note };
 }

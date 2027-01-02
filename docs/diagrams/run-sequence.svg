@@ -30,7 +30,7 @@
 <text x="771.5" y="258" font-size="13" font-weight="400" text-anchor="middle" fill="#172b4d">videos, images</text>
 <text x="450" y="348" text-anchor="middle" font-size="14" fill="#42526e">A new scope or a new run needs a new approval. A blocked source is reported, never signed into.</text>
 <text x="450" y="372" text-anchor="middle" font-size="14" fill="#42526e">Optional Studio copy: check page and tools → preview → separate Save confirmation.</text>
-<text x="450" y="394" text-anchor="middle" font-size="13" fill="#42526e">TikTok: approve publish dates; official API with your own key (EEA, UK, Switzerland, Brazil).</text>
+<text x="450" y="394" text-anchor="middle" font-size="13" fill="#42526e">TikTok: approve publish dates; official API with your own key (EEA, UK, Switzerland; not Brazil or Türkiye).</text>
 <rect x="40" y="445" width="820" height="300" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/><text x="450" y="483" text-anchor="middle" font-size="21" font-weight="700">Separate team workflow · shared Notion approvals</text>
 <rect x="70" y="525" width="190" height="105" rx="14" fill="#fff" stroke="#7253a4" stroke-width="2"/><text x="165.0" y="563" text-anchor="middle" font-size="16" font-weight="700">1 · Check shared state</text><text x="165.0" y="593" text-anchor="middle" font-size="13">Hub and pending work</text>
 <path d="M266 578h16" stroke="#7253a4" stroke-width="3"/><path d="M281 572v12l10 -6z" fill="#7253a4"/>

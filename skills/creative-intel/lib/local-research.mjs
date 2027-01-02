@@ -198,9 +198,10 @@ const MAX_FAILED_IN_ROW = 10;
 // Fills each format's places with distinct creatives, longest running first, then most copies. `keep(ad)` saves one ad
 // and answers { status, files?, hash?, reason?, discard? }; a hash already kept makes the ad a copy and its files are
 // discarded. A file is opened in Chrome (`verify`) only once it is known not to be a copy. A failed save takes no
-// place and the next ad is tried; ten failures in a row from one source mean its media host is refusing, so the format
-// stops trying that source.
-export async function chooseAds(pool, limits, keep, progress = async () => {}) {
+// place and the next ad is tried; ten failed media saves in a row from one source mean its media host is refusing, so
+// the format stops trying that source. `ready` holds the saves made ahead of ranking, as links arrived: that cutoff
+// was applied to them then, and null marks an ad it left unsaved.
+export async function chooseAds(pool, limits, keep, progress = async () => {}, ready = new Map()) {
   const chosen = []; const result = {};
   for (const [format, limit] of Object.entries(limits)) {
     if (!limit) continue;
@@ -212,15 +213,19 @@ export async function chooseAds(pool, limits, keep, progress = async () => {}) {
     for (const ad of ranked) {
       const key = creativeKey(ad);
       if (key && byKey.has(key)) { fold(byKey.get(key), ad); continue; }
-      if (failedInRow.get(ad.source) >= MAX_FAILED_IN_ROW) continue;
-      const saved = await keep(ad);
+      const early = ready.get(ad.libraryId);
+      if (early === null || (!early && failedInRow.get(ad.source) >= MAX_FAILED_IN_ROW)) continue;
+      const saved = early ?? await keep(ad);
       if (saved.hash && byKey.has(`hash:${saved.hash}`)) { await saved.discard?.(); fold(byKey.get(`hash:${saved.hash}`), ad); continue; }
       if (saved.verify) {
         try { await saved.verify(); }
         catch (error) { await saved.discard?.(); Object.assign(saved, { status: 'failed', reason: `Saved file did not open in Chrome: ${error.message.split('\n')[0]}`, files: undefined, hash: undefined }); }
       }
       const record = { ad: { ...ad, sameCreative: [], status: saved.status, ...(saved.files ? { files: saved.files } : {}), ...(saved.reason ? { reason: saved.reason } : {}) }, discard: saved.discard };
-      if (saved.status === 'failed') { tally.failed++; failedInRow.set(ad.source, (failedInRow.get(ad.source) ?? 0) + 1); failed.push(record.ad); }
+      if (saved.status === 'failed') {
+        tally.failed++; failed.push(record.ad);
+        if (format !== 'text') failedInRow.set(ad.source, (failedInRow.get(ad.source) ?? 0) + 1);
+      }
       else {
         failedInRow.set(ad.source, 0); candidates.push(record);
         if (key) byKey.set(key, record);
@@ -256,10 +261,10 @@ async function fetchTo(root, url, target, hosts) {
 function mediaKeeper(root, dir, media) {
   return async ad => {
     if (ad.source === 'Google') return { status: 'link only', reason: 'Advertiser match only; Google does not provide a downloadable file or app match.' };
-    // An unverified TikTok match or an unread caption is said next to the ad's save outcome.
-    const said = [ad.unverified, ad.textUnread && 'TikTok did not return its text'].filter(Boolean).join('; ');
-    const note = said ? { reason: said } : {};
-    if (ad.format === 'text') return { status: 'saved', ...note };
+    const reason = [ad.unverified, ad.textUnread && 'TikTok did not return its text'].filter(Boolean).join('; ');
+    const note = reason ? { reason } : {};
+    // A text ad whose text was not read holds nothing to keep or compare.
+    if (ad.format === 'text') return ad.textUnread ? { status: 'failed', reason } : { status: 'saved', ...note };
     const urls = media.get(ad.libraryId) ?? [];
     const video = ad.format === 'video';
     const made = [];
@@ -267,7 +272,8 @@ function mediaKeeper(root, dir, media) {
     try {
       if (!urls.length) throw Error('Media link missing');
       const hashes = [];
-      for (const [i, url] of (video ? urls : urls.slice(0, MAX_PICTURES)).entries()) {
+      // Meta's carousels stop at ten pictures; every file TikTok returns is saved.
+      for (const [i, url] of (ad.source === 'Meta' ? urls.slice(0, MAX_PICTURES) : urls).entries()) {
         const target = video ? join(dir, 'videos', `${ad.libraryId}${i ? `-${i + 1}` : ''}.mp4`) : join(dir, 'images', `${ad.libraryId}-${i + 1}${pictureExt(url)}`);
         await fetchTo(root, url, target, mediaHostsFor(sourceOfKey(ad.libraryId))); made.push(target);
         hashes.push(await hashFile(target));
@@ -373,9 +379,13 @@ export async function main(args) {
     else if (!eligible.length) run.sourcesResult['TikTok Ad Library'] = 'Not searched: no picked app passed the install floor';
     else {
       try {
+        const failedInRow = { video: 0, image: 0 };
         const result = await collectTikTok({ ...key, words: run.words, dates: run.tiktokDates, apps: eligible, onAd: async (ad, urls) => {
           media.set(assertAdKey(ad.libraryId), urls);
-          if (run.limits[ad.format] > 0) staged.set(ad.libraryId, await keeper(ad));
+          if (ad.format === 'text' || !(run.limits[ad.format] > 0)) return;
+          const saved = failedInRow[ad.format] < MAX_FAILED_IN_ROW ? await keeper(ad) : null;
+          staged.set(ad.libraryId, saved);
+          if (saved) failedInRow[ad.format] = saved.status === 'failed' ? failedInRow[ad.format] + 1 : 0;
         } });
         run.sourcesResult['TikTok Ad Library'] = result.note;
         pool.push(...result.ads);
@@ -383,10 +393,9 @@ export async function main(args) {
     }
     await persist(root, dir, run, []);
   }
-  const { ads, result } = await chooseAds(pool, run.limits, async ad => staged.get(ad.libraryId) ?? keeper(ad), (sofar, tally) => persist(root, dir, { ...run, formatsResult: tally }, sofar));
-  // Files saved ahead of ranking for ads that took no place.
+  const { ads, result } = await chooseAds(pool, run.limits, keeper, (sofar, tally) => persist(root, dir, { ...run, formatsResult: tally }, sofar), staged);
   const placed = new Set(ads.map(ad => ad.libraryId));
-  for (const [id, saved] of staged) if (!placed.has(id)) await saved.discard?.();
+  for (const [id, saved] of staged) if (!placed.has(id)) await saved?.discard?.();
   run.formatsResult = result;
   run.phase = 'done';
   await persist(root, dir, run, ads);

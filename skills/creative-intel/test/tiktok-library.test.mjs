@@ -16,11 +16,12 @@ const answer = (body, status = 200, headers = {}) => new Response(typeof body ==
 const ok = data => answer({ data, error: { code: 'ok' } });
 const isToken = url => url.endsWith('/oauth/token/');
 const token = () => answer({ access_token: 'clt.made-up', expires_in: 7200, token_type: 'Bearer' });
+const keys = { key: 'made-up-key', secret: 'made-up-secret' };
 const row = (id, extra = {}) => ({ ad: { id, first_shown_date: 20261120, last_shown_date: 20261219, status: 'active', ...extra }, advertiser: { business_name: `Advertiser ${id}`, paid_by: 'Payer' } });
 
 test('CRI-67 every page is read with search_id, in the approved dates and every country the API accepts', async () => {
   const sent = [];
-  const api = tiktokApi({ key: 'k', secret: 's' }, { fetchImpl: async (url, options) => {
+  const api = tiktokApi(keys, { fetchImpl: async (url, options) => {
     if (isToken(url)) { sent.push([url, options.body]); return token(); }
     const body = JSON.parse(options.body); sent.push([url, body, options.headers.Authorization]);
     return ok(body.search_id ? { ads: [row(1000000002)], has_more: false } : { ads: [row(1000000001)], has_more: true, search_id: 'next' });
@@ -28,7 +29,7 @@ test('CRI-67 every page is read with search_id, in the approved dates and every 
   const { found, pages, incomplete } = await searchAds(api, 'meowdoku', dates);
   assert.deepEqual([[...found.keys()], pages, incomplete], [['1000000001', '1000000002'], 2, null]);
   assert.equal(sent.length, 3, 'one token for both pages');
-  assert.equal(sent[0][1], 'client_key=k&client_secret=s&grant_type=client_credentials');
+  assert.equal(sent[0][1], 'client_key=made-up-key&client_secret=made-up-secret&grant_type=client_credentials');
   assert.match(sent[1][0], /^https:\/\/open\.tiktokapis\.com\/v2\/research\/adlib\/ad\/query\/\?fields=ad\.id,/);
   const { country_code_list: countries, ...filters } = sent[1][1].filters;
   assert.deepEqual([...countries].sort(), ACCEPTED);
@@ -39,7 +40,7 @@ test('CRI-67 every page is read with search_id, in the approved dates and every 
 
 test('CRI-67 a 429 or a server error is waited out, and a search that stops early says it is incomplete', async () => {
   const waits = []; let asked = 0;
-  const api = tiktokApi({ key: 'k', secret: 's' }, { sleep: async ms => waits.push(ms), fetchImpl: async url => {
+  const api = tiktokApi(keys, { sleep: async ms => waits.push(ms), fetchImpl: async url => {
     if (isToken(url)) return token();
     asked++;
     if (asked === 1) return answer({}, 429, { 'retry-after': '3' });
@@ -56,13 +57,15 @@ test('CRI-67 a 429 or a server error is waited out, and a search that stops earl
 test('CRI-67 paging ends only at has_more false: a moving search_id is followed, anything else is incomplete', async () => {
   const search = pages => {
     let next = 0;
-    return searchAds(tiktokApi({ key: 'k', secret: 's' }, { fetchImpl: async url => isToken(url) ? token() : ok(pages[next++]) }), 'meowdoku', dates);
+    return searchAds(tiktokApi(keys, { fetchImpl: async url => isToken(url) ? token() : ok(pages[next++]) }), 'meowdoku', dates);
   };
   const same = (search_id, has_more = true) => ({ ads: [row(1000000001)], has_more, search_id });
   const followed = await search([same('a'), same('b'), same('c'), same('d'), { ads: [row(1000000002)], has_more: false }]);
   assert.deepEqual([followed.found.size, followed.pages, followed.incomplete], [2, 5, null]);
-  const stuck = await search([same('a'), same('a')]);
-  assert.match(stuck.incomplete, /no further page/);
+  assert.match((await search([same('a'), same('a')])).incomplete, /no further page/);
+  assert.match((await search([same('a'), same('b'), same('a')])).incomplete, /no further page/, 'search_ids that only go round');
+  const long = await search(Array.from({ length: 1002 }, (_, n) => ({ ads: [], has_more: n < 1001, search_id: `page-${n}` })));
+  assert.deepEqual([long.pages, long.incomplete], [1002, null], 'a search that keeps advancing is read to its end');
   assert.match((await search([{ ads: [row(1000000001)] }])).incomplete, /without its ads or has_more/);
   assert.match((await search([{ has_more: true, search_id: 'a' }])).incomplete, /without its ads or has_more/);
   assert.equal((await search([{ has_more: false }])).incomplete, null, 'a word with no ads');
@@ -71,7 +74,7 @@ test('CRI-67 paging ends only at has_more false: a moving search_id is followed,
 test('CRI-67 a failed word keeps the others, and a refusal of every request stops the source', async () => {
   const run = async status => {
     const asked = [];
-    const result = await collectTikTok({ key: 'k', secret: 's', words: ['first', 'second', 'third'], dates, now, apps: [], sleep: async () => {}, fetchImpl: async (url, options) => {
+    const result = await collectTikTok({ ...keys, words: ['first', 'second', 'third'], dates, now, apps: [], sleep: async () => {}, fetchImpl: async (url, options) => {
       if (isToken(url)) return token();
       if (!url.includes('/ad/query/')) return ok({ ad: { title: 'Cats' } });
       const word = JSON.parse(options.body).search_term; asked.push(word);
@@ -88,9 +91,22 @@ test('CRI-67 a failed word keeps the others, and a refusal of every request stop
   assert.match(all.note, /'second' failed \(TikTok query failed: HTTP 403 refused\); 'third' not searched/);
 });
 
+test('CRI-67 a refused detail request asks for no further page, and the ads read stay', async () => {
+  for (const field of ['ad.download_url', 'ad.title']) {
+    let queries = 0;
+    const { ads, note } = await collectTikTok({ ...keys, words: ['first', 'second'], dates, now, apps: [], sleep: async () => {}, fetchImpl: async url => {
+      if (isToken(url)) return token();
+      if (url.includes('/ad/query/')) { queries++; return ok({ ads: [row(1000000000 + queries)], has_more: true, search_id: `page-${queries}` }); }
+      return url.includes(field) ? answer({ error: { code: 'access_denied' } }, 403) : ok({ ad: { title: 'Cats' } });
+    } });
+    assert.deepEqual([queries, ads.length], [1, 1], field);
+    assert.match(note, /'first' 1 ads in 1 page, INCOMPLETE \(TikTok detail failed: HTTP 403 access_denied\); 'second' not searched/);
+  }
+});
+
 test('CRI-67 a caption TikTok fails on does not cost the package match or drop a text ad', async () => {
   const detailed = []; let titles = 0;
-  const { ads, note } = await collectTikTok({ key: 'k', secret: 's', words: ['meowdoku'], dates, now, apps: [{ id: 'com.a.b', title: 'Game', studio: 'Studio' }], sleep: async () => {}, fetchImpl: async (url, options) => {
+  const { ads, note } = await collectTikTok({ ...keys, words: ['meowdoku'], dates, now, apps: [{ id: 'com.a.b', title: 'Game', studio: 'Studio' }], sleep: async () => {}, fetchImpl: async (url, options) => {
     if (isToken(url)) return token();
     if (url.includes('/ad/query/')) return ok({ ads: [1, 2, 3, 4, 5, 6, 7].map(n => row(1000000000 + n)), has_more: false });
     if (url.includes('ad.title')) { titles++; return answer({ error: { code: 'internal_error' } }, 500); }
@@ -104,7 +120,7 @@ test('CRI-67 a caption TikTok fails on does not cost the package match or drop a
 
 test('CRI-67 each ad\'s media links are handed on before the next page is asked for', async () => {
   const order = [];
-  await collectTikTok({ key: 'k', secret: 's', words: ['meowdoku'], dates, now, apps: [], onAd: async (ad, urls) => order.push(`${ad.libraryId} ${urls.length}`), fetchImpl: async (url, options) => {
+  await collectTikTok({ ...keys, words: ['meowdoku'], dates, now, apps: [], onAd: async (ad, urls) => order.push(`${ad.libraryId} ${urls.length}`), fetchImpl: async (url, options) => {
     if (isToken(url)) return token();
     if (!url.includes('/ad/query/')) return ok({ ad: {} });
     const second = Boolean(JSON.parse(options.body).search_id);
@@ -120,6 +136,13 @@ test('CRI-67 an error that quotes the key, secret or token back hides it', async
   const failing = tiktokApi({ key: 'made-up-key', secret: 'made-up-secret' }, { fetchImpl: async url => isToken(url) ? token() : answer({ error: { code: 'made-up-secret', message: echo } }, 400) });
   await assert.rejects(refused.query({}), error => /TikTok refused the key: invalid_client/.test(error.message) && !/made-up-(key|secret)/.test(error.message));
   await assert.rejects(failing.query({}), error => /TikTok query failed: HTTP 400/.test(error.message) && !/made-up|clt\./.test(error.message));
+  const thrown = tiktokApi({ key: 'k3y', secret: 'k3y-s3c' }, { sleep: async () => {}, fetchImpl: async url => {
+    if (isToken(url)) return token();
+    throw Error('cannot send Bearer clt.made-up for k3y-s3c');
+  } });
+  for (const call of [() => thrown.query({}), () => thrown.detail('1000000001'), () => thrown.title('1000000001')]) {
+    await assert.rejects(call, error => error.message === 'cannot send Bearer [hidden] for [hidden]');
+  }
 });
 
 test('CRI-67 long ad IDs keep every digit', () => {
@@ -141,8 +164,8 @@ test('CRI-67 running ads are sorted into three formats and matched to picked app
     1000000003: { title: 'Only words' },
     1000000006: {}
   };
-  const detailed = [];
-  const { ads, media, note } = await collectTikTok({ key: 'k', secret: 's', words: ['meowdoku'], dates, now, apps: [{ id: 'com.oakever.meowdoku', title: 'Meowdoku', studio: 'Oakever Games' }], fetchImpl: async (url, options) => {
+  const detailed = []; const media = new Map();
+  const { ads, note } = await collectTikTok({ onAd: async (ad, urls) => media.set(ad.libraryId, urls), ...keys, words: ['meowdoku'], dates, now, apps: [{ id: 'com.oakever.meowdoku', title: 'Meowdoku', studio: 'Oakever Games' }], fetchImpl: async (url, options) => {
     if (isToken(url)) return token();
     if (url.includes('/ad/query/')) return ok({ ads: rows, has_more: false });
     const ad = details[JSON.parse(options.body).ad_id];

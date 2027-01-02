@@ -17,7 +17,6 @@ const DETAIL_FIELDS = 'ad.id,ad.download_url,ad.videos,ad.image_urls';
 // Asked apart from the rest: TikTok has answered HTTP 500 to a request naming ad.title.
 const TITLE_FIELDS = 'ad.id,ad.title';
 const RATE_LIMIT_RETRIES = 6;
-const MAX_PAGES = 1000;
 const MAX_TITLE_FAILURES = 5;
 const KEY_NAMES = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
 
@@ -43,8 +42,8 @@ export const parseAnswer = text => JSON.parse(text.replace(/("(?:id|ad_id|busine
 export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => new Promise(done => setTimeout(done, ms)) } = {}) {
   let token = null; let expires = 0;
   // Error text reaches saved summaries, and TikTok's own words are part of it.
-  // A value of a few characters is no real credential, and replacing it would garble the message.
-  const redact = text => [key, secret, token].filter(value => value?.length >= 6).reduce((out, value) => out.split(value).join('[hidden]').split(encodeURIComponent(value)).join('[hidden]'), text);
+  // Longest first, so hiding one value never leaves part of another behind.
+  const redact = text => [key, secret, token].filter(Boolean).sort((a, b) => b.length - a.length).reduce((out, value) => out.split(value).join('[hidden]').split(encodeURIComponent(value)).join('[hidden]'), text);
   // `sourceWide`: TikTok refuses the key or any further request, so no other search or ad can succeed either.
   const failure = (message, sourceWide) => Object.assign(Error(redact(message)), { sourceWide });
   async function send(url, options, serverRetries) {
@@ -52,7 +51,7 @@ export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => ne
       let response;
       try { response = await fetchImpl(url, { ...options, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000) }); }
       catch (error) {
-        if (attempt >= serverRetries) throw error;
+        if (attempt >= serverRetries) throw failure(String(error?.message ?? error), false);
         await sleep(2000 * 2 ** attempt);
         continue;
       }
@@ -84,7 +83,7 @@ export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => ne
     return body.data;
   }
   const oneAd = (id, fields, serverRetries) => {
-    if (!/^\d{8,25}$/.test(id)) throw Error(`Not a TikTok ad ID: ${String(id).slice(0, 40)}`);
+    if (!/^\d{8,25}$/.test(id)) throw failure(`Not a TikTok ad ID: ${String(id).slice(0, 40)}`, false);
     return ask('detail', fields, `{"ad_id":${id}}`, serverRetries);
   };
   return {
@@ -108,7 +107,7 @@ export function playPackage(url) {
 }
 
 export async function searchAds(api, word, dates, onPage = async () => {}) {
-  const found = new Map(); let pages = 0; let searchId;
+  const found = new Map(); const asked = new Set(); let pages = 0; let searchId;
   const query = { filters: { ad_published_date_range: { min: compact(dates.from), max: compact(dates.to) }, country_code_list: COUNTRIES }, search_term: word, max_count: 10 };
   try {
     for (;;) {
@@ -119,11 +118,13 @@ export async function searchAds(api, word, dates, onPage = async () => {}) {
       pages++;
       const before = found.size;
       for (const item of rows) if (item?.ad?.id) found.set(String(item.ad.id), item);
-      await onPage(rows);
+      const refusal = await onPage(rows);
       if (more === 'false') return { found, pages, incomplete: null };
+      if (refusal) throw Object.assign(Error(refusal), { sourceWide: true });
       // The same search_id may name the next page: only a repeated one that brought no new ad ends the search.
-      if (!data.search_id || (data.search_id === searchId && found.size === before) || pages >= MAX_PAGES) throw Error('TikTok reported more results but no further page could be reached');
+      if (!data.search_id || (asked.has(data.search_id) && found.size === before)) throw Error('TikTok reported more results but no further page could be reached');
       searchId = data.search_id;
+      asked.add(searchId);
     }
   } catch (error) {
     return { found, pages, incomplete: error.message.split('\n')[0], refused: Boolean(error.sourceWide) };
@@ -133,7 +134,7 @@ export async function searchAds(api, word, dates, onPage = async () => {}) {
 // `onAd(ad, mediaLinks)` is awaited as soon as an ad's links arrive: they expire.
 export async function collectTikTok({ key, secret, words, dates, apps, now = new Date(), onAd = async () => {}, ...options }) {
   const api = tiktokApi({ key, secret }, options);
-  const seen = new Set(); const ads = []; const media = new Map();
+  const seen = new Set(); const ads = [];
   let running = 0; let linked = 0; let matched = 0; let empty = 0; let unread = 0; let uncaptioned = 0; let titlesFailed = 0;
   let detailError = ''; let titleError = ''; let refusal = '';
 
@@ -176,14 +177,13 @@ export async function collectTikTok({ key, secret, words, dates, apps, now = new
       ...(title === null ? { textUnread: true } : {})
     };
     ads.push(ad);
-    media.set(libraryId, format === 'video' ? videos : images);
-    await onAd(ad, media.get(libraryId));
+    await onAd(ad, format === 'video' ? videos : images);
   }
 
   const searches = []; let answered = false;
   for (const word of words) {
     if (refusal) { searches.push(`'${word}' not searched`); continue; }
-    const { found, pages, incomplete, refused } = await searchAds(api, word, dates, async rows => { for (const item of rows) await take(item); });
+    const { found, pages, incomplete, refused } = await searchAds(api, word, dates, async rows => { for (const item of rows) await take(item); return refusal; });
     if (refused) refusal = incomplete;
     if (pages) answered = true;
     searches.push(pages ? `'${word}' ${found.size} ads in ${pages} ${pages === 1 ? 'page' : 'pages'}${incomplete ? `, INCOMPLETE (${incomplete})` : ', all pages read'}` : `'${word}' failed (${incomplete})`);
@@ -197,5 +197,5 @@ export async function collectTikTok({ key, secret, words, dates, apps, now = new
     ...(unread ? [`${unread} details not read (${detailError || refusal})`] : []),
     ...(uncaptioned ? [`${uncaptioned} ad texts not read (${titleError || refusal})`] : [])
   ].join('. ');
-  return { ads, media, note };
+  return { ads, note };
 }

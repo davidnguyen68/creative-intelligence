@@ -1,5 +1,6 @@
 """Flipbook: a clip list must keep the accepted timing, and no picture may squash a friend more than 4%."""
 
+from importlib.util import find_spec
 from pathlib import Path
 import sys
 import unittest
@@ -46,6 +47,23 @@ class Flipbook(unittest.TestCase):
         self.assertEqual({(haru.at(f / 60)[1]['sq'], haru.change(f / 60)) for f in range(600)}, {(0, None)})
         after = clip.Show(dict(length=2, cast=dict(haru=dict(x=665, does=[[0, 'greet'], [1, 'sulk']]))))
         self.assertIsNone(after.tracks['haru'].change(1), 'a whole-part pose must cut to the next drawing')
+
+    @unittest.skipUnless(find_spec('cv2'), 'OpenCV is not installed')
+    def test_a_change_bends_no_further_than_keeps_the_picture_whole_and_within_the_limit(self):
+        import numpy as np
+        from draw import bend, bend_within, box, pieces
+        img = np.zeros((200, 200, 4), np.uint8)
+        img[60:140, 60:140] = 255
+        here = np.array([[60, 60], [140, 60], [140, 140], [60, 140]], float)
+        taller = here + [[0, -50], [0, -50], [0, 0], [0, 0]]
+        self.assertTrue(np.array_equal(bend_within(img, here, taller, .2, .16, 1)[0], bend(img, here, taller, .2)))
+        out, grow = bend_within(img, here, taller, .9, .16, 1)
+        self.assertEqual((box(out)[0], pieces(out)), (80, 1))
+        self.assertTrue(.12 < grow <= .16 and box(out)[1] <= 80 * 1.16, grow)
+        apart = here + [[0, 0], [40, 0], [40, 0], [0, 0]]  # stretched until the thin middle gives way
+        img[60:140, 90:110, 3] = 140
+        self.assertGreater(pieces(bend(img, here, apart, 1)), 1)
+        self.assertEqual(pieces(bend_within(img, here, apart, 1, 9, 1)[0]), 1)
 
     def test_a_row_sets_what_when_and_how_fast(self):
         show = clip.Show({'length': 4, 'cast': {'haru': {'x': 665, 'does': [[1, 'poke', 2]]}}})

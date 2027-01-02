@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from clip import CHARACTERS, SCENES, ss
-from draw import CW, S, Drawing, bend, box, cut_off, marks, pieces
+from draw import CW, S, Drawing, bend_within, cut_off, marks, pieces
 from parts import Rigid
 
 W, H = 1080, 1920
@@ -19,6 +19,7 @@ EYE = (570, 380, 4100)                    # where the board was photographed fro
 HY, HZ, K = 372, 92, .37                  # the ledge, its depth, scene units per drawing pixel
 PX = K / S                                # scene units per canvas pixel
 PLATE_SCALE = .75
+BETWEEN = .16                             # between two poses height and width change by this much at most
 
 
 def rng(seed):  # mulberry32, as in the ads, so the sparks fly the same way
@@ -177,11 +178,9 @@ class Puppets:
             if other:
                 k = m * (1 - abs(t - c) / h) ** 1.6
                 a = marks(track.drawings[name], p)
-                bent = bend(o, a, marks(track.drawings[other[0]], other[1]), k)
-                (w0, h0), (w1, h1) = box(o), box(bent)
-                grow = max(abs(w1 / w0 - 1), abs(h1 / h0 - 1))
-                o, limit = bent, max(limit, self.still(track.name, other[0]))
-        return o, dict(who=track.name, draw=name, sq=abs(p['sq']), between=float(grow), torn=pieces(o) > limit or cut_off(o), p=p)
+                limit = max(limit, self.still(track.name, other[0]))
+                o, grow = bend_within(o, a, marks(track.drawings[other[0]], other[1]), k, BETWEEN, limit)
+        return o, dict(who=track.name, draw=name, sq=abs(p['sq']), between=grow, torn=pieces(o) > limit or cut_off(o), p=p)
 
 
 class Notes:

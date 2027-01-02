@@ -142,7 +142,7 @@ Each run ends with a report and fails if any line does:
 
 - the picture count matches the length;
 - a friend is squashed or stretched by at most 4% inside a pose;
-- in the few pictures between two poses, height or width changes by at most 16%;
+- in the few pictures between two poses, height or width changes by at most 16% (a drawing bends toward the next one only as far as stays within this and does not tear, so some changes bend less than their action asks);
 - no picture shows a torn-off piece;
 - loudness is within 1 LUFS of −14.
 
@@ -150,4 +150,4 @@ These do not judge whether a clip is funny or looks right. Watch it.
 
 ## Add an action or a friend
 
-An action is a few lines in `haru.py`, `kuku.py` or `yuki.py`: which drawing, what moves when, what sounds (`sound.py`) and, for Haru, where the camera goes. A new drawing also needs its joints and sixteen match points; a new friend needs a file like `kuku.py` and a line in `clip.py`. Keep turns small: a large one tears the outline, and Kuku's eyes are not closed because a lid would mean redrawing the lashes.
+An action is a few lines in `haru.py`, `kuku.py` or `yuki.py`: which drawing, what moves when, what sounds (`sound.py`) and, for Haru, where the camera goes. A new drawing also needs its joints and sixteen match points; a new friend needs a file like `kuku.py` and a line in `clip.py`. Keep turns small: a large one tears the outline (only the bend between two poses holds itself back), and Kuku's eyes are not closed because a lid would mean redrawing the lashes.

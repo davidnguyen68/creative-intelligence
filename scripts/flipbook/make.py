@@ -29,7 +29,7 @@ sys.dont_write_bytecode = True  # keep the repository folder as it was
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clip  # noqa: E402
 import sound  # noqa: E402
-from scene import H, W, Scene  # noqa: E402
+from scene import BETWEEN, H, W, Scene  # noqa: E402
 
 FPS = 60
 LOUDNESS = -14  # LUFS
@@ -119,7 +119,7 @@ def main():
     checks = [
         (f'{got} pictures at {FPS} a second, {got / FPS:.2f} s, {len(seen)} different', got == frames),
         (f'squash inside a pose at most {worst["sq"] * 100:.1f}% (limit 4%)', worst['sq'] <= .04 + 1e-9),
-        (f'between poses at most {worst["between"] * 100:.1f}% (limit 16%; over 10% in {worst["over10"]} pictures)', worst['between'] <= .16),
+        (f'between poses at most {worst["between"] * 100:.1f}% (limit {BETWEEN:.0%}; over 10% in {worst["over10"]} pictures)', worst['between'] <= BETWEEN),
         (f'torn pictures: {len(worst["torn"])}' + ''.join(f'\n      {t}' for t in worst['torn'][:8]), not worst['torn']),
         (f'loudness {level:.1f} LUFS (aim {LOUDNESS})', abs(level - LOUDNESS) <= 1),
     ]

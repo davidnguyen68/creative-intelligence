@@ -246,6 +246,19 @@ def bend(img, a, b, k, g=8, soft=900):
     return np.concatenate([np.where(al > .5, np.clip(o[:, :, :3] * 255 / np.maximum(al, 1), 0, 255), 0), al], 2).astype(np.uint8)
 
 
+def bend_within(img, a, b, k, most, parts):
+    """bend, going only as far as keeps height and width within `most` of img's and the picture whole, in at most
+    `parts` pieces. Returns the picture and how much it grew or shrank."""
+    w0, h0 = box(img)
+    while True:
+        out = bend(img, a, b, k)
+        w, h = box(out)
+        grow = float(max(abs(w / w0 - 1), abs(h / h0 - 1)))
+        if k <= 0 or (grow <= most and pieces(out) <= parts and not cut_off(out)):
+            return out, grow
+        k = max(0, math.ceil(k * 50 - 1e-6) - 1) / 50  # the next fiftieth down, so neighbouring pictures stop at the same one
+
+
 def pieces(img):
     """How many separate pieces a picture is in (specks under 60 pixels do not count)."""
     _, _, stats, _ = cv2.connectedComponentsWithStats((img[:, :, 3] > 128).astype(np.uint8), connectivity=8)

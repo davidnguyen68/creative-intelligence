@@ -227,7 +227,7 @@ globalThis.fetch = async (url, options) => {
     appendFileSync(process.env.STAND_IN_LOG, 'page ' + (page + 1) + '\\n');
     return answer({ data: { ads: pages[page], has_more: page === 0, search_id: 'next' }, error: { code: 'ok' } });
   }
-  if (url.includes('ad.title') && options.body.includes('1000000004')) return new Response('{}', { status: 500 });
+  if (url.includes('ad.title') && options.body.includes('1000000004')) return new Response('{}', { status: 400 });
   if (url.includes('/ad/detail/')) return answer({ data: { ad: url.includes('ad.title') ? { title: 'Place the cats' } : { download_url: 'https://play.google.com/store/apps/details?id=com.oakever.meowdoku' } }, error: { code: 'ok' } });
   if (url.startsWith('https://v16.tiktokcdn.com/')) {
     appendFileSync(process.env.STAND_IN_LOG, new URL(url).pathname + '\\n');

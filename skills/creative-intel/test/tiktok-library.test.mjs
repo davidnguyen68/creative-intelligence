@@ -122,13 +122,13 @@ test('CRI-67 an ad lookup that fails a few times is read on a later try', async 
   const tries = {};
   const { ads, note } = await collectTikTok({ ...keys, words: ['meowdoku'], dates, now, apps: [{ id: 'com.a.b', title: 'Game', studio: 'Studio' }], sleep: async () => {}, fetchImpl: async url => {
     if (isToken(url)) return token();
-    if (url.includes('/ad/query/')) return ok({ ads: [row(1000000001)], has_more: false });
+    if (url.includes('/ad/query/')) return ok({ ads: [{ ...row(1000000001), advertiser: { business_name: '' } }], has_more: false });
     const field = url.includes('ad.title') ? 'title' : 'detail';
     tries[field] = (tries[field] ?? 0) + 1;
     if (tries[field] <= 3) return answer({ error: { code: 'internal_error' } }, 500);
     return ok({ ad: field === 'title' ? { title: 'Cats' } : { download_url: 'https://play.google.com/store/apps/details?id=com.a.b' } });
   } });
-  assert.deepEqual(ads.map(a => [a.competitorApp, a.adText]), [['Game', 'Cats']]);
+  assert.deepEqual(ads.map(a => [a.competitorApp, a.adText, a.pageName]), [['Game', 'Cats', 'Advertiser not named by TikTok']]);
   assert.doesNotMatch(note, /not read/);
 });
 

@@ -37,7 +37,7 @@ export function validateSettings(s, now = new Date()) {
   if (s.maxApps != null && (!Number.isSafeInteger(s.maxApps) || s.maxApps < 1)) throw Error('maxApps must be a positive whole number or omitted for no fixed maximum.');
   const tiktok = s.sources.includes('tiktok-library');
   const yearAgo = new Date(now); yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
-  if (tiktok && (!isDay(s.tiktokDates?.from) || !isDay(s.tiktokDates?.to) || s.tiktokDates.from > s.tiktokDates.to || s.tiktokDates.from < yearAgo.toISOString().slice(0, 10))) throw Error('Give the approved TikTok publish dates as tiktokDates: {"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}, from no more than one year ago.');
+  if (tiktok && (!isDay(s.tiktokDates?.from) || !isDay(s.tiktokDates?.to) || s.tiktokDates.from > s.tiktokDates.to || s.tiktokDates.from < yearAgo.toISOString().slice(0, 10) || s.tiktokDates.to >= now.toISOString().slice(0, 10))) throw Error('Give the approved TikTok publish dates as tiktokDates: {"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}, from no more than one year ago and to before today (UTC), as TikTok requires.');
   if (tiktok && s.words.some(w => w.trim().length > MAX_SEARCH_TERM)) throw Error(`TikTok search words can have at most ${MAX_SEARCH_TERM} characters.`);
   return { ...(tiktok ? { tiktokDates: { from: s.tiktokDates.from, to: s.tiktokDates.to } } : {}), app: s.app.trim(), features: s.features.trim(), words: s.words.map(x => x.trim()), limits: Object.fromEntries(FORMATS.filter(f => f in limits).map(f => [f, limits[f]])), minInstalls: s.minInstalls, sources: s.sources, approved: true, ...(s.maxApps != null ? { maxApps: s.maxApps } : {}) };
 }

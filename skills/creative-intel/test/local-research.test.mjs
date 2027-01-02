@@ -53,6 +53,9 @@ test('CRI-67 TikTok needs approved publish dates and search words of at most 50 
   const now = new Date('2027-01-02T00:00:00Z');
   assert.equal(validateSettings(from('2026-01-02'), now).tiktokDates.from, '2026-01-02');
   assert.throws(() => validateSettings(from('2026-01-01'), now), /one year/);
+  const to = day => ({ ...settings, tiktokDates: { from: '2026-11-17', to: day } });
+  assert.equal(validateSettings(to('2027-01-01'), now).tiktokDates.to, '2027-01-01');
+  assert.throws(() => validateSettings(to('2027-01-02'), now), /before today/);
   assert.throws(() => validateSettings({ ...settings, words: ['a'.repeat(51)] }), /at most 50/);
   assert.equal(validateSettings({ ...settings, sources: ['meta'] }).tiktokDates, undefined);
   assert.notEqual(settingsDigest(settings), settingsDigest({ ...settings, tiktokDates: { from: daysAgo(30), to: daysAgo(16) } }));

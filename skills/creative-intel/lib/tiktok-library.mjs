@@ -171,7 +171,7 @@ export async function collectTikTok({ key, secret, words, dates, apps, now = new
     const packageName = playPackage(detail?.download_url);
     const app = apps.find(a => a.id === packageName);
     if (app) matched++;
-    const advertiser = item.advertiser?.business_name ?? '';
+    const advertiser = item.advertiser?.business_name || 'Advertiser not named by TikTok';
     const libraryId = `tiktok-${id}`;
     const ad = {
       source: 'TikTok', format, libraryId, adLibraryLink: adPage(id), studio: app?.studio ?? advertiser, pageName: advertiser, competitorApp: app?.title ?? null, packageName: app?.id ?? '',

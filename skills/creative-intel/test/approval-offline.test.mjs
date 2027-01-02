@@ -11,7 +11,8 @@ import palmsee from './fixtures/palmsee-play.json' with { type: 'json' };
 
 const bin = resolve(import.meta.dirname, '../bin/local-research');
 const meow = { id: 'com.oakever.meowdoku', title: 'Meowdoku: Brain Puzzle Games', studio: 'Oakever Games', url: 'https://play.google.com/store/apps/details?id=com.oakever.meowdoku', ...readDetail(readFileSync(new URL('./fixtures/meowdoku-play.txt', import.meta.url), 'utf8')) };
-const settings = { approved: true, app: 'Meowdoku', features: 'Sudoku logic puzzles', words: ['sudoku'], limits: { text: 20 }, minInstalls: 100000, sources: ['tiktok-library'], maxApps: 1 };
+const daysAgo = back => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+const settings = { approved: true, app: 'Meowdoku', features: 'Sudoku logic puzzles', words: ['sudoku'], limits: { text: 20 }, minInstalls: 100000, sources: ['tiktok-library'], tiktokDates: { from: daysAgo(46), to: daysAgo(16) }, maxApps: 1 };
 
 test('CRI-63 refuses changed settings and over-limit picks before collection', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'approval-')));

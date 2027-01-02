@@ -34,7 +34,7 @@
 <rect x="70" y="482" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
 <circle cx="104" cy="513" r="18" fill="#4566a5"/><text x="104" y="519" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">5</text>
 <text x="136" y="509" font-size="17" font-weight="700">Read running ads</text>
-<text x="136" y="531" font-size="14" fill="#42526e">Meta active ads, Google shown within 7 days; all three formats</text>
+<text x="136" y="531" font-size="14" fill="#42526e">Meta active; Google and TikTok shown within 7 days; all formats</text>
 <rect x="631" y="499" width="175" height="28" rx="14" fill="#dfe9fb" stroke="#4566a5" stroke-width="1.5"/><text x="718.5" y="518" text-anchor="middle" font-size="13" font-weight="700" fill="#4566a5">2 Running · 3 Formats</text>
 <path d="M104 544v8" stroke="#4566a5" stroke-width="3"/><path d="M98 551h12l-6 9z" fill="#4566a5"/>
 <rect x="70" y="562" width="760" height="62" rx="12" fill="#fff" stroke="#4566a5" stroke-width="2"/>
@@ -49,7 +49,7 @@
 <text x="136" y="691" font-size="14" fill="#42526e">Report and CSV locally; videos and pictures stay local</text>
 <rect x="667" y="659" width="139" height="28" rx="14" fill="#f1f3f6" stroke="#c1c7d0" stroke-width="1.5"/><text x="736.5" y="678" text-anchor="middle" font-size="13" font-weight="700" fill="#42526e">Teammate reviews</text>
 <text x="450" y="736" text-anchor="middle" font-size="14" fill="#42526e">Optional Studio copy: verify page, preview, confirm Save. No automatic upload.</text>
-<text x="450" y="766" text-anchor="middle" font-size="13" fill="#42526e">TikTok unavailable: teammate checks a handful manually; tool does not browse. Terms restrict scraping by hand.</text>
+<text x="450" y="766" text-anchor="middle" font-size="13" fill="#42526e">TikTok: official API only, with the teammate's key; without one, a handful by hand. Terms restrict scraping.</text>
 <text x="450" y="800" text-anchor="middle" font-size="14" fill="#5d477f">Separate team workflow; local work does not transfer automatically</text>
 <rect x="40" y="812" width="820" height="190" rx="18" fill="#f4f0fa" stroke="#7253a4" stroke-width="2"/>
 <text x="450" y="848" text-anchor="middle" font-size="20" font-weight="700">Team workflow · shared criteria · batch approvals</text>

@@ -19,6 +19,8 @@ const TITLE_FIELDS = 'ad.id,ad.title';
 const RATE_LIMIT_RETRIES = 6;
 // Later result pages often answer HTTP 500: a live search needed six tries for one page.
 const SEARCH_RETRIES = 10;
+// Single-ad lookups fail the same way: live ones answered by the fourth try, and some not within three.
+const LOOKUP_RETRIES = 5;
 const serverBackoff = attempt => Math.min(2000 * 2 ** attempt, 30_000);
 const MAX_TITLE_FAILURES = 5;
 const KEY_NAMES = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
@@ -91,8 +93,8 @@ export function tiktokApi({ key, secret }, { fetchImpl = fetch, sleep = ms => ne
   };
   return {
     query: body => ask('query', QUERY_FIELDS, JSON.stringify(body), SEARCH_RETRIES),
-    detail: id => oneAd(id, DETAIL_FIELDS, 2),
-    title: id => oneAd(id, TITLE_FIELDS, 0)
+    detail: id => oneAd(id, DETAIL_FIELDS, LOOKUP_RETRIES),
+    title: id => oneAd(id, TITLE_FIELDS, LOOKUP_RETRIES)
   };
 }
 

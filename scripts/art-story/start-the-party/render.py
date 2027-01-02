@@ -85,6 +85,8 @@ class Art:
         self.at = {n: tuple(meta[n]) for n in self.order}
         states = [Image.open(self.folder / f'st_{k}.png').convert('RGB') for k in range(8)]
         self.state = [s.resize((PW, PH), Image.LANCZOS) for s in states]
+        self.whole = states[7]
+        self.clip = self.folder / 'dance.mp4'  # the finished picture brought to life, when there is one
         self.plate = Image.open(self.folder / 'plate.png').convert('RGB')
         self.cut = {}  # which edges of the picture cut through a guest: left, right, bottom
         for n in self.order:
@@ -231,6 +233,7 @@ class Film:
         d.rectangle([0, TY0, W, TY1], fill=TRAY)
         self.note = note_glyph()
         self.notes = {}
+        self.moving = None
 
     # ---- the tune made visible: notes leave the fiddle, and reach further with every player
     def floating(self, t, scale, size):
@@ -418,6 +421,21 @@ class Film:
 
     # ---- the finished picture
     def dance(self, t):
+        """The finished picture dancing: the generated clip if the inputs hold one, else the cut-out guests."""
+        return self.filmed(t) if self.art.clip.exists() else self.hopping(t)
+
+    def filmed(self, t):
+        """The generated clip: it starts from the finished picture, which fades into it. The picture is its lower 3:4 part."""
+        if self.moving is None:
+            raw = subprocess.run(
+                ['ffmpeg', '-v', 'error', '-i', str(self.art.clip), '-t', str(END - LIVE + 0.5), '-vf',
+                 f'crop=iw:iw*4/3:0:ih-iw*4/3,scale={BW0}:{BH0}:flags=lanczos,fps={FPS}', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                capture_output=True, check=True).stdout
+            self.moving = np.frombuffer(raw, np.uint8).reshape(-1, BH0, BW0, 3)
+        frame = Image.fromarray(self.moving[min(len(self.moving) - 1, max(0, round((t - LIVE) * FPS)))])
+        return Image.blend(self.art.whole, frame, smooth((t - LIVE) / 0.2))
+
+    def hopping(self, t):
         """The picture as cut from the game, every guest moving on the beat, whole, so nothing is redrawn.
 
         A guest the picture's edge cuts through only moves in ways that keep that cut out of sight.

@@ -1,6 +1,6 @@
 # Flipbook: preview clips from the studio's own drawings
 
-Make a short, lively clip of Haru, Kuku and Yuki from a list of what they do, where, when and how fast. No video model, no upload, no cost. No character is redrawn: each picture is a studio sticker with its ears, paws, tail, eyes, wings or feet turned a little, plus in-between pictures that warp one sticker toward the next. Some of Haru's expressions put one sticker's eyes, brows and mouth on another sticker's body.
+Make a short, lively clip of Haru, Kuku and Yuki from a list of what they do, where, when and how fast. No video model, no upload, no cost. No character is redrawn: each picture is a studio sticker with its ears, paws, tail, eyes, wings or feet turned a little, plus in-between pictures that warp one sticker toward the next. Some of Haru's expressions put one sticker's eyes, brows and mouth on another sticker's body, and three poses are put together from whole parts of stickers.
 
 ## Make a clip
 
@@ -14,7 +14,7 @@ It takes two to three minutes for ten seconds of film: 1080 × 1920, 60 pictures
 
 The art, sounds and clock are private and never go into Git. They live in a `flipbook-art` folder in `Projects` on the Mac mini's external drive, with a note of where each file came from. Elsewhere, pass `--art FOLDER` or set `FLIPBOOK_ART`. The whistled notes use a macOS system font.
 
-Seven clips come with the tool:
+Eight clips come with the tool:
 
 | Clip | Place | What happens | Length |
 | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ Seven clips come with the tool:
 | `clips/meadow-nap.json` | meadow | Haru wants a nap, Kuku will not stop giggling | 11 s |
 | `clips/kitchen-hot-seat.json` | kitchen | Haru gets comfortable too close to the stove | 10.5 s |
 | `clips/expressions.json` | board | Haru goes through the 18 expressions, one after another | 21.6 s |
+| `clips/poses.json` | meadow | A test of the three whole-part poses: Haru points, waves, then runs across | 10 s |
 
 ## Write your own
 
@@ -89,6 +90,12 @@ Haru's expressions hold as long as the clip lets them; about 1.2 s is enough to 
 | `worried` | Brows up in the middle, ears back | own brows turned |
 | `hope` | Looks up, hoping | own brows turned |
 
+| Haru pose | What you see | About |
+| --- | --- | --- |
+| `point` | Winking, swings an arm out and jabs twice | 3.2 s |
+| `greet` | Laughing, waves a raised paw | 3.2 s |
+| `run` | Side-glance, runs from right to left across the picture | 3.4 s |
+
 | Kuku | What happens | About |
 | --- | --- | --- |
 | `drop` | Falls in from above | 0.6 s |
@@ -120,6 +127,14 @@ A story works best with one want, one obstacle, a still wait and one surprise.
 3. Add an action with `feeling(...)`, play it in a short clip with `--sheet`, and look at the still.
 
 It looks right when both drawings face forward and have the bold black line. A front-facing face on a turned head looks pasted on, and brown-line stickers do not match a black-line body. Turning a drawing's own brows (`brows`) and moving its pupils also works; half-closing round eyes and turning ears far do not.
+
+## Poses from whole parts
+
+`point`, `greet` and `run` use no bending at all: `parts.py` cuts whole parts from the stickers when the pose is loaded, and they only move and turn. There is no breathing, squash or in-between picture, so a face stays exactly where the artist drew it. The change to or from such a pose is a straight cut.
+
+Each pose is built on the sticker its face comes from (the winking, the laughing and the side-glance one). The added arms come from the side-glance sticker, the running legs are the hugging sticker's arm turned downward, and the motion marks come from the hopping one. A moving limb sits a little deeper behind the body than at rest, which hides the end where it was cut. `haru.py` holds the outlines and positions (`DRAWINGS`, the entries with `parts`).
+
+The art has no running legs, so `run` is the least convincing of the three. The pointing arm is longer than the artist drew it.
 
 ## What it checks
 

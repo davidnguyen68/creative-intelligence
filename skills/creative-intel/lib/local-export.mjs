@@ -6,11 +6,13 @@ const text = value => String(value ?? '').replace(/https?:\/\/\S+/gi, '[link omi
 const publicLink = value => {
   try {
     const u = new URL(value);
-    if (u.protocol !== 'https:' || u.username || u.password || !['www.facebook.com', 'adstransparency.google.com'].includes(u.hostname)) return '';
+    if (u.protocol !== 'https:' || u.username || u.password || !['www.facebook.com', 'adstransparency.google.com', 'library.tiktok.com'].includes(u.hostname)) return '';
     if (u.hostname === 'www.facebook.com' && u.pathname !== '/ads/library/') return '';
     if (u.hostname === 'adstransparency.google.com' && !/^\/advertiser\/[^/]+\/creative\/[^/]+\/?$/.test(u.pathname)) return '';
+    if (u.hostname === 'library.tiktok.com' && (u.pathname !== '/ads/detail/' || !/^\d+$/.test(u.searchParams.get('ad_id') ?? ''))) return '';
     u.hash = '';
-    if (u.hostname === 'www.facebook.com') { const id = u.searchParams.get('id'); if (!/^\d+$/.test(id ?? '')) return ''; u.search = ''; u.searchParams.set('id', id); }
+    if (u.hostname === 'library.tiktok.com') { const id = u.searchParams.get('ad_id'); u.search = ''; u.searchParams.set('ad_id', id); }
+    else if (u.hostname === 'www.facebook.com') { const id = u.searchParams.get('id'); if (!/^\d+$/.test(id ?? '')) return ''; u.search = ''; u.searchParams.set('id', id); }
     else u.search = '';
     return u.href;
   } catch { return ''; }

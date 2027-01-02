@@ -17,7 +17,8 @@ import fixture from './fixtures/google-playrix-creatives.json' with { type: 'jso
 import palmsee from './fixtures/palmsee-play.json' with { type: 'json' };
 import cards from './fixtures/meta-cards.json' with { type: 'json' };
 
-const settings = { approved: true, app: 'Palm reader', features: 'Palm reading', words: ['Palm reader'], limits: { video: 20, image: 20, text: 20 }, minInstalls: 100000, sources: ['meta', 'google', 'tiktok-library'] };
+const settings = { approved: true, app: 'Palm reader', features: 'Palm reading', words: ['Palm reader'], limits: { video: 20, image: 20, text: 20 }, minInstalls: 100000, sources: ['meta', 'google', 'tiktok-library'], tiktokDates: { from: '2026-11-17', to: '2026-12-17' } };
+const withoutTikTokKey = { ...process.env, TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '' };
 const bin = resolve(import.meta.dirname, '../bin/local-research');
 const importGuard = `data:text/javascript,${encodeURIComponent(`import { registerHooks } from 'node:module'; registerHooks({ resolve(specifier, context, next) { const result = next(specifier, context); if (/\\/(notion|key)\\.mjs$/.test(result.url)) throw Error('Team credential module imported'); return result; } });`)}`;
 const meowdoku = { id: 'com.oakever.meowdoku', title: 'Meowdoku: Brain Puzzle Games', studio: 'Oakever Games', url: 'https://play.google.com/store/apps/details?id=com.oakever.meowdoku&hl=en&gl=US', ...readDetail(readFileSync(new URL('./fixtures/meowdoku-play.txt', import.meta.url), 'utf8')) };
@@ -40,6 +41,15 @@ test('CRI-59 settings need an approved limit per format and install floor, each 
   assert.throws(() => validateSettings({ ...settings, limits: { carousel: 20 } }), /limit for each format/);
   assert.throws(() => validateSettings({ ...settings, minInstalls: undefined }), /install floor/);
   assert.throws(() => validateSettings({ ...settings, words: [] }), /approved/);
+});
+
+test('CRI-67 TikTok needs approved publish dates and search words of at most 50 characters', () => {
+  assert.throws(() => validateSettings({ ...settings, tiktokDates: undefined }), /tiktokDates/);
+  assert.throws(() => validateSettings({ ...settings, tiktokDates: { from: '2026-02-30', to: '2026-12-17' } }), /tiktokDates/);
+  assert.throws(() => validateSettings({ ...settings, tiktokDates: { from: '2026-12-18', to: '2026-12-17' } }), /tiktokDates/);
+  assert.throws(() => validateSettings({ ...settings, words: ['a'.repeat(51)] }), /at most 50/);
+  assert.equal(validateSettings({ ...settings, sources: ['meta'] }).tiktokDates, undefined);
+  assert.notEqual(settingsDigest(settings), settingsDigest({ ...settings, tiktokDates: { from: '2026-12-01', to: '2026-12-17' } }));
 });
 
 test('CRI-63 approval binds the optional app maximum and rejects over-limit picks', () => {
@@ -146,7 +156,7 @@ test('CRI-50 summary preserves a public Google ad link and its match uncertainty
   assert.match(result, /link only: App match unverified/);
 });
 
-test('CRI-50 collection preserves run settings, checks the install floor and writes an honest source gap', () => {
+test('CRI-50 collection preserves run settings, checks the install floor and says TikTok needs a key', () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'local-research-')));
   try {
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: dir }).status, 0);
@@ -158,7 +168,7 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     writeFileSync(join(runDir, 'candidates.json'), JSON.stringify([meowdoku, palmsee]));
     const picks = join(dir, 'picks.json');
     writeFileSync(picks, JSON.stringify({ picks: [{ id: meowdoku.id, why: 'Play describes cat placement logic puzzles.' }], skips: [{ id: palmsee.id, why: 'Not a logic puzzle.' }] }));
-    const result = spawnSync(process.execPath, ['--import', importGuard, bin, 'collect', runDir, picks], { cwd: dir, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['--import', importGuard, bin, 'collect', runDir, picks], { cwd: dir, encoding: 'utf8', env: withoutTikTokKey });
     assert.equal(result.status, 0, result.stderr);
     const run = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8'));
     assert.equal(run.app, 'Palm reader');
@@ -166,7 +176,7 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     assert.deepEqual([run.picks[0].id, run.picks[0].floor], ['com.oakever.meowdoku', 'passed']);
     assert.deepEqual(run.limits, settings.limits);
     const written = readFileSync(join(runDir, 'SUMMARY.md'), 'utf8');
-    assert.match(written, /TikTok Ad Library.*Not implemented/);
+    assert.match(written, /TikTok Ad Library: Needs a key: set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET/);
     assert.match(written, /Install floor: 1 of 1 picked apps have at least 100,000 installs/);
     assert.deepEqual(JSON.parse(readFileSync(join(runDir, 'ads.json'), 'utf8')), []);
     const exported = JSON.parse(readFileSync(join(runDir, 'EXPORT.json'), 'utf8'));
@@ -174,6 +184,44 @@ test('CRI-50 collection preserves run settings, checks the install floor and wri
     assert.equal(readFileSync(join(runDir, 'REPORT.md'), 'utf8'), exported.summary);
     assert.match(exported.summary, /Not a logic puzzle/);
     assert.match(readFileSync(join(runDir, 'ADS.csv'), 'utf8'), /^"Library ID","Ad Library link"/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// TikTok's API stood in for: one text ad, and one video whose link is on a host the collector refuses, so nothing
+// is downloaded and no browser opens.
+const tiktokStandIn = `data:text/javascript,${encodeURIComponent(`const day = back => Number(new Date(Date.now() - back * 86400000).toISOString().slice(0, 10).replaceAll('-', ''));
+const ad = (id, extra) => ({ ad: { id, first_shown_date: day(9), last_shown_date: day(1), status: 'active', ...extra }, advertiser: { business_name: 'Stand-in Co.' } });
+const answer = body => new Response(JSON.stringify(body));
+globalThis.fetch = async (url, options) => {
+  if (url.endsWith('/oauth/token/')) return answer({ access_token: 'clt.made-up', expires_in: 7200 });
+  if (url.includes('/ad/query/')) return answer({ data: { ads: [ad(1000000001), ad(1000000002, { videos: [{ url: 'https://media.example.test/a.mp4' }] })], has_more: false }, error: { code: 'ok' } });
+  if (url.includes('/ad/detail/')) return answer({ data: { ad: { title: 'Place the cats', download_url: 'https://play.google.com/store/apps/details?id=com.oakever.meowdoku' } }, error: { code: 'ok' } });
+  throw Error('Unexpected request');
+};`)}`;
+
+test('CRI-67 collection with a key puts TikTok ads in the run, with the key in no file', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'local-research-')));
+  try {
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: dir }).status, 0);
+    writeFileSync(join(dir, '.gitignore'), '/research-local/\n.env\n');
+    writeFileSync(join(dir, '.env'), 'TIKTOK_CLIENT_KEY=made-up-key\nTIKTOK_CLIENT_SECRET=made-up-secret\n');
+    const runDir = join(dir, 'research-local', 'palm-reader', 'run');
+    mkdirSync(runDir, { recursive: true });
+    const approved = { ...settings, sources: ['tiktok-library'] };
+    writeFileSync(join(runDir, 'run.json'), JSON.stringify({ ...approved, approvalDigest: settingsDigest(approved), created: '2026-12-16T00:00:00Z', phase: 'selecting', sourcesResult: {}, picks: [] }));
+    writeFileSync(join(runDir, 'candidates.json'), JSON.stringify([meowdoku]));
+    const picks = join(dir, 'picks.json');
+    writeFileSync(picks, JSON.stringify({ picks: [{ id: meowdoku.id, why: 'Cat placement logic puzzles.' }], skips: [] }));
+    const result = spawnSync(process.execPath, ['--import', importGuard, '--import', tiktokStandIn, bin, 'collect', runDir, picks], { cwd: dir, encoding: 'utf8', env: withoutTikTokKey });
+    assert.equal(result.status, 0, result.stderr);
+    const ads = JSON.parse(readFileSync(join(runDir, 'ads.json'), 'utf8'));
+    assert.deepEqual(ads.map(a => [a.libraryId, a.status, a.competitorApp]), [['tiktok-1000000002', 'failed', meowdoku.title], ['tiktok-1000000001', 'saved', meowdoku.title]]);
+    assert.match(ads[0].reason, /Media link refused: media\.example\.test/);
+    const written = readFileSync(join(runDir, 'SUMMARY.md'), 'utf8');
+    assert.match(written, /## Text only ads \(1 of 20\)[\s\S]*\[TikTok tiktok-1000000001\]\(https:\/\/library\.tiktok\.com\/ads\/detail\/\?ad_id=1000000001\)/);
+    assert.match(written, /TikTok Ad Library: published 2026-11-17 to 2026-12-17/);
+    assert.match(readFileSync(join(runDir, 'ADS.csv'), 'utf8'), /"https:\/\/library\.tiktok\.com\/ads\/detail\/\?ad_id=1000000001"[\s\S]*Play package matched/);
+    for (const name of ['run.json', 'ads.json', 'SUMMARY.md', 'REPORT.md', 'ADS.csv', 'EXPORT.json']) assert.doesNotMatch(readFileSync(join(runDir, name), 'utf8'), /made-up-(key|secret)|clt\./, name);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

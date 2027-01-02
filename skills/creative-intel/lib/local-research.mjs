@@ -9,7 +9,8 @@ import { parseInstalls } from './gplay.mjs';
 import { rankAds } from './ads.mjs';
 import { collectStudio } from './adlibrary.mjs';
 import { collectGoogle } from './googleads.mjs';
-import { download, AD_MEDIA_HOSTS, assertAdKey } from './media.mjs';
+import { collectTikTok, readTikTokKey, MAX_SEARCH_TERM, NEEDS_KEY } from './tiktok-library.mjs';
+import { download, AD_MEDIA_HOSTS, TIKTOK_LIBRARY_MEDIA_HOSTS, assertAdKey } from './media.mjs';
 import { exportModel, toCsv } from './local-export.mjs';
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -24,6 +25,8 @@ export const DEFAULT_MIN_INSTALLS = 100_000;
 
 // The approved settings name every number the teammate saw: a limit per format (0 leaves a format out) and the install
 // floor. Nothing is filled in, so a run never uses a number nobody approved.
+const isDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value) === true;
+
 export function validateSettings(s) {
   if (!s || s.approved !== true || typeof s.app !== 'string' || !slug(s.app) || !Array.isArray(s.words) || !s.words.length || s.words.some(w => typeof w !== 'string' || !w.trim())) throw Error('Provide the app and search words approved by the teammate.');
   const limits = s.limits;
@@ -32,7 +35,10 @@ export function validateSettings(s) {
   if (!Array.isArray(s.sources) || !s.sources.length || s.sources.some(x => !['meta', 'google', 'tiktok-library'].includes(x)) || new Set(s.sources).size !== s.sources.length) throw Error('Choose distinct sources: meta, google, tiktok-library.');
   if (typeof s.features !== 'string' || !s.features.trim()) throw Error('Provide the approved distinguishing features.');
   if (s.maxApps != null && (!Number.isSafeInteger(s.maxApps) || s.maxApps < 1)) throw Error('maxApps must be a positive whole number or omitted for no fixed maximum.');
-  return { app: s.app.trim(), features: s.features.trim(), words: s.words.map(x => x.trim()), limits: Object.fromEntries(FORMATS.filter(f => f in limits).map(f => [f, limits[f]])), minInstalls: s.minInstalls, sources: s.sources, approved: true, ...(s.maxApps != null ? { maxApps: s.maxApps } : {}) };
+  const tiktok = s.sources.includes('tiktok-library');
+  if (tiktok && (!isDay(s.tiktokDates?.from) || !isDay(s.tiktokDates?.to) || s.tiktokDates.from > s.tiktokDates.to)) throw Error('Give the approved TikTok publish dates as tiktokDates: {"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}, from no more than one year ago.');
+  if (tiktok && s.words.some(w => w.trim().length > MAX_SEARCH_TERM)) throw Error(`TikTok search words can have at most ${MAX_SEARCH_TERM} characters.`);
+  return { ...(tiktok ? { tiktokDates: { from: s.tiktokDates.from, to: s.tiktokDates.to } } : {}), app: s.app.trim(), features: s.features.trim(), words: s.words.map(x => x.trim()), limits: Object.fromEntries(FORMATS.filter(f => f in limits).map(f => [f, limits[f]])), minInstalls: s.minInstalls, sources: s.sources, approved: true, ...(s.maxApps != null ? { maxApps: s.maxApps } : {}) };
 }
 
 export const settingsDigest = settings => createHash('sha256').update(JSON.stringify(validateSettings(settings))).digest('hex');
@@ -79,7 +85,7 @@ const number = n => new Intl.NumberFormat('en-US').format(n);
 // Each criterion with the reason it holds, so a teammate reading the summary knows why these ads and not others.
 export const CRITERIA = [
   ['Apps', 'only picked apps that match the described features and have at least the install floor on Google Play, so the ads come from proven, comparable games.'],
-  ['Running', 'only ads still running (Meta active ads, Google ads shown within the last 7 days), so the ads show what competitors run now.'],
+  ['Running', 'only ads still running (Meta active ads, Google and TikTok ads shown within the last 7 days), so the ads show what competitors run now.'],
   ['Formats', 'video, image + text (one picture or a carousel) and text only, each counted separately, so one format cannot crowd out the others.'],
   ['Distinct', 'copies of the same video, picture or ad text count once; the longest-running copy is kept with the number of copies found, so the places go to different creatives.'],
   ['Order', 'within each format, longest running first, then most copies: an ad a competitor keeps running and copies is one they keep paying for.'],
@@ -235,38 +241,41 @@ const hashFile = async path => createHash('sha256').update(await readFile(path))
 const pictureExt = url => { try { return new URL(url).pathname.match(/\.(jpe?g|png|webp|gif)$/i)?.[0].toLowerCase() ?? '.jpg'; } catch { return '.jpg'; } };
 const MAX_PICTURES = 10;
 
-async function fetchTo(root, url, target) {
+async function fetchTo(root, url, target, hosts) {
   const partial = `${target}.${randomBytes(8).toString('hex')}.part`;
   await ensureDestination(root, target);
   await ensureDestination(root, partial);
   try {
-    await download(url, partial, AD_MEDIA_HOSTS);
+    await download(url, partial, hosts);
     await link(partial, target);
   } finally { await unlink(partial).catch(() => {}); }
 }
 
-// Saves one Meta ad's video or pictures, checking each in Chrome; a text ad has nothing to save.
-function metaKeeper(root, dir, media) {
+// Saves one Meta or TikTok ad's video or pictures, checking each in Chrome; a text ad has nothing to save.
+function mediaKeeper(root, dir, media) {
   return async ad => {
     if (ad.source === 'Google') return { status: 'link only', reason: 'Advertiser match only; Google does not provide a downloadable file or app match.' };
-    if (ad.format === 'text') return { status: 'saved' };
+    // An unverified TikTok match is said next to the ad's save outcome.
+    const note = ad.unverified ? { reason: ad.unverified } : {};
+    const hosts = ad.source === 'TikTok' ? TIKTOK_LIBRARY_MEDIA_HOSTS : AD_MEDIA_HOSTS;
+    if (ad.format === 'text') return { status: 'saved', ...note };
     const urls = media.get(ad.libraryId) ?? [];
     const made = [];
     const discard = async () => { for (const path of made) await unlink(path).catch(() => {}); };
     try {
       if (ad.format === 'video') {
         const target = join(dir, 'videos', `${ad.libraryId}.mp4`);
-        await fetchTo(root, urls[0], target); made.push(target);
+        await fetchTo(root, urls[0], target, hosts); made.push(target);
         const hash = await hashFile(target);
-        return { status: 'saved', hash, files: [relative(dir, target)], discard, verify: () => verifyVideo(target) };
+        return { status: 'saved', ...note, hash, files: [relative(dir, target)], discard, verify: () => verifyVideo(target) };
       }
       const hashes = [];
       for (const [i, url] of urls.slice(0, MAX_PICTURES).entries()) {
         const target = join(dir, 'images', `${ad.libraryId}-${i + 1}${pictureExt(url)}`);
-        await fetchTo(root, url, target); made.push(target);
+        await fetchTo(root, url, target, hosts); made.push(target);
         hashes.push(await hashFile(target));
       }
-      return { status: 'saved', hash: createHash('sha256').update(hashes.join('\n')).digest('hex'), files: made.map(p => relative(dir, p)), discard, verify: () => verifyImages(made) };
+      return { status: 'saved', ...note, hash: createHash('sha256').update(hashes.join('\n')).digest('hex'), files: made.map(p => relative(dir, p)), discard, verify: () => verifyImages(made) };
     } catch (error) {
       await discard();
       return { status: 'failed', reason: `Download failed: ${error.message.split('\n')[0]}` };
@@ -357,9 +366,23 @@ export async function main(args) {
       await persist(root, dir, run, []);
     }
   }
-  if (run.sources.includes('tiktok-library')) run.sourcesResult['TikTok Ad Library'] = 'Not implemented; the existing Creative Center Top Ads collector is a different source.';
+  if (run.sources.includes('tiktok-library')) {
+    // Read last, so its short-lived media links are downloaded at once.
+    const key = await readTikTokKey(root);
+    if (!key) run.sourcesResult['TikTok Ad Library'] = NEEDS_KEY;
+    else if (!eligible.length) run.sourcesResult['TikTok Ad Library'] = 'Not searched: no picked app passed the install floor';
+    else {
+      try {
+        const result = await collectTikTok({ ...key, words: run.words, dates: run.tiktokDates, apps: eligible });
+        run.sourcesResult['TikTok Ad Library'] = result.note;
+        pool.push(...result.ads);
+        for (const [id, urls] of result.media) media.set(assertAdKey(id), urls);
+      } catch (error) { run.sourcesResult['TikTok Ad Library'] = `Failed: ${error.message.split('\n')[0]}`; }
+    }
+    await persist(root, dir, run, []);
+  }
   for (const folder of ['videos', 'images']) { await ensureDestination(root, join(dir, folder)); await mkdir(join(dir, folder), { recursive: true }); }
-  const { ads, result } = await chooseAds(pool, run.limits, metaKeeper(root, dir, media), (sofar, tally) => persist(root, dir, { ...run, formatsResult: tally }, sofar));
+  const { ads, result } = await chooseAds(pool, run.limits, mediaKeeper(root, dir, media), (sofar, tally) => persist(root, dir, { ...run, formatsResult: tally }, sofar));
   run.formatsResult = result;
   run.phase = 'done';
   await persist(root, dir, run, ads);
